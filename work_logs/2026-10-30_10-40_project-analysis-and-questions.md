@@ -199,3 +199,34 @@ becomes the library API. The library is extracted and proven, not invented.
 ## Open question asked
 - Game layer as an optional skin layered on later (recommended), or as the interface from
   day one (would change phase 2).
+
+---
+
+# Follow-up (same task): design doc written and builder-checked
+
+## Actions
+1. Wrote `docs/superpowers/specs/2026-10-30-hypergraph-workbench-design.md`
+   (intent, three layers, vocabulary, goals/non-goals/anti-goals, constraints,
+   approaches A/B/C, model, storage, concurrency direction, M1–M5, builder notes).
+2. Committed as `9a993d0`.
+3. Dispatched a fresh general-purpose subagent with `builder-check-prompt.md`
+   (session `ses_e737ed75bffeIX7JR0aH4LGMtz`). It returned 8 questions.
+4. Sorted them:
+   - **Answered/settled by me (7):** relative URIs on disk; relation anchored where
+     drawn instead of lowest common ancestor; hidden flag + listing rules; portal
+     identity; autosave + snapshot undo; setups stored in `.canvas/`; merge precedence.
+   - **Theirs (1):** hand-made group = frame on the current canvas, or its own
+     virtual place with a canvas.
+
+## Reasoning worth keeping
+- "Absolute path as ID" and "folder carries its canvas when moved" conflict in
+  storage. Resolution: identity stays absolute at runtime, storage is relative.
+- LCA relation storage would write into folders never opened, and cannot handle
+  `free:` endpoints. Anchor-at-draw-site + ancestor chain solves both.
+
+## Verification
+- `sed -n '/^## 10\./,/^## 12\./p'` on the doc — sections coherent.
+- `git log --oneline` — doc and fixes committed.
+
+## Files Touched
+- `docs/superpowers/specs/2026-10-30-hypergraph-workbench-design.md` — new
