@@ -68,8 +68,8 @@ The game-like look, when it comes, is presentation policy only.
   nest: a box in a box.
 - **Frame vs place** — a frame is a box drawn on the current canvas. A place is a
   box that has its own canvas you can enter. A box can be switched between the two.
-- **Portal** — an element that references something living in another canvas, so a
-  remote thing can be seen and connected without navigating there.
+- **Portal** — an element that shows another element, by id, on a second canvas.
+  The same thing seen from elsewhere, not a copy.
 - **Relation** — an element with two or more members. Drawn as an arrow, stored
   like anything else.
 - **Renderer** — a named plugin that draws an element. Chosen per element.
@@ -200,7 +200,8 @@ Element
   env        box only: values passed to what is inside (see 10.3)
   behaviour  optional recipe for producing live data (see 10.7)
   data       free-form dict for that kind
-  target     portal only: URI of the referenced thing, relative or absolute
+  target_id  portal only: id of the element this portal shows
+  target_canvas  portal only: folder holding that element's canvas (a hint only)
   hidden     true when the user chose not to see this entry
   missing    true when the world object no longer exists
 ```
@@ -211,7 +212,13 @@ the user changed. The directory listing is never copied into the document.
 Merge precedence: a stored record wins over the derived default; `hidden` is
 honoured even though the file exists; `missing` is recomputed from the disk on
 every load. A portal always has its own `portal:<uuid>` identity and a separate
-`target`, so it can never collide with the element it points at.
+`target_id`, so it can never collide with the element it points at.
+
+**The element is a record of dimensions, and `uri` is one of them.** It is not a
+special case: `hidden`, `presentation`, `behaviour`, `env` and `target_id` are
+dimensions in exactly the same sense. The id names the thing; the dimensions
+describe it; the renderer chooses which dimensions to show. That is the original
+"one node, many representations" idea applied to storage rather than display.
 
 ### 10.3 Boxes
 
@@ -225,11 +232,11 @@ A box is the abstraction move, and it is one concept with three looks:
 
 - **Nesting.** A box's members may include other boxes: a box in a box. Opening
   one level leaves the outer boundary and its other contents in place.
-- **Permanent switch.** A box stores its default state in
-  `box.representation` (`open` or `closed`) and its nature in `box.mode`
-  (`frame` or `place`). Both persist. A pane may override the open/closed state
-  for the session without writing it — so the same box can be collapsed in one
-  pane and open in another, while the stored default survives.
+- **Permanent switch.** A box stores its state in `box.representation` (`open`
+  or `closed`) and its nature in `box.mode` (`frame` or `place`). Both persist:
+  opening or closing a box is a real edit. There is no per-pane override in v1 —
+  one owner of that state, so nobody has to ask why a box is open in one pane and
+  closed in another. An override can be added later as an explicit flag.
 - **Membership is explicit.** A box keeps `members` by id. Dragging a member
   outside the drawn boundary does not remove it; removing is a deliberate action.
 - **Environment.** A box may carry `env`, a mapping of names to values. Values
@@ -251,9 +258,12 @@ A relation is an element with `members` of length 2 or more:
 Element(kind="relation", members=[a, b, ...], relation_kind="calls")
 ```
 
-- Drawn as an arrow for two members; for three or more, a renderer decides how to
-  show the junction. A hyperedge is simply a relation element with more than two
-  members — no second structure, no conversion step. This is the M4 bridge.
+- Two members are drawn as an arrow. Three or more are drawn as spokes meeting at
+  the relation's own position — because a relation is an element, it already has a
+  place on the canvas to be its junction. A custom junction shape is a renderer
+  choice, never a model change.
+- A hyperedge is simply a relation element with more than two members — no second
+  structure, no conversion step. This is the M4 bridge.
 - Because a relation is an element, a relation can itself be a member of a box, or
   an endpoint of another relation. Edge-of-edge comes for free, which is exactly
   the hypergraph behaviour the project is after.
@@ -277,13 +287,21 @@ made. They are persistent, not ephemeral — only live samples are ephemeral
 A note needs a universal id precisely because it has no path; the uuid is the only
 thing that can identify it across canvases and across merges.
 
+**Portals: the same element, seen elsewhere.** Any element — note, file, box,
+relation — can be shown on another canvas through a portal: `kind="portal"`,
+`target_id` = the original's id. The portal is not a copy. Edits made through it
+land on the original and appear wherever else it is shown. `target_canvas` is
+only a hint telling the editor where to find the document that holds the id; the
+id stays the identity. If the target cannot be found, the portal keeps its last
+known look, is marked unresolved, and deletes nothing.
+
 ### 10.6 Identity and repair
 
 - Every element has a **universal id** (uuid). The URI is only its current
   address; the id is what relations, boxes and portals point at. Renaming or
   moving a file therefore never rewrites a membership or an edge.
 - On disk the URI is relative to the owning canvas, so a moved tree keeps working.
-  Absolute paths appear only for portals that point outside the tree.
+  Absolute paths appear only as `target_canvas` hints for portals outside the tree.
 - An entry the user has never touched has no stored record. Its id is *derived*:
   `uuid5(canvas_id, relative_path)`. Two processes looking at the same untouched
   file derive the same id, so they cannot create duplicates when they merge.
@@ -468,5 +486,5 @@ holding an outside file is refused and says which file.
 
 ## 15. Open questions for the user
 
-- Materialization (10.8): is "refuse when a member lives outside the new folder,
-  offer an explicit move as a second step" the right rule?
+None. The materialization rule in 10.8 was accepted. Awaiting approval of this
+document before the implementation plan is written.
