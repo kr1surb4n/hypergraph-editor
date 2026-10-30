@@ -397,3 +397,9 @@ becomes the library API. The library is extracted and proven, not invented.
 - Implemented `model.py` (`Presentation`, `Element`, `derived_id`, `make_element`), `pyproject.toml` with `pythonpath = ["src"]`.
 - Ruling: `make_element(folder, rel_path, canvas_id)` — the canvas id is required to derive the element id; the plan omitted it.
 - Verification: `.venv/bin/pytest hypergraph-easy-library/tests -q` → 2 passed.
+
+## M1 Task 2 — listing a folder
+- Wrote `tests/test_listing.py` first (RED: no module `hypergraph_easy.listing`).
+- Implemented `listing.py`: `Entry`, `list_entries`; skips symlinks, skips `.canvas` only as a directory, skips unreadable folders, sorts by name.
+- Rulings: symlinks skipped outright (the brief's test expects it); added the `.canvas`-as-file test; locked folder gets a real file inside so `[]` proves permission handling.
+- Verification: `.venv/bin/pytest hypergraph-easy-library/tests -q` → 6 passed.
