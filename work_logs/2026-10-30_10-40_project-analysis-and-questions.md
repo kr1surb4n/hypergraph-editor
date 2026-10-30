@@ -390,3 +390,10 @@ becomes the library API. The library is extracted and proven, not invented.
 - `docs/superpowers/plans/2026-10-30-m1-model.md` — new
 - `docs/superpowers/specs/...-design.md` — status, chain rule, canvas id rule
 - `PROJECT_STATE.md`, `NEXT_STEPS.md`
+
+## M1 Task 1 — package skeleton, derived id, element factory
+- Worktree `m1-model` at `.opencode/worktree/27050a/m1-model`; venv `./.venv`, pytest 9.2.0.
+- Wrote `tests/test_model.py` first, watched it fail (`No module named 'hypergraph_easy'`).
+- Implemented `model.py` (`Presentation`, `Element`, `derived_id`, `make_element`), `pyproject.toml` with `pythonpath = ["src"]`.
+- Ruling: `make_element(folder, rel_path, canvas_id)` — the canvas id is required to derive the element id; the plan omitted it.
+- Verification: `.venv/bin/pytest hypergraph-easy-library/tests -q` → 2 passed.
