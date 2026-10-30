@@ -408,3 +408,9 @@ becomes the library API. The library is extracted and proven, not invented.
 - Wrote the round-trip test first (RED: `Element has no attribute to_dict`).
 - Added `Element.to_dict/from_dict` and `Presentation.to_dict/from_dict`, both keeping unknown keys in `extra`.
 - Verification: 7 passed across the suite.
+
+## M1 Task 4 — canvas built from a folder
+- Wrote `tests/test_canvas.py` first (RED: no module `hypergraph_easy.canvas`).
+- Implemented `canvas.py`: `CANVAS_NAMESPACE`, `default_canvas_id`, `Canvas` dataclass, `Canvas.build`, `Canvas.element`.
+- Rulings: canvas ids are always UUIDs (tests fixed); the stored-id test moved to Task 6 because it needs `save`.
+- Verification: suite 10 passed.
