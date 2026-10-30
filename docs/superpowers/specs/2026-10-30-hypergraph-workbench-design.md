@@ -147,25 +147,35 @@ settled by a spike, not by argument.
 
 - A **project** is bound to one folder. Its document lives at
   `<folder>/.canvas/canvas.json`.
-- It contains: `version`, `folder` (absolute path), `elements`, `relations`, and
-  `settings` (layout style, theme).
+- It contains: `version`, `elements`, `relations`, `setups`, `settings`.
+- Element URIs are stored **relative to this document's folder**. The folder's
+  absolute path is not written down; it is whichever folder the document was
+  found in. That is what lets a tree be moved or copied with its canvases intact.
+- `setups` holds named arrangements of panes, so a workspace built for a problem
+  travels with the folder instead of living on one machine.
 - Nothing outside `.canvas/` is ever written in phases 1–2.
 
 ### 10.2 Elements
 
 ```
 Element
-  uri        absolute path, or "free:<uuid>" for free elements
-  kind       "file" | "folder" | "note" | "portal" | custom
+  uri        path relative to the folder, or "free:<uuid>" / "portal:<uuid>"
+  kind       "file" | "folder" | "note" | "portal" | "group" | custom
   renderer   name of the plugin that draws it (default per kind)
   presentation {x, y, w, h, z, style}
+  hidden     true when the user chose not to see this entry
   data       free-form dict for that kind
-  target     only for portals: the URI in another canvas
+  target     portals only: URI of the referenced thing, relative or absolute
   missing    true when the world object no longer exists
 ```
 
 World-backed elements are derived from the directory listing and merged with what
 the user changed. The directory listing is never copied into the document.
+
+Merge precedence: a stored record wins over the derived default; `hidden` is
+honoured even though the file exists; `missing` is recomputed from the disk on
+every load. A portal always has its own `portal:<uuid>` identity and a separate
+`target`, so it can never collide with the element it points at.
 
 ### 10.3 Relations
 
@@ -179,10 +189,16 @@ Relation
   anchor   uri of the canvas that owns this relation
 ```
 
-A relation is stored **once**, in the `.canvas/` of the lowest common ancestor
-(by path) of its two endpoints. A canvas renders the relations whose endpoints are
-both currently visible. Collapse hides edges without deleting them; expansion
-brings them back. No copies, ever.
+A relation is stored **once**, in the canvas where the user drew it. A canvas
+loads relations from its own document plus the chain of ancestor documents,
+stopping at the first ancestor that has no `.canvas/`. It renders those whose two
+endpoints are both visible right now. Collapse hides edges without deleting them;
+expansion brings them back. No copies, ever.
+
+Why not the lowest common ancestor: writing into folders the user never opened can
+fail or litter the disk, and free elements have no path at all. Anchoring where it
+was drawn keeps every write inside a folder the user actually opened, and the
+ancestor chain gives the same visibility for free.
 
 ### 10.4 Groups and expansion
 
@@ -190,8 +206,10 @@ brings them back. No copies, ever.
 - The child's own coordinates are used, translated so the group node's top-left
   becomes the child origin. Positions survive collapse.
 - Expansion is **view state** and is per pane. Elements are never copied.
+- A hand-made group is an element with an explicit `members` list, chosen by the
+  user, independent of the filesystem.
 - A group may later be treated as a hyperedge whose members are its visible
-  children.
+  children. This is the M4 bridge.
 
 ### 10.5 Free elements
 
@@ -201,12 +219,22 @@ requires them.
 
 ### 10.6 Identity and repair
 
-- The absolute path is the identity, as agreed.
+- The absolute path is the identity at runtime, as agreed.
+- On disk it is stored relative to the owning canvas, so a moved tree keeps
+  working. Absolute paths appear only for portals that point outside the tree.
 - When an entry is first seen, `dev:ino` is recorded beside it.
 - On load: if a path is gone but a recorded inode is found at one new path, the
-  element and its relations are relinked. Otherwise the element is marked
-  `missing`, not deleted.
+  element and its relations are relinked. A relation whose endpoint cannot be
+  resolved is kept and marked unresolved, never deleted.
 - A copy is a new identity. That is correct behaviour.
+
+### 10.7 What the listing includes
+
+- Every entry of the folder except `.canvas/` itself, which is never drawn.
+- Dotfiles are shown but hidden by default behind a toggle.
+- Symlinks appear as links and are not followed.
+- Sockets, devices and other non-regular files are skipped.
+- New entries appear on reload in M2, automatically once the watcher lands in M3.
 
 ---
 
@@ -216,7 +244,11 @@ requires them.
   element, so `git diff` reads like a change log.
 - One file to start; split into one file per element only if diffs get noisy.
 - Loading a folder with no `.canvas/` produces a default layout in memory and
-  writes nothing until the user saves.
+  writes nothing. The first real change creates `.canvas/`.
+- Autosave: every change is written after a short debounce. No separate save
+  button for the canvas.
+- Undo is a stack of recent document snapshots (M2). Cheap at this size, and it
+  needs no event-sourcing.
 - Unknown keys are preserved on load/save so older files do not lose data.
 
 ---
@@ -242,7 +274,8 @@ dataclasses plus pure functions.
 *Accept:* point at a temp directory; get one node per entry and one collapsed group
 per subfolder; expand a folder, see its children in the parent's space; collapse,
 positions unchanged; save and load round-trip with no loss; a relation stored at
-the common ancestor renders on both canvases; rename a file and see it relinked.
+the canvas where it was drawn renders on both parents; hide an entry and it stays
+hidden across reload; rename a file and see it relinked.
 
 **M2 — Canvas.**
 DearPyGUI in a venv. Pan/zoom, draw nodes and arrows, drag, create note, save/load.
@@ -280,3 +313,5 @@ one shows in the other.
 
 - "Config-free resolutions" — what was meant, and which SQLite extension was in
   mind. Not needed for M1–M2.
+- Does a hand-made group get its own canvas (a virtual place with no folder behind
+  it), or is it a frame drawn on the current canvas?
