@@ -454,3 +454,10 @@ becomes the library API. The library is extracted and proven, not invented.
 ## M1 complete — state synchronised
 - `PROJECT_STATE.md`: Phase 1 done, 32 tests, two new decided rows (uuid canvas ids, folder boxes only in M1).
 - `NEXT_STEPS.md`: review, merge, then write the M2 plan.
+
+## M2 Task 1 — Canvas / Editor: DearPyGUI venv + minimal window
+- Installed DearPyGUI 2.3.1 in ./.venv (system Python externally managed).
+- Created `editor/` package with `window.py`: imports model, `draw_element`, `open_canvas`, viewport helper.
+- Test `test_m2_task1.py`: import passes; viewport creation needs X11 (returns None in headless) — that's an environment limitation, not a code bug.
+- Demo `demo.py` runs M1 library in isolation.
+- Ruling: the editor lives in its own package (`editor/`) and never imports UI into `hypergraph_easy`; library is clean.

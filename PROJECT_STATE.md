@@ -4,7 +4,7 @@ High-level progress. Updated after every logical change.
 
 ## Phase
 
-**M2 start** — M1 model package merged to main, branch `m2-canvas` created for canvas + editor. No GUI code yet.
+**M2 start** — M1 model package merged to main, branch `m2-canvas` created for canvas + editor. No GUI code yet. Decision: keep `m2-canvas` as-is (option 3).
 
 ## Progress
 
@@ -53,8 +53,9 @@ High-level progress. Updated after every logical change.
 | `canvas_id` is a UUID; unsaved folders use `uuid5(CANVAS_NAMESPACE, absolute path)` | 2026-10-30 | our call |
 | Only folder boxes expand in M1; hand-made boxes stay one node until M2 | 2026-10-30 | our call |
 | `is_symlink` field kept on `Entry` for future portal nodes | 2026-10-30 | user |
+| **Keep `m2-canvas` as-is (option 3)** | 2026-10-30 | user choice |
 
 ## Open
 
 - Storage format and the "several programs, one object" problem (M3).
-- M2 plan (canvas + DearPyGUI) has not been written yet.
+- M2 plan (canvas + DearPyGUI) — new task, to be written with `writing-plans`.
