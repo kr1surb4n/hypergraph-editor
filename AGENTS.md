@@ -122,11 +122,11 @@ inputs must always give the same id, because that is what lets two processes mer
 
 ### Progress states
 - **Model** — dataclasses + tests, no UI. Must pass before the next layer starts.
-- **Canvas** — infinite canvas with nodes, notes, arrows, groups, save/load.
-- **Store** — folder-based project storage, safe for several processes.
-- **Graph** — hypergraph layer attached to the model (groups as hyperedges).
-- **Perspectives** — the user picks how each *node* is drawn; a whole pane can
-  also be set to a form (canvas, nested list, text, table) when that helps.
+- **Canvas** — infinite canvas with nodes, notes, arrows, boxes, autosave.
+- **Store** — `.canvas/` sidecars, then conflict-free merges across processes.
+- **Graph** — relations are elements, N-ary from the start; HIF in and out.
+- **Perspectives** — per-element forms, pane forms, box environments.
+- **Materialization** — a virtual place becomes a real folder.
 
 ---
 
