@@ -54,7 +54,7 @@ The game-like look, when it comes, is presentation policy only.
 
 - **Canvas / place** — the project document for one folder.
 - **Element** — one thing on a canvas. Either world-backed (file, folder) or free
-  (note, comment, arbitrary data).
+  (note, comment, arbitrary data). It has a stable `id` and a changeable `uri`.
 - **Group** — a folder element that is expanded. Expanding draws that folder's own
   canvas inside the parent's coordinate space.
 - **Portal** — an element that references a URI living in another canvas, so a
@@ -149,7 +149,8 @@ settled by a spike, not by argument.
 
 - A **project** is bound to one folder. Its document lives at
   `<folder>/.canvas/canvas.json`.
-- It contains: `version`, `elements`, `relations`, `setups`, `settings`.
+- It contains: `version`, `canvas_id` (a uuid for this canvas), `elements`,
+  `relations`, `setups`, `settings`.
 - Element URIs are stored **relative to this document's folder**. The folder's
   absolute path is not written down; it is whichever folder the document was
   found in. That is what lets a tree be moved or copied with its canvases intact.
@@ -161,6 +162,7 @@ settled by a spike, not by argument.
 
 ```
 Element
+  id         uuid, stable for the life of the element
   uri        path relative to the folder, or "free:<uuid>" / "portal:<uuid>"
   kind       "file" | "folder" | "note" | "portal" | "group" | custom
   renderer   name of the plugin that draws it (default per kind)
@@ -186,12 +188,13 @@ every load. A portal always has its own `portal:<uuid>` identity and a separate
 ```
 Relation
   id       uuid
-  from     uri
-  to       uri
+  from_id  element id
+  to_id    element id
   kind     free string, e.g. "calls", "contains", "reads"
   data     free-form dict
-  anchor   uri of the canvas that owns this relation
 ```
+
+The owning canvas is implicit: it is the document the relation is stored in.
 
 A relation is stored **once**, in the canvas where the user drew it. A canvas
 loads relations from its own document plus the chain of ancestor documents,
@@ -223,14 +226,22 @@ requires them.
 
 ### 10.6 Identity and repair
 
-- The absolute path is the identity at runtime, as agreed.
-- On disk it is stored relative to the owning canvas, so a moved tree keeps
-  working. Absolute paths appear only for portals that point outside the tree.
-- When an entry is first seen, `dev:ino` is recorded beside it.
-- On load: if a path is gone but a recorded inode is found at one new path, the
-  element and its relations are relinked. A relation whose endpoint cannot be
-  resolved is kept and marked unresolved, never deleted.
-- A copy is a new identity. That is correct behaviour.
+- Every element has a **universal id** (uuid). The URI is only its current
+  address; the id is what relations and portals point at. Renaming or moving a
+  file therefore never rewrites an edge.
+- On disk the URI is relative to the owning canvas, so a moved tree keeps working.
+  Absolute paths appear only for portals that point outside the tree.
+- An entry the user has never touched has no stored record. Its id is *derived*:
+  `uuid5(canvas_id, relative_path)`. Two processes looking at the same untouched
+  file derive the same id, so they cannot create duplicates when they merge.
+- The first time the user changes such an element, the derived id is written down
+  together with `dev:ino`, which is kept only as a hint for matching after a
+  rename.
+- On load: a stored id wins for a known path; a missing path found again by inode
+  is relinked; anything else is marked `missing` and kept, never deleted. A
+  relation whose endpoint cannot be resolved is kept and marked unresolved.
+- Copying a tree yields a **replica**: same ids, mergeable. An explicit *fork*
+  action regenerates ids for people who want a variant instead.
 
 ### 10.7 Representations and live data
 
@@ -290,14 +301,31 @@ meaning, expressed here as one element, several forms.
 
 ---
 
-## 12. Concurrency (deferred, with a direction)
+## 12. Concurrency: conflict-free merges (deferred, with a direction)
 
-The user needs several programs attached to the same object. Plain files cannot do
-that safely. The direction is **one owning process**: a small local service that
-holds the open project, watches `.canvas/`, writes atomically, and serves clients
-over a unix socket. SQLite WAL is the fallback if querying becomes the bottleneck.
-This is **not built** in phases 1–2; it is spiked in phase 3 with two clients
-editing the same note.
+The user needs several programs attached to the same object, and asked for
+storage that allows *conflict-free resolution of parts of the graph*. That is a
+**CRDT** (conflict-free replicated data type), and the SQLite extension in mind is
+most likely `cr-sqlite`. Two consequences shape the design now, even though the
+machinery arrives in phase 3:
+
+1. **Every write is an operation** on a stable id, with an actor and a logical
+   clock. All mutation goes through one `apply(op)` entry point, so the storage
+   behind it can change without touching a single caller.
+2. **Merge rules are fixed early:** last-writer-wins per presentation field, an
+   observed-remove set for membership and relations, tombstones for deletion.
+   Unknown fields and unknown ids survive a merge untouched.
+
+Phase 1 stores plain state and applies the same `apply(op)` calls; phase 3 adds an
+append-only op log next to `canvas.json` and a merge pass. Once merges work, no
+single owning process is needed for correctness — several programs can hold the
+document, write their own ops and merge. A watching daemon then becomes an
+optimisation, not a requirement, which is a much better place to be than a daemon
+that everything depends on.
+
+`cr-sqlite` remains the candidate if SQL queries over the graph become the
+bottleneck. It is spiked in phase 3 against a plain op log, and the decision is
+made on evidence.
 
 ---
 
@@ -311,16 +339,18 @@ dataclasses plus pure functions.
 *Accept:* point at a temp directory; get one node per entry and one collapsed group
 per subfolder; expand a folder, see its children in the parent's space; collapse,
 positions unchanged; save and load round-trip with no loss; a relation stored at
-the canvas where it was drawn renders on both parents; hide an entry and it stays
-hidden across reload; rename a file and see it relinked.
+the renaming a file leaves every relation intact; two canvases derive the same id for
+an untouched file; hide an entry and it stays hidden across reload.
 
 **M2 — Canvas.**
 DearPyGUI in a venv. Pan/zoom, draw nodes and arrows, drag, create note, autosave.
 *Accept:* open a real folder, drag a node, close, reopen, position is where it was.
 
-**M3 — Store and concurrency.**
-Spike daemon vs SQLite; pick with evidence; two clients, one object.
-*Accept:* two processes see each other's edit within a second; no lost write.
+**M3 — Store and conflict-free merges.**
+Append-only op log + merge pass; spike `cr-sqlite` against it.
+*Accept:* two processes edit the same canvas offline, merge, and lose no field and
+create no duplicate; a deleted element stays deleted; two clients see each other
+within a second once a watcher is added.
 
 **M4 — Graph.**
 Hypergraph layer: groups as hyperedges, n-ary membership, HIF export/import,
@@ -350,7 +380,5 @@ in the other.
 
 ## 15. Open questions for the user
 
-- "Config-free resolutions" — what was meant, and which SQLite extension was in
-  mind. Not needed for M1–M2.
 - Does a hand-made group get its own canvas (a virtual place with no folder behind
   it), or is it a frame drawn on the current canvas?
