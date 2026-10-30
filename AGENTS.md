@@ -92,6 +92,34 @@ To prevent drift between action and planning, the agent must synchronize the fol
    `PROJECT_STATE.md` and `NEXT_STEPS.md` updated, one conventional commit that
    names the log file.
 
+### Smallest possible code
+
+Every function starts as the smallest thing that expresses one idea. This is the
+seed of the model — one element, in one function:
+
+```python
+import os, uuid
+
+# Make one element for a path: the id names it, a few dimensions describe it.
+def make_element(path: str, canvas_id: str) -> dict:
+    # Untouched entries get a deterministic id, so two processes agree without saving.
+    element_id = str(uuid.uuid5(uuid.UUID(canvas_id), path))
+    # The kind is the only thing the renderer needs from the world.
+    kind = "folder" if os.path.isdir(path) else "file"
+    return {
+        "id": element_id,
+        "uri": path,
+        "kind": kind,
+        "presentation": {"x": 0.0, "y": 0.0, "w": 180.0, "h": 60.0},
+        "hidden": False,
+    }
+```
+
+What the example is meant to show: one plain line above the function, one plain
+line above each non-obvious step, a flat record you could read in a diff, and no
+cleverness. Later versions add dimensions; they do not add depth. The same two
+inputs must always give the same id, because that is what lets two processes merge.
+
 ### Progress states
 - **Model** — dataclasses + tests, no UI. Must pass before the next layer starts.
 - **Canvas** — infinite canvas with nodes, notes, arrows, groups, save/load.

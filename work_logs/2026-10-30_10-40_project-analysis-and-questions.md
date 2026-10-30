@@ -340,3 +340,21 @@ becomes the library API. The library is extracted and proven, not invented.
 
 ## Files
 - design §4, §10.1, §10.3, M5 acceptance; PROJECT_STATE decisions table.
+
+---
+
+# Follow-up: smallest possible code exemplar added to AGENTS.md
+
+## User prompt
+> is it possible for you to create smallest possible code in a function, and add that to AGENTS.md??
+
+## Action
+- Added a "Smallest possible code" subsection under Way of Working in `AGENTS.md`:
+  `make_element(path, canvas_id)` — 15 lines, derived `uuid5` id, `uri` as one
+  dimension, flat dict, one-line comments.
+- Verified it compiles and that two calls with the same inputs return the same id
+  (`py_compile` + a two-call check in `/tmp/opencode`).
+
+## Note
+- This is a style exemplar, not the M1 implementation. M1 will grow from it after
+  the design is approved.
