@@ -403,3 +403,8 @@ becomes the library API. The library is extracted and proven, not invented.
 - Implemented `listing.py`: `Entry`, `list_entries`; skips symlinks, skips `.canvas` only as a directory, skips unreadable folders, sorts by name.
 - Rulings: symlinks skipped outright (the brief's test expects it); added the `.canvas`-as-file test; locked folder gets a real file inside so `[]` proves permission handling.
 - Verification: `.venv/bin/pytest hypergraph-easy-library/tests -q` → 6 passed.
+
+## M1 Task 3 — element JSON round-trip
+- Wrote the round-trip test first (RED: `Element has no attribute to_dict`).
+- Added `Element.to_dict/from_dict` and `Presentation.to_dict/from_dict`, both keeping unknown keys in `extra`.
+- Verification: 7 passed across the suite.

@@ -5,6 +5,25 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 
+# List the fields we know, so anything else can be carried along untouched.
+PRESENTATION_FIELDS = ("x", "y", "w", "h", "z", "style")
+ELEMENT_FIELDS = (
+    "id",
+    "kind",
+    "uri",
+    "presentation",
+    "hidden",
+    "missing",
+    "members",
+    "relation_kind",
+    "target_id",
+    "target_canvas",
+    "behaviour",
+    "data",
+    "box",
+)
+
+
 # Describe where an element sits and how big it is.
 @dataclass
 class Presentation:
@@ -14,6 +33,27 @@ class Presentation:
     h: float = 60.0
     z: int = 0
     style: dict = field(default_factory=dict)
+    extra: dict = field(default_factory=dict)
+
+    # Turn the dimensions into a plain record for the sidecar.
+    def to_dict(self) -> dict:
+        record = {
+            "x": self.x,
+            "y": self.y,
+            "w": self.w,
+            "h": self.h,
+            "z": self.z,
+            "style": self.style,
+        }
+        record.update(self.extra)
+        return record
+
+    # Rebuild dimensions from a record, keeping keys we do not know.
+    @classmethod
+    def from_dict(cls, data: dict) -> "Presentation":
+        known = {key: data[key] for key in PRESENTATION_FIELDS if key in data}
+        extra = {key: value for key, value in data.items() if key not in PRESENTATION_FIELDS}
+        return cls(**known, extra=extra)
 
 
 # Hold one thing on the canvas: its id, its address, and its dimensions.
@@ -32,6 +72,36 @@ class Element:
     behaviour: dict | None = None
     data: dict = field(default_factory=dict)
     box: dict | None = None
+    extra: dict = field(default_factory=dict)
+
+    # Turn the element into a plain record for the sidecar.
+    def to_dict(self) -> dict:
+        record = {
+            "id": self.id,
+            "kind": self.kind,
+            "uri": self.uri,
+            "presentation": self.presentation.to_dict(),
+            "hidden": self.hidden,
+            "missing": self.missing,
+            "members": self.members,
+            "relation_kind": self.relation_kind,
+            "target_id": self.target_id,
+            "target_canvas": self.target_canvas,
+            "behaviour": self.behaviour,
+            "data": self.data,
+            "box": self.box,
+        }
+        # Keep whatever a newer version wrote, so saving does not eat it.
+        record.update(self.extra)
+        return record
+
+    # Rebuild an element from a record, keeping keys we do not know.
+    @classmethod
+    def from_dict(cls, data: dict) -> "Element":
+        known = {key: data[key] for key in ELEMENT_FIELDS if key in data}
+        known["presentation"] = Presentation.from_dict(data.get("presentation") or {})
+        extra = {key: value for key, value in data.items() if key not in ELEMENT_FIELDS}
+        return cls(**known, extra=extra)
 
 
 # Build the id of an untouched entry from its canvas and its relative path.
