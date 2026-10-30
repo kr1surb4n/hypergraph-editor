@@ -4,9 +4,9 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
 ## Now
 
-1. Confirm the materialization rule in design §10.8.
-2. Ask for approval of the design doc.
-3. Invoke `writing-plans` and write the implementation plan.
+1. User approves the design doc.
+2. Invoke `writing-plans` and write the implementation plan.
+3. Scaffold the two packages and the M1 tests.
 
 ## Next (after the gate)
 

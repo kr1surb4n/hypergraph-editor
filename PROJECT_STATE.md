@@ -46,8 +46,12 @@ High-level progress. Updated after every logical change.
 | Notes are virtual but persistent, with global uuid ids, stored in `.canvas/` | 2026-10-30 | user |
 | Elements get a universal id; URI is only the address | 2026-10-30 | user |
 | Storage direction: CRDT (`cr-sqlite` candidate), ops through one `apply(op)` | 2026-10-30 | user |
+| `uri` is one dimension among many; the id is the identity | 2026-10-30 | user |
+| Portals address elements by **id**, so any element can be seen on another canvas | 2026-10-30 | user |
+| v1: one owner of a box's open/closed state; no per-pane override yet | 2026-10-30 | our call |
+| N-ary relations meet at the relation's own position (junction = the element itself) | 2026-10-30 | our call |
 
 ## Open
 
 - Storage format and the "several programs, one object" problem.
-- Materialization rule (10.8): refuse when a member lives outside the new folder?
+- None. Design doc complete; awaiting approval before the implementation plan.

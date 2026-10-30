@@ -299,3 +299,27 @@ becomes the library API. The library is extracted and proven, not invented.
 ## Verification
 - grep of milestone headings — M1..M6 present.
 - tail — open question present.
+
+---
+
+# Follow-up: three risks reduced to simplest cases; URI as a dimension
+
+## User prompt
+> Let's approch these three risks if possible, with the simple case which we will can easiest made more complex. ok on the id and reference. won't this make URI of an object one of the dimensions?? ok on the materialization. will it be possible to have like a virtual object from elsewhere on the current canvas? if yes all is good
+
+## Answers / decisions
+1. **URI is a dimension.** `uri` sits beside `hidden`, `presentation`, `behaviour`,
+   `env`, `target_id`; the id names the thing, dimensions describe it. Thesis
+   applied to storage.
+2. **N-ary risk** — simplest case: spokes meet at the relation element's own
+   position (it already has one). Custom junction is a renderer choice only.
+3. **Box state risk** — v1 drops the per-pane override; one owner, opening/closing
+   is a real edit. Override can return later as an explicit flag.
+4. **Materialization risk** — accepted as written (refuse + explicit move step).
+5. **Virtual object from elsewhere** — yes: a portal addressed by `target_id`,
+   same element, edits land on the original; `target_canvas` is only a hint.
+   Unresolved target = keep last look, never delete.
+
+## Verification
+- grep: no bare `target` field left; §10.5 renamed to "Free elements and portals".
+- Design doc now has no open questions.

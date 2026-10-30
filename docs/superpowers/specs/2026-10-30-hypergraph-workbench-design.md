@@ -277,7 +277,7 @@ fail or litter the disk, and a free element has no path to take a common ancesto
 of. Anchoring where it was drawn keeps every write inside a folder the user
 actually opened.
 
-### 10.5 Free elements
+### 10.5 Free elements and portals
 
 Notes, comments and arbitrary data are **virtual**: no object on disk, a
 `free:<uuid>` identity, stored in the `.canvas/` of the folder where they were
