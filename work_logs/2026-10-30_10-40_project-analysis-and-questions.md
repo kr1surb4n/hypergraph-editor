@@ -414,3 +414,9 @@ becomes the library API. The library is extracted and proven, not invented.
 - Implemented `canvas.py`: `CANVAS_NAMESPACE`, `default_canvas_id`, `Canvas` dataclass, `Canvas.build`, `Canvas.element`.
 - Rulings: canvas ids are always UUIDs (tests fixed); the stored-id test moved to Task 6 because it needs `save`.
 - Verification: suite 10 passed.
+
+## M1 Task 5 — open, close, visible
+- Wrote three tests first (RED: `Canvas` has no `open`).
+- Added `open`/`close`/`owner_of`/`members_of`/`_child_canvas`/`visible`/`_walk`; views are deep copies, stored positions never move.
+- Ruling: only folder boxes expand in M1; hand-made boxes stay drawn as one node (grouping is M2).
+- Verification: suite 13 passed.

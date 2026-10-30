@@ -24,3 +24,39 @@ def test_unsaved_folder_gets_a_deterministic_canvas_id(tmp_path):
 def test_hidden_entries_arrive_hidden(tmp_path):
     (tmp_path / ".secret").write_text("x")
     assert Canvas.build(tmp_path).element(".secret").hidden is True
+
+
+def test_open_shows_members_at_box_origin_and_close_restores(tmp_path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "child.txt").write_text("x")
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    box = c.element("sub")
+    box.presentation.x, box.presentation.y = 100.0, 50.0
+    c.open(box.id)
+    seen = c.visible()
+    assert "sub" not in {e.uri for e in seen.values()}
+    child = next(e for e in seen.values() if e.uri == "child.txt")
+    assert child.presentation.x == 100.0
+    assert child.presentation.y == 50.0
+    c.close(box.id)
+    assert c.element("sub").presentation.x == 100.0
+
+
+def test_box_in_box_nests(tmp_path):
+    outer = tmp_path / "outer"
+    outer.mkdir()
+    inner = outer / "inner"
+    inner.mkdir()
+    (inner / "leaf.txt").write_text("x")
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    c.open(c.element("outer").id)
+    inner_box = next(e for e in c.visible().values() if e.uri == "inner")
+    c.open(inner_box.id)
+    assert any(e.uri == "leaf.txt" for e in c.visible().values())
+
+
+def test_closed_box_stays_visible_as_one_node(tmp_path):
+    (tmp_path / "sub").mkdir()
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    assert [e.uri for e in c.visible().values()] == ["sub"]

@@ -1,5 +1,6 @@
 """The canvas document: what one folder shows, and how it is arranged."""
 
+import copy
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -52,3 +53,106 @@ class Canvas:
             if element.uri == rel_or_id:
                 return element
         raise KeyError(rel_or_id)
+
+    # Turn one box from a closed place into an open one.
+    def open(self, box_id: str) -> None:
+        self._set_representation(box_id, "open")
+
+    # Turn one box back into a closed place.
+    def close(self, box_id: str) -> None:
+        self._set_representation(box_id, "closed")
+
+    # Change the open/closed state on whichever canvas owns that element.
+    def _set_representation(self, box_id: str, state: str) -> None:
+        owner = self.owner_of(box_id)
+        if owner is None:
+            raise KeyError(box_id)
+        box = owner.elements[box_id]
+        if box.box is None:
+            raise ValueError(f"{box_id} is not a box")
+        box.box["representation"] = state
+
+    # Find the canvas that owns an element id.
+    def owner_of(self, element_id: str) -> "Canvas | None":
+        if element_id in self.elements:
+            return self
+        for canvas in self.loaded.values():
+            if element_id in canvas.elements:
+                return canvas
+        return None
+
+    # List what sits inside a box: a folder's own canvas, or the ids it names.
+    def members_of(self, box_id: str) -> list[Element]:
+        owner = self.owner_of(box_id)
+        if owner is None:
+            raise KeyError(box_id)
+        box = owner.elements[box_id]
+        child = self._child_canvas(owner, box)
+        if child is not None:
+            return list(child.elements.values())
+        return [owner.elements[m] for m in box.members if m in owner.elements]
+
+    # Build and remember the canvas of a folder box, if it points at a folder.
+    def _child_canvas(self, canvas: "Canvas", box: Element) -> "Canvas | None":
+        if not box.uri:
+            return None
+        path = (canvas.folder / box.uri).resolve()
+        if not path.is_dir():
+            return None
+        # Reuse a child we already built, so its open boxes keep their state.
+        for known in self.loaded.values():
+            if known.folder.resolve() == path:
+                return known
+        child = Canvas.build(path)
+        self.loaded[child.canvas_id] = child
+        return child
+
+    # List what the user can see right now, with open folder boxes opened up.
+    def visible(self) -> dict[str, Element]:
+        seen: dict[str, Element] = {}
+        self._walk(self, 0.0, 0.0, seen, set())
+        return seen
+
+    # Walk one canvas, replacing every open folder box with its own contents.
+    def _walk(
+        self,
+        canvas: "Canvas",
+        dx: float,
+        dy: float,
+        seen: dict[str, Element],
+        visiting: set[str],
+    ) -> None:
+        # A folder that contains itself must not make the walk run forever.
+        if canvas.canvas_id in visiting:
+            return
+        visiting.add(canvas.canvas_id)
+        for element in canvas.elements.values():
+            if element.hidden:
+                continue
+            child = None
+            if (
+                element.kind == "box"
+                and element.box
+                and element.box.get("representation") == "open"
+            ):
+                child = self._child_canvas(canvas, element)
+            # An open folder box is gone from the view; its members stand in it.
+            if child is not None:
+                self._walk(
+                    child,
+                    dx + element.presentation.x,
+                    dy + element.presentation.y,
+                    seen,
+                    visiting,
+                )
+                continue
+            seen[element.id] = _shifted(element, dx, dy)
+        visiting.discard(canvas.canvas_id)
+
+
+# Copy an element and move it into the space of the canvas showing it.
+def _shifted(element: Element, dx: float, dy: float) -> Element:
+    clone = copy.deepcopy(element)
+    clone.presentation.x += dx
+    clone.presentation.y += dy
+    return clone
