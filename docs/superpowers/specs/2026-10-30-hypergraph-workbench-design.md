@@ -168,6 +168,11 @@ settled by a spike, not by argument.
   `<folder>/.canvas/canvas.json`.
 - It contains: `version`, `canvas_id` (a uuid for this canvas), `elements`,
   `setups`, `settings`.
+- A folder with no sidecar still gets a stable `canvas_id`:
+  `uuid5(CANVAS_NAMESPACE, absolute folder path)`. Once a sidecar exists the
+  stored id wins — which is what makes a copied tree a replica rather than a new
+  world, and what lets two processes derive the same element ids before anything
+  is written.
 - There is one `elements` list. Relations and boxes are elements like any other.
 - Element URIs are stored **relative to this document's folder**. The folder's
   absolute path is not written down; it is whichever folder the document was
