@@ -230,3 +230,22 @@ becomes the library API. The library is extracted and proven, not invented.
 
 ## Files Touched
 - `docs/superpowers/specs/2026-10-30-hypergraph-workbench-design.md` — new
+
+---
+
+# Follow-up: representations per element
+
+## User prompt
+> Element - will it have like different representations?? lets say a box with live system parameters is also a script that is checking the system.
+
+## Decision
+- Yes. One element, one identity, several named forms (renderers). Example: the same
+  script element is a world-backed file, a live metrics box, a source view, and a
+  nested-list row.
+- The element stores `representations` (ordered list) + `renderer` (default form).
+- Live values are **never persisted**; `.canvas/` stores only the recipe
+  (`source`, `every`, `parser`, `map`). Stale values on disk would poison every diff.
+- Added to the design doc as §10.7 and to the Element block; M5 acceptance updated.
+
+## Status
+- Group fork (frame vs virtual place) still unanswered by the user.
