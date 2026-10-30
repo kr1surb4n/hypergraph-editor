@@ -278,8 +278,8 @@ the canvas where it was drawn renders on both parents; hide an entry and it stay
 hidden across reload; rename a file and see it relinked.
 
 **M2 — Canvas.**
-DearPyGUI in a venv. Pan/zoom, draw nodes and arrows, drag, create note, save/load.
-*Accept:* open a real folder, drag a node, restart, position is where it was.
+DearPyGUI in a venv. Pan/zoom, draw nodes and arrows, drag, create note, autosave.
+*Accept:* open a real folder, drag a node, close, reopen, position is where it was.
 
 **M3 — Store and concurrency.**
 Spike daemon vs SQLite; pick with evidence; two clients, one object.
