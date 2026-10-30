@@ -45,6 +45,13 @@ class Canvas:
             canvas.elements[element.id] = element
         return canvas
 
+    # Read a saved canvas from a folder; the sidecar wins where it knows more.
+    @classmethod
+    def load(cls, folder: Path) -> "Canvas":
+        from .store import load
+
+        return load(folder)
+
     # Find an element by its id, or by the path it stands for.
     def element(self, rel_or_id: str) -> Element:
         if rel_or_id in self.elements:

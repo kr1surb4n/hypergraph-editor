@@ -420,3 +420,9 @@ becomes the library API. The library is extracted and proven, not invented.
 - Added `open`/`close`/`owner_of`/`members_of`/`_child_canvas`/`visible`/`_walk`; views are deep copies, stored positions never move.
 - Ruling: only folder boxes expand in M1; hand-made boxes stay drawn as one node (grouping is M2).
 - Verification: suite 13 passed.
+
+## M1 Task 6 — save and load
+- Wrote `tests/test_store.py` first (RED: no module `hypergraph_easy.store`).
+- Implemented `store.py`: atomic `save` (temp file + `os.replace`), `load` merges stored records over a fresh build, `.canvas`-as-file raises, unknown keys ride in `settings["_unknown"]`.
+- Added `Canvas.load` delegating to `store.load`.
+- Verification: suite 20 passed.
