@@ -4,7 +4,7 @@ High-level progress. Updated after every logical change.
 
 ## Phase
 
-**Design** — no code yet. The design doc is not written, the build gate is not passed.
+**Plan** — design approved, M1 plan written and self-reviewed. No code yet.
 
 ## Progress
 
@@ -16,8 +16,8 @@ High-level progress. Updated after every logical change.
 - [x] Library workflow picked: **A** (editor-first extraction) with C's habit — model written as if it were already the library
 - [x] Canvas is an interface to the computer: a folder is an infinite canvas, files/folders are node types
 - [x] Three layers agreed: **world** (disk, read-only) / **presentation** (position, shape, behaviour) / **graph** (relations, later hyperedges)
-- [ ] Design doc written and approved
-- [ ] Implementation plan written
+- [x] Design doc written and **approved** 2026-10-30
+- [x] M1 implementation plan written (`docs/superpowers/plans/2026-10-30-m1-model.md`)
 - [ ] Phase 1 — Model (dataclasses + tests, no UI)
 - [ ] Phase 2 — Canvas (infinite canvas, nodes, notes, arrows, groups, save/load)
 - [ ] Phase 3 — Store (folder-based, safe for several processes)

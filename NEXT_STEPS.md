@@ -4,9 +4,9 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
 ## Now
 
-1. User approves the design doc.
-2. Invoke `writing-plans` and write the implementation plan.
-3. Scaffold the two packages and the M1 tests.
+1. User reviews the M1 plan and picks an execution method.
+2. Execute M1 Task 1 → Task 11, one commit each.
+3. Fresh review of the branch when M1 is green.
 
 ## Next (after the gate)
 

@@ -1,7 +1,7 @@
 # Hypergraph Workbench — Design
 
 **Date:** 2026-10-30
-**Status:** draft v2, pending user approval
+**Status:** approved 2026-10-30
 **Repo:** `/home/kris/00___Castle/07__WorkShops/hypergraph`
 
 ---

@@ -358,3 +358,35 @@ becomes the library API. The library is extracted and proven, not invented.
 ## Note
 - This is a style exemplar, not the M1 implementation. M1 will grow from it after
   the design is approved.
+
+---
+
+# Design approved; M1 implementation plan written
+
+## User prompt
+> i approve
+
+## Actions
+1. Marked the design doc approved (status line).
+2. Loaded `writing-plans` and wrote `docs/superpowers/plans/2026-10-30-m1-model.md`:
+   11 tasks, TDD steps, exact files and interfaces, Review Focus with 5 input classes.
+3. Self-review found and fixed three real inconsistencies:
+   - spec said "two canvases derive the same id" — impossible, they are canvas-scoped;
+     corrected to "two processes on the same canvas".
+   - the ancestor-chain rule stopped at the first folder without a sidecar, which
+     meant a leaf folder could never see a parent's relations; changed to walk to
+     the plateau and keep only folders that have `.canvas/`.
+   - an unsaved folder had a random `canvas_id`, so derived element ids were not
+     stable across processes; now `uuid5(CANVAS_NAMESPACE, absolute path)` until a
+     sidecar exists.
+4. Fixed two plan tests that referenced child-canvas elements through the parent
+   (`c.element("child.txt")`), and added the empty-folder save/load case.
+
+## Verification
+- 54 checkbox steps across 11 tasks; `grep -c "^- \\[ \\]"` = 54.
+- No remaining stale references found in the plan.
+
+## Files
+- `docs/superpowers/plans/2026-10-30-m1-model.md` — new
+- `docs/superpowers/specs/...-design.md` — status, chain rule, canvas id rule
+- `PROJECT_STATE.md`, `NEXT_STEPS.md`
