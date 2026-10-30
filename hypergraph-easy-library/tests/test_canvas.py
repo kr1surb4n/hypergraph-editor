@@ -60,3 +60,17 @@ def test_closed_box_stays_visible_as_one_node(tmp_path):
     (tmp_path / "sub").mkdir()
     c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
     assert [e.uri for e in c.visible().values()] == ["sub"]
+
+
+def test_note_keeps_its_id_across_save_and_load(tmp_path):
+    from hypergraph_easy.store import load, save
+
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note = c.add_note("remember this", 10.0, 20.0)
+    assert note.kind == "note"
+    assert note.uri == f"free:{note.id}"
+    save(c)
+    again = load(tmp_path).element(note.id)
+    assert again.data["text"] == "remember this"
+    assert again.presentation.x == 10.0
+    assert again.missing is False

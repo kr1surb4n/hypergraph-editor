@@ -426,3 +426,8 @@ becomes the library API. The library is extracted and proven, not invented.
 - Implemented `store.py`: atomic `save` (temp file + `os.replace`), `load` merges stored records over a fresh build, `.canvas`-as-file raises, unknown keys ride in `settings["_unknown"]`.
 - Added `Canvas.load` delegating to `store.load`.
 - Verification: suite 20 passed.
+
+## M1 Task 7 — notes
+- Test first (RED: no `add_note`), then `Canvas.add_note`: kind `note`, uri `free:<uuid4>`, id equal to that uuid, text in `data`.
+- Fixed `store.load` to skip the disk check for `free:` uris, so notes never come back missing.
+- Verification: suite 21 passed.

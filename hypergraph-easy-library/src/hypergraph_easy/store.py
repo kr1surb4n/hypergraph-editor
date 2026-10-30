@@ -75,7 +75,8 @@ def load(folder: Path) -> Canvas:
 
     # Whatever the sidecar claimed, the disk decides what still exists.
     for element in canvas.elements.values():
-        if element.uri:
+        # A note or a relation has no file behind it, so it can never be missing.
+        if element.uri and not element.uri.startswith("free:"):
             element.missing = not (folder / element.uri).exists()
 
     canvas.settings = dict(document.get("settings") or {})

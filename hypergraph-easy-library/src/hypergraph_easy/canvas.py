@@ -6,7 +6,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from .listing import list_entries
-from .model import Element, make_element
+from .model import Element, Presentation, make_element
 
 
 # Name the world once, so a folder without a sidecar still gets a stable id.
@@ -44,6 +44,19 @@ class Canvas:
             element.hidden = entry.hidden
             canvas.elements[element.id] = element
         return canvas
+
+    # Add a note: text that lives on the canvas alone, with no file behind it.
+    def add_note(self, text: str, x: float, y: float) -> Element:
+        note_id = str(uuid.uuid4())
+        note = Element(
+            id=note_id,
+            kind="note",
+            uri=f"free:{note_id}",
+            presentation=Presentation(x=x, y=y),
+            data={"text": text},
+        )
+        self.elements[note.id] = note
+        return note
 
     # Read a saved canvas from a folder; the sidecar wins where it knows more.
     @classmethod
