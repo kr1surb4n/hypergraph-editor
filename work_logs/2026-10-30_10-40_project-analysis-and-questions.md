@@ -109,3 +109,44 @@ becomes the library API. The library is extracted and proven, not invented.
 - `AGENTS.md` — way of working + settings
 - `PROJECT_STATE.md` — new
 - `NEXT_STEPS.md` — new
+
+---
+
+# Follow-up (same task): canvas as a computer interface
+
+## User prompt (excerpt)
+> I forgot to mention that Canvas Editor would be more like an interface for the computer. So if we go, we can for example open a folder and that folder is our infinite canvas and on it we can represent files and folders as nodes of different types. One of the simple ideas was to make first the representation of a file system with the infinite canvas editor and having that we could go into the hypergraph because if we can get into a folder represented as infinite canvas then look into another folder by switching node into a group. this would be the mechanics of working with abstractions. we would make abstractions real by defining (even manualy - this is why the user has to have freedom of placing things and defining relations) their position, shape, and behavior. See if this changes things before we start. When done, I want to go with the option A and C as one good habit - as you propose.
+
+## Analysis — what changes
+1. **The world becomes real from day one.** The first data source is the filesystem, not an
+   invented graph. Any folder can be a canvas; files and folders are node types.
+2. **Three layers, not two.** world (the disk, read-only) / presentation (position, shape,
+   behaviour, notes, free elements) / graph (relations, later hyperedges). The project
+   document owns layer 2 and 3 and *references* layer 1. The hypergraph is no longer the
+   only layer that was demoted — the canvas is also just a layer over a world.
+3. **Abstraction becomes geometric.** Expanding a folder node into a group = drawing the
+   child folder's own canvas inside the parent's coordinate space. Collapsing restores the
+   group node at its parent position. Nested folders = nested abstraction levels, which
+   matches the user's "unix filesystem represents abstraction levels" idea literally.
+4. **Storage and canvas merge.** A folder is simultaneously the world, the project store
+   and the canvas. The earlier "project store vs filesystem" tension disappears.
+5. **Milestone 1 becomes testable without UI:** given a path, build a canvas document
+   (nodes for entries, a collapsed group per subfolder); expand a folder; round-trip.
+   The real disk is the fixture.
+
+## My call (pending user veto)
+- Layout metadata lives in a hidden `.canvas/` directory inside the folder being viewed,
+  so the layout travels with the folder. Nothing outside `.canvas/` is ever written.
+  The world stays read-only in phase 1; file edits are explicit node actions later.
+- Expansion reuses the child canvas's own layout, offset into the parent view.
+
+## Decided
+- Library workflow: **A (editor-first extraction) with C's habit** (model written as if it
+  were already the library). Confirmed by user 2026-10-30.
+
+## Query to run
+- Does `dearpygui` install cleanly on this machine? (needed before phase 2, not phase 1)
+- Confirm no existing `.canvas` convention clashes.
+
+## Files Touched
+- `PROJECT_STATE.md`, `NEXT_STEPS.md` — updated to the three-layer model
