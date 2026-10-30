@@ -38,9 +38,16 @@ High-level progress. Updated after every logical change.
 | Library = A (editor-first extraction) + C's habit (model is the contract) | 2026-10-30 | user |
 | Layout lives in a hidden `.canvas/` inside the viewed folder | 2026-10-30 | proposed, pending veto |
 | DearPyGUI 2.3.1 works on Python 3.13 inside a venv; the system Python is externally managed | 2026-10-30 | verified |
+| A group is a **box**: closed box = node, open box = container with members, boxes nest | 2026-10-30 | user |
+| A box is an **environment**: nested boxes are nested scopes; a pane is an outer scope | 2026-10-30 | user |
+| Open/closed and frame/place are **persisted** on the box, with a per-pane override | 2026-10-30 | user |
+| **Relation is an element**, with 2+ members; hyperedge = more than two | 2026-10-30 | user |
+| **Plateau = `$HOME`**, the prime canvas; the relation chain stops there | 2026-10-30 | user |
+| Notes are virtual but persistent, with global uuid ids, stored in `.canvas/` | 2026-10-30 | user |
+| Elements get a universal id; URI is only the address | 2026-10-30 | user |
+| Storage direction: CRDT (`cr-sqlite` candidate), ops through one `apply(op)` | 2026-10-30 | user |
 
 ## Open
 
 - Storage format and the "several programs, one object" problem.
-- Meaning of "config-free resolutions" mentioned by the user.
-- `.canvas/` sidecar accepted, or must the folder stay untouched?
+- Materialization rule (10.8): refuse when a member lives outside the new folder?

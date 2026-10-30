@@ -1,7 +1,7 @@
 # Hypergraph Workbench — Design
 
 **Date:** 2026-10-30
-**Status:** draft, pending builder check and user approval
+**Status:** draft v2, pending user approval
 **Repo:** `/home/kris/00___Castle/07__WorkShops/hypergraph`
 
 ---
@@ -13,9 +13,13 @@ canvas, so a person can place, shape and connect things until a system makes sen
 to *them*. Abstractions stop being words and become objects with a position, a
 shape and a behaviour, typed in by hand.
 
+The split that keeps it honest: **the filesystem supplies the rules, the canvas
+supplies the arrangement.** What exists is the world's business. Where it sits, how
+big it is, and how it is drawn is ours.
+
 The hypergraph is the semantic layer that arrives once binary relations are not
 enough. The library is what the canvas's own needs distil into. Neither is the
-root: the root is the **project document** for one folder.
+root: the root is the **canvas document** for one folder.
 
 Why now: existing hypergraph tooling forces graph-theory vocabulary (incidence
 matrices, stars, duals) before a user can insert a relation. The bet here is that
@@ -39,11 +43,12 @@ The editor depends on the library; the library never imports the editor.
 
 ## 3. The three layers
 
-1. **World** — what actually exists on disk. Read-only in phases 1–2. The truth.
+1. **World** — what actually exists on disk under the plateau. Read-only in
+   phases 1–2. The truth.
 2. **Presentation** — where the user put things, how big, what shape, which
-   renderer, notes, free elements. Owned by the project document.
-3. **Graph** — relations now, hyperedges and algorithms later. Also owned by the
-   project document.
+   renderer, boxes, notes. Owned by the canvas document.
+3. **Graph** — relations, which are elements too, and later hyperedges and
+   algorithms. Also owned by the canvas document.
 
 A canvas is a projection of a world through a presentation, with a graph on top.
 The game-like look, when it comes, is presentation policy only.
@@ -52,17 +57,25 @@ The game-like look, when it comes, is presentation policy only.
 
 ## 4. Vocabulary
 
-- **Canvas / place** — the project document for one folder.
-- **Element** — one thing on a canvas. Either world-backed (file, folder) or free
-  (note, comment, arbitrary data). It has a stable `id` and a changeable `uri`.
-- **Group** — a folder element that is expanded. Expanding draws that folder's own
-  canvas inside the parent's coordinate space.
-- **Portal** — an element that references a URI living in another canvas, so a
+- **Plateau** — the root folder of the whole world, `$HOME` by default. The prime
+  canvas. Nothing above it is part of the world.
+- **Canvas** — the document describing the contents of one place: either a folder
+  (`.canvas/` inside it) or a box that was promoted to a place.
+- **Element** — one thing on a canvas: a file, a folder, a note, a portal, a box,
+  or a relation. Everything on a canvas is an element.
+- **Box / group** — an element that contains other elements. A box is a node when
+  it is collapsed; when it is open you see its contents inside its boundary. Boxes
+  nest: a box in a box.
+- **Frame vs place** — a frame is a box drawn on the current canvas. A place is a
+  box that has its own canvas you can enter. A box can be switched between the two.
+- **Portal** — an element that references something living in another canvas, so a
   remote thing can be seen and connected without navigating there.
-- **Relation** — a directed link with a `kind`, between two element URIs.
-- **Renderer** — a named plugin that draws an element. Chosen per element by the
-  user.
-- **Perspective / pane** — a region showing the same project in a different form
+- **Relation** — an element with two or more members. Drawn as an arrow, stored
+  like anything else.
+- **Renderer** — a named plugin that draws an element. Chosen per element.
+- **Environment** — the values a box (or a pane) provides to the elements inside
+  it. Nested boxes are nested scopes.
+- **Perspective / pane** — a region showing the same canvas in a different form
   (canvas, nested list, text, table).
 
 ---
@@ -71,8 +84,11 @@ The game-like look, when it comes, is presentation policy only.
 
 - Open any folder and get a canvas whose nodes are its real entries.
 - Place, resize, label and connect things by hand, freely, with no grid required.
-- Expand a folder node into a group drawn from that folder's own canvas; collapse
-  it back to where it was.
+- Box things: a box is a node when collapsed and a visible container when open,
+  and boxes can nest.
+- Let a box carry values for what it contains, so a box behaves like an
+  environment (direnv/terminal is the reference).
+- Turn a virtual box into a real folder when the user wants it to exist.
 - Add free elements that belong to no folder and never touch the graph.
 - Show one element in several forms — a live metrics box, the script behind it, a
   list row — without duplicating the element or its position.
@@ -88,7 +104,7 @@ The game-like look, when it comes, is presentation policy only.
 - Non-Linux platforms for now.
 - Performance beyond a few thousand elements per canvas.
 - Visual polish, themes, game mechanics.
-- Editing files through the canvas (phase 1–2). The canvas reads the world.
+- Editing files through the canvas (phases 1–2). The canvas reads the world.
 
 ## 7. Anti-goals
 
@@ -97,6 +113,7 @@ The game-like look, when it comes, is presentation policy only.
 - Any storage format that is not human-readable plain text.
 - A mandatory grid, or a camera that follows an avatar.
 - Duplicating world state into `.canvas/`.
+- A box that silently loses members when they are dragged outside it.
 
 ---
 
@@ -147,10 +164,11 @@ settled by a spike, not by argument.
 
 ### 10.1 Documents
 
-- A **project** is bound to one folder. Its document lives at
+- A **canvas** is bound to one folder. Its document lives at
   `<folder>/.canvas/canvas.json`.
 - It contains: `version`, `canvas_id` (a uuid for this canvas), `elements`,
-  `relations`, `setups`, `settings`.
+  `setups`, `settings`.
+- There is one `elements` list. Relations and boxes are elements like any other.
 - Element URIs are stored **relative to this document's folder**. The folder's
   absolute path is not written down; it is whichever folder the document was
   found in. That is what lets a tree be moved or copied with its canvases intact.
@@ -158,20 +176,32 @@ settled by a spike, not by argument.
   travels with the folder instead of living on one machine.
 - Nothing outside `.canvas/` is ever written in phases 1–2.
 
+Two kinds of canvas share this format:
+
+- **folder-backed** — its elements are derived from the directory listing and
+  merged with what the user changed. This is every canvas that lives in a real
+  folder.
+- **group-backed (virtual)** — its elements are an explicit member list, with no
+  folder behind it. This is the canvas inside a place that the user invented.
+
 ### 10.2 Elements
 
 ```
 Element
   id         uuid, stable for the life of the element
+  kind       file | folder | note | portal | box | relation | custom
   uri        path relative to the folder, or "free:<uuid>" / "portal:<uuid>"
-  kind       "file" | "folder" | "note" | "portal" | "group" | custom
-  renderer   name of the plugin that draws it (default per kind)
-  presentation {x, y, w, h, z, style}
-  hidden     true when the user chose not to see this entry
+  renderer   default form for this element
   representations  named forms it can take, e.g. ["metrics", "source"]
-  behaviour  optional recipe for producing live data (see 10.8)
+  presentation {x, y, w, h, z, style}
+  box        box only: {mode: frame|place, canvas_id, representation: open|closed}
+  members    box and relation only: list of element ids
+  relation_kind  relation only: "calls", "reads", "contains", free string
+  env        box only: values passed to what is inside (see 10.3)
+  behaviour  optional recipe for producing live data (see 10.7)
   data       free-form dict for that kind
-  target     portals only: URI of the referenced thing, relative or absolute
+  target     portal only: URI of the referenced thing, relative or absolute
+  hidden     true when the user chose not to see this entry
   missing    true when the world object no longer exists
 ```
 
@@ -183,60 +213,82 @@ honoured even though the file exists; `missing` is recomputed from the disk on
 every load. A portal always has its own `portal:<uuid>` identity and a separate
 `target`, so it can never collide with the element it points at.
 
-### 10.3 Relations
+### 10.3 Boxes
+
+A box is the abstraction move, and it is one concept with three looks:
+
+| State | What you see |
+|-------|--------------|
+| closed frame | a node on the canvas |
+| open frame | a bounded region with its members drawn inside |
+| place | a node you can enter; inside is its own canvas |
+
+- **Nesting.** A box's members may include other boxes: a box in a box. Opening
+  one level leaves the outer boundary and its other contents in place.
+- **Permanent switch.** A box stores its default state in
+  `box.representation` (`open` or `closed`) and its nature in `box.mode`
+  (`frame` or `place`). Both persist. A pane may override the open/closed state
+  for the session without writing it — so the same box can be collapsed in one
+  pane and open in another, while the stored default survives.
+- **Membership is explicit.** A box keeps `members` by id. Dragging a member
+  outside the drawn boundary does not remove it; removing is a deliberate action.
+- **Environment.** A box may carry `env`, a mapping of names to values. Values
+  resolve from the innermost enclosing box outward, then the pane, then nothing.
+  A `behaviour` or `data` string may reference them as `${name}`. This is the
+  direnv/terminal idea: entering a place changes what the names mean.
+- **Later: ports.** A box may declare inputs and outputs, and members may read
+  them, so a box can *do* something to its contents. Not in v1; the `env` map is
+  the seam it will grow from.
+- **A group gets a canvas.** Every box may own a canvas. A frame simply does not
+  use it yet; promoting a frame to a place gives it one. See 10.8 for turning it
+  into a real folder.
+
+### 10.4 Relations are elements
+
+A relation is an element with `members` of length 2 or more:
 
 ```
-Relation
-  id       uuid
-  from_id  element id
-  to_id    element id
-  kind     free string, e.g. "calls", "contains", "reads"
-  data     free-form dict
+Element(kind="relation", members=[a, b, ...], relation_kind="calls")
 ```
 
-The owning canvas is implicit: it is the document the relation is stored in.
-
-A relation is stored **once**, in the canvas where the user drew it. A canvas
-loads relations from its own document plus the chain of ancestor documents,
-stopping at the first ancestor that has no `.canvas/`. It renders those whose two
-endpoints are both visible right now. Collapse hides edges without deleting them;
-expansion brings them back. No copies, ever.
+- Drawn as an arrow for two members; for three or more, a renderer decides how to
+  show the junction. A hyperedge is simply a relation element with more than two
+  members — no second structure, no conversion step. This is the M4 bridge.
+- Because a relation is an element, a relation can itself be a member of a box, or
+  an endpoint of another relation. Edge-of-edge comes for free, which is exactly
+  the hypergraph behaviour the project is after.
+- Stored **once**, in the canvas where the user drew it. A canvas loads relations
+  from its own document plus the chain of ancestor documents up to the plateau.
+  It renders those whose members are all visible right now. Collapse hides an edge
+  without deleting it; opening brings it back. No copies, ever.
 
 Why not the lowest common ancestor: writing into folders the user never opened can
-fail or litter the disk, and free elements have no path at all. Anchoring where it
-was drawn keeps every write inside a folder the user actually opened, and the
-ancestor chain gives the same visibility for free.
-
-### 10.4 Groups and expansion
-
-- Expanding a folder element replaces the node with the child folder's canvas.
-- The child's own coordinates are used, translated so the group node's top-left
-  becomes the child origin. Positions survive collapse.
-- Expansion is **view state** and is per pane. Elements are never copied.
-- A hand-made group is an element with an explicit `members` list, chosen by the
-  user, independent of the filesystem.
-- A group may later be treated as a hyperedge whose members are its visible
-  children. This is the M4 bridge.
+fail or litter the disk, and a free element has no path to take a common ancestor
+of. Anchoring where it was drawn keeps every write inside a folder the user
+actually opened.
 
 ### 10.5 Free elements
 
-Notes, comments and arbitrary data live in `.canvas/` with `free:` URIs and no
-world backing. They can be connected like anything else, but the graph layer never
-requires them.
+Notes, comments and arbitrary data are **virtual**: no object on disk, a
+`free:<uuid>` identity, stored in the `.canvas/` of the folder where they were
+made. They are persistent, not ephemeral — only live samples are ephemeral
+(10.7). Virtual and ephemeral are different things.
+
+A note needs a universal id precisely because it has no path; the uuid is the only
+thing that can identify it across canvases and across merges.
 
 ### 10.6 Identity and repair
 
 - Every element has a **universal id** (uuid). The URI is only its current
-  address; the id is what relations and portals point at. Renaming or moving a
-  file therefore never rewrites an edge.
+  address; the id is what relations, boxes and portals point at. Renaming or
+  moving a file therefore never rewrites a membership or an edge.
 - On disk the URI is relative to the owning canvas, so a moved tree keeps working.
   Absolute paths appear only for portals that point outside the tree.
 - An entry the user has never touched has no stored record. Its id is *derived*:
   `uuid5(canvas_id, relative_path)`. Two processes looking at the same untouched
   file derive the same id, so they cannot create duplicates when they merge.
 - The first time the user changes such an element, the derived id is written down
-  together with `dev:ino`, which is kept only as a hint for matching after a
-  rename.
+  together with `dev:ino`, kept only as a hint for matching after a rename.
 - On load: a stored id wins for a known path; a missing path found again by inode
   is relinked; anything else is marked `missing` and kept, never deleted. A
   relation whose endpoint cannot be resolved is kept and marked unresolved.
@@ -253,7 +305,7 @@ A script that reports system parameters is, at once:
 - a **source view** — another renderer that draws the file's text;
 - a **row** in a nested list.
 
-All four are the same `uri`. The user switches the form per element, and a pane
+All four are the same element. The user switches the form per element, and a pane
 may pin one form for everything it shows.
 
 Each form is a named renderer. The element keeps an ordered list and a default:
@@ -276,13 +328,38 @@ written and would turn every diff into noise. A renderer that needs no behaviour
 This is the original thesis arriving in the model: one node, several layers of
 meaning, expressed here as one element, several forms.
 
-### 10.8 What the listing includes
+### 10.8 A virtual canvas can become real
+
+A place may be materialized into a real folder. The rules, because this touches
+the world:
+
+- The user picks the folder; it must be empty or not yet exist.
+- The place's canvas document moves into `<new folder>/.canvas/` and becomes
+  folder-backed.
+- Free members (notes) are written out as real files in the new folder. They stop
+  being virtual; their ids are kept.
+- World-backed members already inside the new folder are fine.
+- World-backed members living elsewhere are **refused**, with the list shown. The
+  only way through is an explicit, separate "move these into the folder" action,
+  because moving files on disk is destructive and never implicit.
+- The reverse (a real folder becoming virtual) is not offered. The files stay.
+
+### 10.9 What the listing includes
 
 - Every entry of the folder except `.canvas/` itself, which is never drawn.
 - Dotfiles are shown but hidden by default behind a toggle.
 - Symlinks appear as links and are not followed.
 - Sockets, devices and other non-regular files are skipped.
 - New entries appear on reload in M2, automatically once the watcher lands in M3.
+
+### 10.10 The plateau
+
+- `$HOME` by default, overridable by config. It is the root of the world and the
+  prime canvas.
+- The ancestor chain for relations stops at the plateau, never above it.
+- A relation drawn on the plateau canvas is therefore visible everywhere below it;
+  this is how a user gets a global statement without a global database.
+- Nothing outside the plateau is ever touched.
 
 ---
 
@@ -334,18 +411,22 @@ made on evidence.
 Each milestone must pass its acceptance test before the next starts.
 
 **M1 — Model, no UI.**
-`Project`, `Element`, `Relation`, `expand`, `collapse`, `save`, `load` as
-dataclasses plus pure functions.
-*Accept:* point at a temp directory; get one node per entry and one collapsed group
-per subfolder; expand a folder, see its children in the parent's space; collapse,
-positions unchanged; save and load round-trip with no loss; a relation drawn on a
-parent canvas shows there and on any child canvas where both ends are visible;
-renaming a file leaves every relation intact; two canvases derive the same id for
-an untouched file; hide an entry and it stays hidden across reload.
+`Canvas`, `Element`, `open`, `close`, `save`, `load` as dataclasses plus pure
+functions.
+*Accept:* point at a temp directory; get one node per entry and one closed box per
+subfolder; open a folder box, see its members in the parent's space; close it,
+positions unchanged; a closed box is an element that can be the endpoint of a
+relation; a box inside a box nests correctly; save and load round-trip with no
+loss; a relation drawn on a parent canvas shows there and on any child canvas
+where all its members are visible; renaming a file leaves every relation intact;
+two canvases derive the same id for an untouched file; a note keeps its id across
+save and load; hide an entry and it stays hidden across reload.
 
 **M2 — Canvas.**
-DearPyGUI in a venv. Pan/zoom, draw nodes and arrows, drag, create note, autosave.
-*Accept:* open a real folder, drag a node, close, reopen, position is where it was.
+DearPyGUI in a venv. Pan/zoom, draw nodes and arrows, drag, create note, boxes,
+autosave.
+*Accept:* open a real folder, drag a node, close, reopen, position is where it was;
+box a selection, close and open it, members keep their positions.
 
 **M3 — Store and conflict-free merges.**
 Append-only op log + merge pass; spike `cr-sqlite` against it.
@@ -354,17 +435,22 @@ create no duplicate; a deleted element stays deleted; two clients see each other
 within a second once a watcher is added.
 
 **M4 — Graph.**
-Hypergraph layer: groups as hyperedges, n-ary membership, HIF export/import,
+N-ary relations with a junction renderer, relation-of-relation, HIF export/import,
 algorithms behind simple verbs.
 *Accept:* export a canvas to HIF, import it back, nothing lost; run one centrality
 call without touching networkx in user code.
 
-**M5 — Perspectives.**
+**M5 — Perspectives and environments.**
 Per-element representations chosen by the user; pane forms: canvas, nested list,
-text, table.
+text, table; box `env` resolved by scope.
 *Accept:* one script element shown as a live metrics box and as source text; the
-same project open as canvas and as nested list in two panes; an edit in one shows
-in the other.
+same canvas open as canvas and as nested list in two panes; an edit in one shows in
+the other; a `${name}` inside a box resolves to that box's value.
+
+**M6 — Materialization.**
+Turn a virtual place into a real folder under the rules of 10.8.
+*Accept:* a place holding two notes becomes a folder with two files; a place
+holding an outside file is refused and says which file.
 
 ---
 
@@ -372,14 +458,15 @@ in the other.
 
 - Exact JSON field names and versioning scheme.
 - The renderer plugin interface (signature, registration, defaults per kind).
-- Node kinds for v1 beyond file, folder, note, portal.
+- Node kinds for v1 beyond file, folder, note, portal, box, relation.
 - Default layout for a folder with no `.canvas/`.
 - Test file layout and fixtures.
 - Packaging details (one `pyproject.toml` per package, or one root with two
   packages).
+- Where the plateau is configured, and how a missing plateau canvas is created.
 - The daemon's wire format, in phase 3.
 
 ## 15. Open questions for the user
 
-- Does a hand-made group get its own canvas (a virtual place with no folder behind
-  it), or is it a frame drawn on the current canvas?
+- Materialization (10.8): is "refuse when a member lives outside the new folder,
+  offer an explicit move as a second step" the right rule?

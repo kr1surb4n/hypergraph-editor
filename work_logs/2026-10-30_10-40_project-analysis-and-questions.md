@@ -272,3 +272,30 @@ becomes the library API. The library is extracted and proven, not invented.
 
 ## Verification
 - `sed` on M1 — sentence now reads correctly.
+
+---
+
+# Follow-up: box model, environments, relations as elements, the plateau
+
+## User prompt (excerpt)
+> ... It is a frame and that frame is a node itself ... like a box. making abstraction real is best by also using the box model like here. it's a box in a box ... a box is also environment ... the group gets a canvas. the virtual canvas can get a real representation ... Relation is also an element. $HOME folder is the prime and main canvas. i called it the plateu ... note is the case for using a global IDs. note is virtual?/ephemeral? part of that folder in its .canvas/.
+
+## Decisions folded into design v2
+- Group = box. Closed = node, open = bounded container, place = enterable canvas.
+  Boxes nest. Membership is explicit by id.
+- Box carries `env`; resolution is innermost box outward, then the pane. Later ports.
+- Relation promoted to an element (`kind="relation"`, `members` 2..n). Hyperedge needs
+  no second structure; edge-of-edge comes free.
+- Plateau = `$HOME` (configurable), root of the world; ancestor chain stops there.
+- Frame/place and open/closed are persisted on the box, with per-pane override
+  (this revises the earlier "expansion is view state" call).
+- Notes: virtual (no world object) but persistent (in `.canvas/`), global uuid.
+  Ephemeral is reserved for live samples.
+- Materialization rules written in §10.8; refusal rule left for user confirmation.
+
+## Doc
+- Rewritten as v2 (472 lines). Earlier sections preserved and renumbered.
+
+## Verification
+- grep of milestone headings — M1..M6 present.
+- tail — open question present.
