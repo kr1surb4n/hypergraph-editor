@@ -75,3 +75,37 @@
 - Get confirmation on root document (project vs hypergraph).
 - Then lay out storage/concurrency approaches (files + daemon, SQLite WAL, event log) as a separate message.
 - Clarify "config-free resolutions" and what SQLite extension was meant.
+
+---
+
+# Follow-up (same task): root decided, process written down
+
+## User prompt (excerpt)
+> i agree about project document. a fix - user defines the form of the representation of the nodes, and pane if it is useful. mainly the nodes. update the AGENTS.md with process of work too. how do we work on the library?? i see it would be great to work on the infinite canvas editor which is like a work desk with nodes. having that the simplest shape of the interface of that library should just pop up.
+
+## Actions Taken
+1. Updated `AGENTS.md`: added "Way of Working" (top-down, small steps, model+test first,
+   editor as first consumer, model as contract, no unrun snippets), five progress states,
+   fixed stale Global Settings (`TO_BE_DECIDED`, bogus `make test 38/38`).
+2. Created `PROJECT_STATE.md` (phase, checkboxes, decisions table, open questions).
+3. Created `NEXT_STEPS.md` (active queue + blocked items).
+4. Committed all of the above.
+
+## Decided
+- The project document is the root; hypergraph is a layer inside it. **Confirmed by user.**
+- Representation form is chosen **per node** by the user; per-pane form is optional/secondary.
+- Library development: proposed editor-first extraction; awaiting the user's pick.
+
+## Interpretation recorded
+"having that the simplest shape of the interface of that library should just pop up" =>
+the canvas is built first as the workbench; every verb the canvas uses is recorded and
+becomes the library API. The library is extracted and proven, not invented.
+
+## Verification
+- `sed -n '60,120p' AGENTS.md` — new section present, placeholders gone.
+- Files exist: `PROJECT_STATE.md`, `NEXT_STEPS.md`.
+
+## Files Touched
+- `AGENTS.md` — way of working + settings
+- `PROJECT_STATE.md` — new
+- `NEXT_STEPS.md` — new

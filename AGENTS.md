@@ -71,15 +71,49 @@ To prevent drift between action and planning, the agent must synchronize the fol
 
 ---
 
+## Way of Working (agreed 2026-10-30)
+
+**Top-down, small steps, small models.**
+
+1. **Start at the highest abstraction.** Before any UI or code, write the smallest
+   model that expresses the idea, and a test that states the requirement in the
+   plainest possible way. If the model can't pass the test, the idea is not clear yet.
+2. **One requirement per iteration.** Take the next requirement, write the failing
+   test, make it pass, then go down one level. No batch rewrites, no "while I'm here".
+3. **The editor is the first consumer of the library.** The library's interface is
+   *extracted* from the calls the canvas actually makes — never designed in the
+   abstract first. If a method has no UI action behind it, it doesn't ship yet.
+4. **The model is the contract.** The project document model (project → pane →
+   element → relation → group) lives in its own small, dependency-free module.
+   The canvas, the library and the future storage layer are all clients of it.
+5. **Nothing from a chat snippet goes in unrun.** Prototype code is reference, not
+   source. Rewrite it and prove it with a test.
+6. **Each iteration ends with:** tests green, work log appended,
+   `PROJECT_STATE.md` and `NEXT_STEPS.md` updated, one conventional commit that
+   names the log file.
+
+### Progress states
+- **Model** — dataclasses + tests, no UI. Must pass before the next layer starts.
+- **Canvas** — infinite canvas with nodes, notes, arrows, groups, save/load.
+- **Store** — folder-based project storage, safe for several processes.
+- **Graph** — hypergraph layer attached to the model (groups as hyperedges).
+- **Perspectives** — the user picks how each *node* is drawn; a whole pane can
+  also be set to a form (canvas, nested list, text, table) when that helps.
+
+---
+
 ## Current Active Plan
 
+No plan yet. The design doc will live in `docs/superpowers/specs/` once approved.
 
 ## Existing Work Logs
-*(Populated as work progresses)*
+
+- `work_logs/2026-10-30_10-40_project-analysis-and-questions.md`
 
 ---
 
 ## Global Settings
-- **Repository**: TO_BE_DECIDED
+- **Repository**: `/home/kris/00___Castle/07__WorkShops/hypergraph`
 - **Working Dir**: `/home/kris/00___Castle/07__WorkShops/hypergraph`
-- **Test Command**: `make test` (must pass 38/38)
+- **Python**: 3.13.5
+- **Test Command**: `pytest` (to be wired up when the model module exists)
