@@ -13,7 +13,9 @@ High-level progress. Updated after every logical change.
 - [x] Requirements clarified with the user (round 2)
 - [x] Working process written into `AGENTS.md`
 - [ ] Root-of-truth decided: **project document** (agreed 2026-10-30)
-- [ ] Library workflow approach picked (editor-first extraction vs library-first)
+- [x] Library workflow picked: **A** (editor-first extraction) with C's habit — model written as if it were already the library
+- [x] Canvas is an interface to the computer: a folder is an infinite canvas, files/folders are node types
+- [x] Three layers agreed: **world** (disk, read-only) / **presentation** (position, shape, behaviour) / **graph** (relations, later hyperedges)
 - [ ] Design doc written and approved
 - [ ] Implementation plan written
 - [ ] Phase 1 — Model (dataclasses + tests, no UI)
@@ -32,9 +34,13 @@ High-level progress. Updated after every logical change.
 | Expand/collapse is view state, elements are not copied | 2026-10-30 | proposed, pending approval |
 | Security is out of scope; node types may call the OS freely | 2026-10-30 | user |
 | Work top-down, small steps, model + test before UI | 2026-10-30 | user |
+| A folder is a canvas; expanding a folder node draws that folder's own canvas inside the parent | 2026-10-30 | user |
+| Library = A (editor-first extraction) + C's habit (model is the contract) | 2026-10-30 | user |
+| Layout lives in a hidden `.canvas/` inside the viewed folder | 2026-10-30 | proposed, pending veto |
+| DearPyGUI 2.3.1 works on Python 3.13 inside a venv; the system Python is externally managed | 2026-10-30 | verified |
 
 ## Open
 
-- How the library is developed relative to the editor.
 - Storage format and the "several programs, one object" problem.
 - Meaning of "config-free resolutions" mentioned by the user.
+- `.canvas/` sidecar accepted, or must the folder stay untouched?
