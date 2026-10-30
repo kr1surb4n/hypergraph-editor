@@ -74,6 +74,8 @@ The game-like look, when it comes, is presentation policy only.
 - Expand a folder node into a group drawn from that folder's own canvas; collapse
   it back to where it was.
 - Add free elements that belong to no folder and never touch the graph.
+- Show one element in several forms — a live metrics box, the script behind it, a
+  list row — without duplicating the element or its position.
 - Store everything the user added as plain text inside `.canvas/`, so a folder
   carries its canvas when moved and so changes are diffable.
 - Keep the model runnable and testable with no UI.
@@ -164,6 +166,8 @@ Element
   renderer   name of the plugin that draws it (default per kind)
   presentation {x, y, w, h, z, style}
   hidden     true when the user chose not to see this entry
+  representations  named forms it can take, e.g. ["metrics", "source"]
+  behaviour  optional recipe for producing live data (see 10.8)
   data       free-form dict for that kind
   target     portals only: URI of the referenced thing, relative or absolute
   missing    true when the world object no longer exists
@@ -228,7 +232,40 @@ requires them.
   resolved is kept and marked unresolved, never deleted.
 - A copy is a new identity. That is correct behaviour.
 
-### 10.7 What the listing includes
+### 10.7 Representations and live data
+
+An element is one thing with one identity, but it can be shown in several forms.
+A script that reports system parameters is, at once:
+
+- a **world element** — the file on disk;
+- a **metrics box** — a renderer that draws the latest sample;
+- a **source view** — another renderer that draws the file's text;
+- a **row** in a nested list.
+
+All four are the same `uri`. The user switches the form per element, and a pane
+may pin one form for everything it shows.
+
+Each form is a named renderer. The element keeps an ordered list and a default:
+`representations: ["metrics", "source"]`, `renderer: "metrics"`.
+
+Live values are **not stored**. `.canvas/` keeps only the recipe:
+
+```
+behaviour
+  source     "file:<uri>" or "cmd:<string>"
+  every      seconds; 0 = manual refresh
+  parser     "json" | "lines" | "text"
+  map        optional: how to turn the output into the fields a renderer draws
+```
+
+The sample lives in memory only. On disk it would be stale the moment it was
+written and would turn every diff into noise. A renderer that needs no behaviour
+— a note, a folder — simply has none.
+
+This is the original thesis arriving in the model: one node, several layers of
+meaning, expressed here as one element, several forms.
+
+### 10.8 What the listing includes
 
 - Every entry of the folder except `.canvas/` itself, which is never drawn.
 - Dotfiles are shown but hidden by default behind a toggle.
@@ -292,9 +329,11 @@ algorithms behind simple verbs.
 call without touching networkx in user code.
 
 **M5 — Perspectives.**
-Per-node renderers chosen by the user; pane forms: canvas, nested list, text, table.
-*Accept:* same project open as canvas and as nested list in two panes; an edit in
-one shows in the other.
+Per-element representations chosen by the user; pane forms: canvas, nested list,
+text, table.
+*Accept:* one script element shown as a live metrics box and as source text; the
+same project open as canvas and as nested list in two panes; an edit in one shows
+in the other.
 
 ---
 
