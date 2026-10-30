@@ -431,3 +431,8 @@ becomes the library API. The library is extracted and proven, not invented.
 - Test first (RED: no `add_note`), then `Canvas.add_note`: kind `note`, uri `free:<uuid4>`, id equal to that uuid, text in `data`.
 - Fixed `store.load` to skip the disk check for `free:` uris, so notes never come back missing.
 - Verification: suite 21 passed.
+
+## M1 Task 8 — relations are elements
+- Wrote `tests/test_relations.py` first (RED: no `relate`), including the 2+ member rule from the spec.
+- Added `Canvas.relate` (kind `relation`, `free:` uri, members, relation kind) and `Canvas.relations`.
+- Verification: suite 24 passed.

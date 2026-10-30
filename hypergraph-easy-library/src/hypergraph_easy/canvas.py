@@ -45,6 +45,26 @@ class Canvas:
             canvas.elements[element.id] = element
         return canvas
 
+    # Name a relation between two or more elements, drawn where the user put it.
+    def relate(self, members: list[str], kind: str, x: float, y: float) -> Element:
+        if len(members) < 2:
+            raise ValueError("a relation needs at least two members")
+        relation_id = str(uuid.uuid4())
+        relation = Element(
+            id=relation_id,
+            kind="relation",
+            uri=f"free:{relation_id}",
+            presentation=Presentation(x=x, y=y),
+            members=list(members),
+            relation_kind=kind,
+        )
+        self.elements[relation.id] = relation
+        return relation
+
+    # List every relation drawn on this canvas.
+    def relations(self) -> list[Element]:
+        return [e for e in self.elements.values() if e.kind == "relation"]
+
     # Add a note: text that lives on the canvas alone, with no file behind it.
     def add_note(self, text: str, x: float, y: float) -> Element:
         note_id = str(uuid.uuid4())
