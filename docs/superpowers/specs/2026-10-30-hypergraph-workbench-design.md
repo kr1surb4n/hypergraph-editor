@@ -76,7 +76,7 @@ The game-like look, when it comes, is presentation policy only.
 - **Environment** — the values a box (or a pane) provides to the elements inside
   it. Nested boxes are nested scopes.
 - **Perspective / pane** — a region showing the same canvas in a different form
-  (canvas, nested list, text, table).
+  (canvas, nested list, text, table), with its own box states.
 
 ---
 
@@ -172,8 +172,9 @@ settled by a spike, not by argument.
 - Element URIs are stored **relative to this document's folder**. The folder's
   absolute path is not written down; it is whichever folder the document was
   found in. That is what lets a tree be moved or copied with its canvases intact.
-- `setups` holds named arrangements of panes, so a workspace built for a problem
-  travels with the folder instead of living on one machine.
+- `setups` holds named arrangements of panes — their forms, their sizes, and which
+  boxes each one has open — so a workspace built for a problem travels with the
+  folder instead of living on one machine.
 - Nothing outside `.canvas/` is ever written in phases 1–2.
 
 Two kinds of canvas share this format:
@@ -232,11 +233,16 @@ A box is the abstraction move, and it is one concept with three looks:
 
 - **Nesting.** A box's members may include other boxes: a box in a box. Opening
   one level leaves the outer boundary and its other contents in place.
-- **Permanent switch.** A box stores its state in `box.representation` (`open`
-  or `closed`) and its nature in `box.mode` (`frame` or `place`). Both persist:
-  opening or closing a box is a real edit. There is no per-pane override in v1 —
-  one owner of that state, so nobody has to ask why a box is open in one pane and
-  closed in another. An override can be added later as an explicit flag.
+- **Two levels of state, both real.** A box stores its default in
+  `box.representation` (`open` or `closed`) and its nature in `box.mode` (`frame`
+  or `place`); both persist. A pane also carries overrides,
+  `pane.open = {box_id: open|closed}`, saved with that pane's setup. The same box
+  can therefore be open in one pane and closed in another — one canvas, two
+  readings of it. That is a feature, not an accident: two panes are two
+  interpretations of the same material.
+- **Keeping the two levels readable.** A box that is overridden shows a marker and
+  a "make this the default" action. The stored default and the pane's choice never
+  blur into each other.
 - **Membership is explicit.** A box keeps `members` by id. Dragging a member
   outside the drawn boundary does not remove it; removing is a deliberate action.
 - **Environment.** A box may carry `env`, a mapping of names to values. Values
@@ -463,7 +469,9 @@ Per-element representations chosen by the user; pane forms: canvas, nested list,
 text, table; box `env` resolved by scope.
 *Accept:* one script element shown as a live metrics box and as source text; the
 same canvas open as canvas and as nested list in two panes; an edit in one shows in
-the other; a `${name}` inside a box resolves to that box's value.
+the other; one box open in the first pane and closed in the second, with each pane
+showing the edges its own visibility implies; a `${name}` inside a box resolves to
+that box's value.
 
 **M6 — Materialization.**
 Turn a virtual place into a real folder under the rules of 10.8.

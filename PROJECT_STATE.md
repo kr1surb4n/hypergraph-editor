@@ -48,7 +48,7 @@ High-level progress. Updated after every logical change.
 | Storage direction: CRDT (`cr-sqlite` candidate), ops through one `apply(op)` | 2026-10-30 | user |
 | `uri` is one dimension among many; the id is the identity | 2026-10-30 | user |
 | Portals address elements by **id**, so any element can be seen on another canvas | 2026-10-30 | user |
-| v1: one owner of a box's open/closed state; no per-pane override yet | 2026-10-30 | our call |
+| A pane carries its own box states (`pane.open`), saved with the setup; two panes = two readings | 2026-10-30 | user |
 | N-ary relations meet at the relation's own position (junction = the element itself) | 2026-10-30 | our call |
 
 ## Open

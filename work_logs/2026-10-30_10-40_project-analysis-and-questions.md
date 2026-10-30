@@ -323,3 +323,20 @@ becomes the library API. The library is extracted and proven, not invented.
 ## Verification
 - grep: no bare `target` field left; §10.5 renamed to "Free elements and portals".
 - Design doc now has no open questions.
+
+---
+
+# Follow-up: per-pane box state restored as a feature
+
+## User prompt
+> Actually that about box is the feature it is one here and closed there - different state/representation for different use or interpretation.
+
+## Decision
+- Per-pane box state is kept and is a feature. `box.representation` is the stored
+  default; `pane.open = {box_id: open|closed}` is the pane's reading, saved with the
+  pane's setup. Overridden boxes show a marker and "make this the default".
+- Consequence accepted: the same canvas in two panes can show different edges,
+  because relation visibility follows each pane's own visibility.
+
+## Files
+- design §4, §10.1, §10.3, M5 acceptance; PROJECT_STATE decisions table.
