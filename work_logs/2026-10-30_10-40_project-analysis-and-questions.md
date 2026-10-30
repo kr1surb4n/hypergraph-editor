@@ -450,3 +450,7 @@ becomes the library API. The library is extracted and proven, not invented.
 ## M1 Task 11 — acceptance
 - Added `tests/test_m1_acceptance.py`: nodes and closed boxes, open/close without moving anything, relation naming a closed box, hidden persists, note id persists, relation hidden while a member is hidden.
 - Verification: full suite 32 passed.
+
+## M1 complete — state synchronised
+- `PROJECT_STATE.md`: Phase 1 done, 32 tests, two new decided rows (uuid canvas ids, folder boxes only in M1).
+- `NEXT_STEPS.md`: review, merge, then write the M2 plan.

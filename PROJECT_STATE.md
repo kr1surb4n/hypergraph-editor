@@ -4,7 +4,8 @@ High-level progress. Updated after every logical change.
 
 ## Phase
 
-**Plan** — design approved, M1 plan written and self-reviewed. No code yet.
+**M1 complete** — the model package is built, tested (32 tests) and green. Awaiting the
+whole-branch review before merge into `main`. No UI yet.
 
 ## Progress
 
@@ -12,13 +13,13 @@ High-level progress. Updated after every logical change.
 - [x] Git repository created, initial commit
 - [x] Requirements clarified with the user (round 2)
 - [x] Working process written into `AGENTS.md`
-- [ ] Root-of-truth decided: **project document** (agreed 2026-10-30)
+- [x] Root-of-truth decided: **project document** (agreed 2026-10-30)
 - [x] Library workflow picked: **A** (editor-first extraction) with C's habit — model written as if it were already the library
 - [x] Canvas is an interface to the computer: a folder is an infinite canvas, files/folders are node types
 - [x] Three layers agreed: **world** (disk, read-only) / **presentation** (position, shape, behaviour) / **graph** (relations, later hyperedges)
 - [x] Design doc written and **approved** 2026-10-30
 - [x] M1 implementation plan written (`docs/superpowers/plans/2026-10-30-m1-model.md`)
-- [ ] Phase 1 — Model (dataclasses + tests, no UI)
+- [x] Phase 1 — Model (`hypergraph_easy`: model, listing, canvas, store, identity; 32 tests)
 - [ ] Phase 2 — Canvas (infinite canvas, nodes, notes, arrows, groups, save/load)
 - [ ] Phase 3 — Store (folder-based, safe for several processes)
 - [ ] Phase 4 — Graph (hypergraph layer; groups as hyperedges)
@@ -50,8 +51,10 @@ High-level progress. Updated after every logical change.
 | Portals address elements by **id**, so any element can be seen on another canvas | 2026-10-30 | user |
 | A pane carries its own box states (`pane.open`), saved with the setup; two panes = two readings | 2026-10-30 | user |
 | N-ary relations meet at the relation's own position (junction = the element itself) | 2026-10-30 | our call |
+| `canvas_id` is a UUID; unsaved folders use `uuid5(CANVAS_NAMESPACE, absolute path)` | 2026-10-30 | our call |
+| Only folder boxes expand in M1; hand-made boxes stay one node until M2 | 2026-10-30 | our call |
 
 ## Open
 
-- Storage format and the "several programs, one object" problem.
-- None. Design doc complete; awaiting approval before the implementation plan.
+- Storage format and the "several programs, one object" problem (M3).
+- M2 plan (canvas + DearPyGUI) has not been written yet.
