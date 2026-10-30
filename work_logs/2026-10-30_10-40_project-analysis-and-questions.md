@@ -150,3 +150,28 @@ becomes the library API. The library is extracted and proven, not invented.
 
 ## Files Touched
 - `PROJECT_STATE.md`, `NEXT_STEPS.md` — updated to the three-layer model
+
+---
+
+# Follow-up (same task): .canvas contents, identity, cross-canvas edges
+
+## User prompt (excerpt)
+> you have nailed the idea perfectly. i remember i wanted too store canvas in something like .canvas/ folder. for each folder and it represents the folder. will user placed custom nodes, the independent of folder like notes, will they be there also ??. another thing i remember. the URI of a file or folder as absolute path is an ID of it. how are you planning to implement connections on canvas from other canvases? or is it too soon to ask?
+
+## Proposals made
+1. `.canvas/` holds everything the user added for that folder: layout for real entries,
+   free/custom nodes, notes, relations, per-node presentation. It does **not** copy the
+   folder's real children — those stay on disk, read on demand. No duplication, no drift.
+2. Identity: absolute path (URI) is the ID. Additionally record `dev:ino` in `.canvas/`,
+   so a rename/move inside one filesystem can be repaired instead of orphaning edges.
+   A copy is a new identity (correct behaviour).
+3. Cross-canvas relations: store each relation **once**, in the `.canvas/` of the lowest
+   common ancestor canvas of its two endpoints, keyed by endpoint URIs. A canvas renders
+   the relations whose endpoints are both currently visible. To see a remote element
+   without navigating there, use a **portal** node that references it by URI.
+   Collapse/expand therefore cannot fork a relation into copies.
+4. Question to user: is "portal" what they meant by connections from other canvases?
+
+## Status
+- `.canvas/` sidecar accepted by the user in this message (implicit but clear).
+- Next action: write the design doc, builder check, then approval.
