@@ -48,3 +48,30 @@
 - Confirm the three-part scope and build order.
 - Lay out 2–3 architecture approaches, get one picked.
 - Write the design doc (`docs/superpowers/specs/`), get approval, then plan.
+
+---
+
+# Follow-up (same task): user answered the first round
+
+## New requirements captured
+- Working method: iterative, small steps, top-down — start at the highest abstraction with a simple model, test it against the requirements, then go down. Editor moves slowly.
+- "monstack list" = **nested list** (confirmed by user).
+- Every pane in the editor is a *perspective*; the user chooses the representation form per pane.
+- Editor = normal infinite-canvas node editor: nodes with notes, arrows as relations (also for functions), grouping, multi-select.
+- Free elements allowed: descriptions, comments, or an entirely separate dataset, independent of the hypergraph.
+- Core purpose: the user must be able to reshape the tool for their own cognition and save perspective setups for a problem.
+- Wants to represent processes/scripts/systems: a node showing live system parameters, Docker models, etc. Node types must be trivial to add; plain Python calls to the OS. Security explicitly out of scope.
+- Grouping = abstraction collapse: a high-level node can be turned into a group/frame exposing its members at a lower abstraction, and can act as a hyperedge.
+- Editor must **not** be built around the hypergraph; hypergraph plugs in afterwards.
+- Storage: folders/files, Unix-filesystem-like, abstraction levels as directories. Concurrency is the open problem — several programs must attach to the same object. User is unsure whether to use SQLite (with extensions) or something else.
+- "config-free resolutions" in the user's wording is unresolved; noted as an open term to clarify.
+
+## Reasoning
+- The project document must be the root (not the hypergraph), because free elements and non-graph data are allowed. Flagged to the user for confirmation before designing storage.
+- Proposed group/expand as view state rather than copying elements (avoids duplication), flagged as my call.
+- Proposed first milestone = model + tests, no UI.
+
+## Next Steps
+- Get confirmation on root document (project vs hypergraph).
+- Then lay out storage/concurrency approaches (files + daemon, SQLite WAL, event log) as a separate message.
+- Clarify "config-free resolutions" and what SQLite extension was meant.
