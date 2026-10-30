@@ -441,3 +441,8 @@ becomes the library API. The library is extracted and proven, not invented.
 - Tests first (4 RED): parent relation visible in child, relation with an invisible member hidden, chain up to the plateau, folder outside the plateau.
 - Added `ancestor_chain` (resolved paths, child→parent, only folders with `.canvas/`) and `Canvas.visible_relations` + `_lineage` (loads saved ancestors lazily).
 - Verification: suite 28 passed.
+
+## M1 Task 10 — identity repair
+- Tests first (RED): rename keeps id and relation; deleted file is missing but keeps its id; fingerprint of a missing path is None.
+- Implemented `identity.py` (`fingerprint`, `stamp`, `repair`) and wired `repair` into `store.load` before the merge, so a rename cannot produce a duplicate element.
+- Verification: suite 31 passed.

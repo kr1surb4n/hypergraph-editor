@@ -6,6 +6,7 @@ import tempfile
 from pathlib import Path
 
 from .canvas import Canvas
+from .identity import repair
 from .model import Element
 
 # The sidecar lives in the folder it describes, and nowhere else.
@@ -65,8 +66,13 @@ def load(folder: Path) -> Canvas:
         element = Element.from_dict(record)
         stored[element.id] = element
 
+    # Give the stored records their identity back before mixing them with the disk.
+    remembered = Canvas(canvas_id=canvas.canvas_id, folder=folder, elements=dict(stored))
+    repair(remembered)
+
     # A stored record beats the element derived from the disk for the same path.
-    stored_paths = {element.uri for element in stored.values() if element.uri}
+    stored_paths = {element.uri for element in remembered.elements.values() if element.uri}
+    stored = remembered.elements
     merged = dict(stored)
     for element in canvas.elements.values():
         if element.uri not in stored_paths:
