@@ -380,7 +380,10 @@ the world:
 
 - `$HOME` by default, overridable by config. It is the root of the world and the
   prime canvas.
-- The ancestor chain for relations stops at the plateau, never above it.
+- The ancestor chain of a folder is that folder plus every ancestor up to the
+  plateau **that has a `.canvas/`**; a folder without one contributes nothing and
+  does not stop the walk, because the plateau already bounds it. A folder outside
+  the plateau has an empty chain.
 - A relation drawn on the plateau canvas is therefore visible everywhere below it;
   this is how a user gets a global statement without a global database.
 - Nothing outside the plateau is ever touched.
@@ -443,7 +446,7 @@ positions unchanged; a closed box is an element that can be the endpoint of a
 relation; a box inside a box nests correctly; save and load round-trip with no
 loss; a relation drawn on a parent canvas shows there and on any child canvas
 where all its members are visible; renaming a file leaves every relation intact;
-two canvases derive the same id for an untouched file; a note keeps its id across
+two processes on the same canvas derive the same id for an untouched file; a note keeps its id across
 save and load; hide an entry and it stays hidden across reload.
 
 **M2 — Canvas.**
