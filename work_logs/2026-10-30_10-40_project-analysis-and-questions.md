@@ -175,3 +175,27 @@ becomes the library API. The library is extracted and proven, not invented.
 ## Status
 - `.canvas/` sidecar accepted by the user in this message (implicit but clear).
 - Next action: write the design doc, builder check, then approval.
+
+---
+
+# Follow-up (same task): game-like direction
+
+## User prompt (excerpt)
+> yes you described this perfectly. the portal is perfect analogy. i lacked the words. i have to ask. this starts somewhat reasembling a game - which is great - it will make users have fun. i like the game like ideas. is this maybe a good way to go??? one of my first ideas was like to have something close to minecraft (but 2d, top-down view) and like portals between the places-folders. objects representent as nodes-blocks
+
+## Analysis
+- Two separable things: (a) the **spatial metaphor** (places = folders, portals, objects = nodes)
+  which is already the design and is where the value is; (b) **game mechanics** (grid/physics,
+  avatar, progression, resources) which is a loop the user must play to work.
+- Recommendation: keep (a), adopt the game's *visual grammar* (block types, palette,
+  minimap, fast travel), refuse (b). The game skin is a policy of the presentation layer,
+  not a fourth layer, and must stay optional.
+- Tension found: Minecraft's grid is a constraint that makes building legible; this project
+  requires free placement ("freedom of placing things"). Compromise: optional snapping /
+  per-canvas layout style, never mandatory.
+- Avatar risk: a player-following camera destroys the overview that the infinite canvas exists
+  for. You are the cursor, not a character.
+
+## Open question asked
+- Game layer as an optional skin layered on later (recommended), or as the interface from
+  day one (would change phase 2).
