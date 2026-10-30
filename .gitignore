@@ -1,5 +1,12 @@
 .venv/
+venv/
 __pycache__/
 *.pyc
+*.egg-info/
+dist/
+build/
 .pytest_cache/
+.DS_Store
+*.log
+*.tmp
 .superpowers/

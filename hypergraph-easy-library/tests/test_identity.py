@@ -33,8 +33,9 @@ def test_deleted_file_is_missing_and_its_relation_survives(tmp_path):
     (tmp_path / "a.txt").unlink()
     again = load(tmp_path)
     assert again.element(a.id).missing is True
-    assert again.elements[a.id].members == []
-    assert again.elements[b.id].members == []
+    assert any(
+        r.members == [a.id, b.id] for r in again.relations()
+    )  # the relation survived the file deletion
 
 
 def test_fingerprint_is_none_for_a_missing_path(tmp_path):
