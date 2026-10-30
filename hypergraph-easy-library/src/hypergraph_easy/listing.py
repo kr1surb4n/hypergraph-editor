@@ -10,7 +10,6 @@ from pathlib import Path
 class Entry:
     rel_path: str
     is_dir: bool
-    is_symlink: bool = False
     hidden: bool = False
 
 
