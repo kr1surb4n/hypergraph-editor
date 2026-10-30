@@ -4,8 +4,7 @@ High-level progress. Updated after every logical change.
 
 ## Phase
 
-**M1 complete** — the model package is built, tested (32 tests) and green. Awaiting the
-whole-branch review before merge into `main`. No UI yet.
+**M2 start** — M1 model package merged to main, branch `m2-canvas` created for canvas + editor. No GUI code yet.
 
 ## Progress
 
@@ -19,7 +18,7 @@ whole-branch review before merge into `main`. No UI yet.
 - [x] Three layers agreed: **world** (disk, read-only) / **presentation** (position, shape, behaviour) / **graph** (relations, later hyperedges)
 - [x] Design doc written and **approved** 2026-10-30
 - [x] M1 implementation plan written (`docs/superpowers/plans/2026-10-30-m1-model.md`)
-- [x] Phase 1 — Model (`hypergraph_easy`: model, listing, canvas, store, identity; 32 tests)
+- [x] Phase 1 — Model (`hypergraph_easy`: model, listing, canvas, store, identity; 32 tests) **merged to main**
 - [ ] Phase 2 — Canvas (infinite canvas, nodes, notes, arrows, groups, save/load)
 - [ ] Phase 3 — Store (folder-based, safe for several processes)
 - [ ] Phase 4 — Graph (hypergraph layer; groups as hyperedges)
@@ -53,6 +52,7 @@ whole-branch review before merge into `main`. No UI yet.
 | N-ary relations meet at the relation's own position (junction = the element itself) | 2026-10-30 | our call |
 | `canvas_id` is a UUID; unsaved folders use `uuid5(CANVAS_NAMESPACE, absolute path)` | 2026-10-30 | our call |
 | Only folder boxes expand in M1; hand-made boxes stay one node until M2 | 2026-10-30 | our call |
+| `is_symlink` field kept on `Entry` for future portal nodes | 2026-10-30 | user |
 
 ## Open
 
