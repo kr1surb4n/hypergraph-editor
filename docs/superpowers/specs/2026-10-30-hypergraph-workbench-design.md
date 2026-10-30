@@ -338,8 +338,9 @@ Each milestone must pass its acceptance test before the next starts.
 dataclasses plus pure functions.
 *Accept:* point at a temp directory; get one node per entry and one collapsed group
 per subfolder; expand a folder, see its children in the parent's space; collapse,
-positions unchanged; save and load round-trip with no loss; a relation stored at
-the renaming a file leaves every relation intact; two canvases derive the same id for
+positions unchanged; save and load round-trip with no loss; a relation drawn on a
+parent canvas shows there and on any child canvas where both ends are visible;
+renaming a file leaves every relation intact; two canvases derive the same id for
 an untouched file; hide an entry and it stays hidden across reload.
 
 **M2 — Canvas.**

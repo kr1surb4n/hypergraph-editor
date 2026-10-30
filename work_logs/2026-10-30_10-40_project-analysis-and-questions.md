@@ -249,3 +249,26 @@ becomes the library API. The library is extracted and proven, not invented.
 
 ## Status
 - Group fork (frame vs virtual place) still unanswered by the user.
+
+---
+
+# Follow-up: universal id + CRDT storage; relation anchoring explained
+
+## User prompt
+> Maybe all elements need a universal ID besides the URI. By conflic-free-resolutions I meant storing graph data in a data structure allowing for updates with conflic-free-resolutions of parts of the graph. this is for the hypergraph storage to be considered.
+
+## Decisions
+- Elements get a universal `id` (uuid). URI = current address, id = identity.
+  Relations and portals reference ids, so a rename never rewrites an edge.
+- Untouched world entries get a deterministic derived id: `uuid5(canvas_id, path)`.
+- "Conflict-free resolution" read as **CRDT**; the SQLite extension is almost
+  certainly `cr-sqlite`. All writes become ops through one `apply(op)` entry point;
+  LWW per presentation field, OR-set for membership/relations, tombstones for delete.
+- Phase 3 will add an append-only op log + merge, and spike `cr-sqlite` against it.
+  With merges working, no owning daemon is required for correctness.
+
+## Doc fixes
+- Fixed a garbled M1 acceptance sentence left by a failed string replacement.
+
+## Verification
+- `sed` on M1 — sentence now reads correctly.
