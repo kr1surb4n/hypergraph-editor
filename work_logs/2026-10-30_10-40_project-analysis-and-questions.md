@@ -436,3 +436,8 @@ becomes the library API. The library is extracted and proven, not invented.
 - Wrote `tests/test_relations.py` first (RED: no `relate`), including the 2+ member rule from the spec.
 - Added `Canvas.relate` (kind `relation`, `free:` uri, members, relation kind) and `Canvas.relations`.
 - Verification: suite 24 passed.
+
+## M1 Task 9 — ancestor chain, plateau, visible relations
+- Tests first (4 RED): parent relation visible in child, relation with an invisible member hidden, chain up to the plateau, folder outside the plateau.
+- Added `ancestor_chain` (resolved paths, child→parent, only folders with `.canvas/`) and `Canvas.visible_relations` + `_lineage` (loads saved ancestors lazily).
+- Verification: suite 28 passed.

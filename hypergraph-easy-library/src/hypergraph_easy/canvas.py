@@ -78,6 +78,33 @@ class Canvas:
         self.elements[note.id] = note
         return note
 
+    # List the relations of this canvas and its ancestors that are readable here.
+    def visible_relations(self, plateau: Path) -> list[Element]:
+        visible_ids = set(self.visible())
+        found: list[Element] = []
+        seen: set[str] = set()
+        for canvas in self._lineage(plateau):
+            for relation in canvas.relations():
+                if relation.id in seen:
+                    continue
+                # A relation shows only where every member is on screen.
+                if all(member in visible_ids for member in relation.members):
+                    seen.add(relation.id)
+                    found.append(relation)
+        return found
+
+    # Walk from this canvas up to the plateau, loading the saved ones on the way.
+    def _lineage(self, plateau: Path) -> list["Canvas"]:
+        from .store import load
+
+        line = [self]
+        own = self.folder.resolve()
+        for folder in ancestor_chain(self.folder, plateau):
+            if folder.resolve() == own:
+                continue
+            line.append(load(folder))
+        return line
+
     # Read a saved canvas from a folder; the sidecar wins where it knows more.
     @classmethod
     def load(cls, folder: Path) -> "Canvas":
@@ -196,3 +223,22 @@ def _shifted(element: Element, dx: float, dy: float) -> Element:
     clone.presentation.x += dx
     clone.presentation.y += dy
     return clone
+
+
+# List the folders from one folder up to the plateau that hold a canvas.
+def ancestor_chain(folder: Path, plateau: Path) -> list[Path]:
+    folder = Path(folder).resolve()
+    plateau = Path(plateau).resolve()
+    # A folder outside the plateau is not part of this world at all.
+    if folder != plateau and plateau not in folder.parents:
+        return []
+    chain: list[Path] = []
+    current = folder
+    while True:
+        # A folder with no sidecar has nothing to say; keep walking upward.
+        if (current / ".canvas").is_dir():
+            chain.append(current)
+        if current == plateau:
+            break
+        current = current.parent
+    return chain
