@@ -446,3 +446,7 @@ becomes the library API. The library is extracted and proven, not invented.
 - Tests first (RED): rename keeps id and relation; deleted file is missing but keeps its id; fingerprint of a missing path is None.
 - Implemented `identity.py` (`fingerprint`, `stamp`, `repair`) and wired `repair` into `store.load` before the merge, so a rename cannot produce a duplicate element.
 - Verification: suite 31 passed.
+
+## M1 Task 11 — acceptance
+- Added `tests/test_m1_acceptance.py`: nodes and closed boxes, open/close without moving anything, relation naming a closed box, hidden persists, note id persists, relation hidden while a member is hidden.
+- Verification: full suite 32 passed.
