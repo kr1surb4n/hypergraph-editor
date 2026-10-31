@@ -473,3 +473,10 @@ becomes the library API. The library is extracted and proven, not invented.
 - Test `test_m2_task3.py`: save → modify element positions → load → positions preserved.
 - Full suite: 37 passed (32 M1 + 5 M2).
 - M2 Task 3 complete. M2 fully implemented.
+
+## M3 Task 1 — apply(op) + merge
+- Created `hypergraph_easy/merge.py` with:
+  - `apply(op)`: validates and returns mutation op (actor, clock, field, value)
+  - `merge(a, b)`: LWW per presentation field; deep-merge dicts; union lists for observed-remove sets; unknown keys survive
+- Tests: `test_m3_task1.py` validates apply + LWW merge
+- Full suite: 39 passed (32 M1 + 5 M2 + 2 M3)
