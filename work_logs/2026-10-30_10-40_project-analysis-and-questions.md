@@ -461,3 +461,9 @@ becomes the library API. The library is extracted and proven, not invented.
 - Test `test_m2_task1.py`: import passes; viewport creation needs X11 (returns None in headless) — that's an environment limitation, not a code bug.
 - Demo `demo.py` runs M1 library in isolation.
 - Ruling: the editor lives in its own package (`editor/`) and never imports UI into `hypergraph_easy`; library is clean.
+
+## M2 Task 2 — Drag + Box Creation (drag(element, +dx, +dy) + make_box)
+- Created `editor/grouping.py` with `drag(element, dx, dy)` and `make_box(canvas, member_ids, name, x, y)`.
+- Test `test_m2_task2.py`: drag changes element position (x += 30, y += 40) and shift-click creates a box element with proper members/name.
+- Pytest collection fixed: pyproject.toml `pythonpath = ["src", ".."]` now correctly includes `editor/` package (one level up from hypergraph-easy-library/).
+- All M1 (32) + M2 Task 1 (1) + M2 Task 2 (3 new) tests pass.
