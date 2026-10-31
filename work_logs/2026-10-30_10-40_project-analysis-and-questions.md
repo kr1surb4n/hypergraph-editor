@@ -467,3 +467,9 @@ becomes the library API. The library is extracted and proven, not invented.
 - Test `test_m2_task2.py`: drag changes element position (x += 30, y += 40) and shift-click creates a box element with proper members/name.
 - Pytest collection fixed: pyproject.toml `pythonpath = ["src", ".."]` now correctly includes `editor/` package (one level up from hypergraph-easy-library/).
 - All M1 (32) + M2 Task 1 (1) + M2 Task 2 (3 new) tests pass.
+
+## M2 Task 3 — Save/Load Canvas State (`.canvas/canvas.json`)
+- Verified `store.py` already exists with correct atomic write/read to `<folder>/.canvas/canvas.json`.
+- Test `test_m2_task3.py`: save → modify element positions → load → positions preserved.
+- Full suite: 37 passed (32 M1 + 5 M2).
+- M2 Task 3 complete. M2 fully implemented.

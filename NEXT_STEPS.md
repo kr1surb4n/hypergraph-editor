@@ -4,13 +4,12 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
 ## Now
 
-- M2 Task 1 — DearPyGUI venv + minimal canvas window (complete; `editor/` package)
-- M2 Task 2 — drag + box creation (next)
+- M2 complete (Task 1: DearPyGUI window, Task 2: drag + box, Task 3: save/load)
+- 37 tests green
 
-## Next (after M2 Task 2 green)
+## Next
 
-- M2 Task 3 — save/load through `.canvas/` with autosave
-- M3 — `apply(op)` and conflict-free merges across processes
+- M3 — conflict-free merges across processes (`apply(op)` + op log)
 
 ## Blocked / waiting
 
