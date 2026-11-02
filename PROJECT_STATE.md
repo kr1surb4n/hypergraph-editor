@@ -28,6 +28,7 @@ High-level progress. Updated after every logical change.
 - [x] Test rework Task 5 done (acceptance tier on a session copy of the fixture — acceptance tier 5, total 39)
 - [x] Test rework Tasks 6–7 done (editor actions; dynamic default layout for fresh canvases — unit tier 44, acceptance tier 5, total 49)
 - [x] Test rework Task 8 done (entry point: `python -m editor`, folder resolution CLI > env > `.env` > cwd as `editor.entry.resolve_folder` — unit tier 48, acceptance tier 5, total 53)
+- [x] Test rework Task 9 done (ordered editor-session acceptance tier on one shared `live_folder` copy; weak isolation proven by the solo-run probe — unit tier 48, acceptance tier 10, total 58)
 
 ## Decided
 
