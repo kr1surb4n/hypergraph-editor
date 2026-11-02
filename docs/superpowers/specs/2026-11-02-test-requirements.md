@@ -1,8 +1,8 @@
 # Test Requirements Index — 2026-11-02 test rework
 
-This is the requirements index for the test rework. It lists the requirements (R1–R28) that every test in the reworked suite must name in its docstring.
+This is the requirements index for the test rework. It lists the requirements (R1–R28) that every test in the reworked suite must name in a comment.
 
-The Gherkin scenarios in `IMPLEMENTATION_PLAN.md` are the human partner's manual checklist, and are a source for these ids, not something the automated suite claims to replace. Every test docstring starts with its `R#` from this index.
+The Gherkin scenarios in `IMPLEMENTATION_PLAN.md` are the human partner's manual checklist, and are a source for these ids, not something the automated suite claims to replace. Every test carries a one-line `# R#:` comment naming its requirement.
 
 | Id | Requirement | Source | Owning test file(s) |
 | --- | --- | --- | --- |

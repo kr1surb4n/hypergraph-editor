@@ -25,5 +25,5 @@ def live_folder(tmp_path_factory, fixture_folder):
 def fresh_canvas(live_folder):
     from hypergraph_easy.store import load
 
-    # Load from the live copy every time, so no state leaks between tests.
+    # Load from the shared live copy every time; earlier saves are meant to be seen.
     return load(live_folder)

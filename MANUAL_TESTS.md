@@ -2,6 +2,8 @@
 
 These need a real window and a human; the automated suite does not replace them, so tick each scenario as you run it.
 
+The fixture's saved canvas gives its nodes real positions; a fresh folder gets the default grid.
+
 ## Feature: Open Project Folder
 
 ### Scenario: Open fixture folder from CLI
