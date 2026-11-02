@@ -2,10 +2,11 @@
 
 Ordered by design. Scenario 2 asserts what scenario 1 saved; run the whole
 file. Every test starts from a fresh ``load`` of the same session copy
-(``live_folder``) and persists through ``editor.actions.save_canvas``, so what
-an earlier scenario saved is exactly what a later scenario sees. Never select,
-deselect or reorder these tests — running one alone breaks the chain on
-purpose (see the isolation probe in the task 9 report).
+(``live_folder``); the scenarios that change the canvas save before the next
+one loads, and scenario 2 only reads, so what an earlier scenario saved is
+exactly what a later scenario sees. Never select, deselect or reorder these
+tests — running ``test_2_drag_persisted`` alone sees ``0.0``, not ``120.0``,
+because scenario 1 has not saved yet.
 """
 
 import pytest
@@ -59,11 +60,15 @@ def test_4_box_persists(live_folder):
     assert load(live_folder).elements[box_id].members == ids
 
 
-# R24: opening then closing sub_a leaves it closed after reload.
+# R24: opening then closing sub_a persists both directions across reloads.
 def test_5_open_close_persists(live_folder):
     c = load(live_folder)
     open_box(c, c.element("sub_a").id)
+    save_canvas(c)
+    # The open state is stored, not just shown; reload must say open.
+    assert load(live_folder).element("sub_a").box["representation"] == "open"
+    c = load(live_folder)
     close_box(c, c.element("sub_a").id)
     save_canvas(c)
-    # Open then close is a round trip; the stored state is closed again.
+    # The close is stored the same way; reload must say closed.
     assert load(live_folder).element("sub_a").box["representation"] == "closed"

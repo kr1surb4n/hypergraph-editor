@@ -39,3 +39,10 @@
 
 ## Next Steps
 - Task 10 of the test rework (per the plan's task order).
+
+## Fix: prove both open and close persist (review Important finding)
+
+1. Review approved the tier but `test_5_open_close_persists` could not fail — `sub_a` starts closed and the sidecar stores it closed, so a no-op round trip passed.
+2. Applied the controller ruling: open → save → reload assert `"open"`, then close → save → reload assert `"closed"`; comments kept accurate, docstring reworded (only canvas-changing scenarios save; solo `test_2` sees `0.0` inline fact). — `hypergraph-easy-library/tests/acceptance/test_editor_session.py`
+3. Re-ran: `./tasks.sh test-acceptance` → `10 passed, 48 deselected in 0.03s`; `./tasks.sh test` → `58 passed in 0.05s`; solo probe `-k test_2_drag_persisted` → `1 failed` (`assert 0.0 == 120.0`), still failing as designed.
+4. Fix report appended to `.superpowers/sdd/2026-11-02-test-rework/task-9-report.md`.
