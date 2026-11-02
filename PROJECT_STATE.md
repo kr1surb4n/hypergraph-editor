@@ -4,7 +4,7 @@ High-level progress. Updated after every logical change.
 
 ## Phase
 
-**M2 start** — M1 model package merged to main, branch `m2-canvas` created for canvas + editor. No GUI code yet. Decision: keep `m2-canvas` as-is (option 3).
+**Test rework** — M1 model merged to `main`; `m2-canvas` holds a skeleton editor (window + library-level drag/box/save), a fixture that cannot be loaded, and stub M2/M3 tests. Plan assessed 2026-11-02: fixture and M2/M3 tests must be remade before any GUI work (see `work_logs/2026-11-02_20-24_plan-assessment.md`).
 
 ## Progress
 
@@ -19,10 +19,11 @@ High-level progress. Updated after every logical change.
 - [x] Design doc written and **approved** 2026-10-30
 - [x] M1 implementation plan written (`docs/superpowers/plans/2026-10-30-m1-model.md`)
 - [x] Phase 1 — Model (`hypergraph_easy`: model, listing, canvas, store, identity; 32 tests) **merged to main**
-- [ ] Phase 2 — Canvas (infinite canvas, nodes, notes, arrows, groups, save/load)
-- [ ] Phase 3 — Store (folder-based, safe for several processes)
+- [ ] Phase 2 — Canvas (partial: window skeleton + library-level drag/box/save; no real drag, toolbar, notes or entry point)
+- [ ] Phase 3 — Store (round-trip and atomic save work; multi-process merge is only a stub)
 - [ ] Phase 4 — Graph (hypergraph layer; groups as hyperedges)
 - [ ] Phase 5 — Perspectives (per-node renderers, pane forms)
+- [ ] Fixture repaired and Phase 1 repeated (UUID canvas ids, `test_fixture.py`, symlink, copied per test)
 
 ## Decided
 
@@ -57,5 +58,8 @@ High-level progress. Updated after every logical change.
 
 ## Open
 
+- Test rework strategy: requirements-first rewrite, repair-and-extend, or plan-as-written (2026-11-02).
+- Fixture is broken: non-UUID `canvas_id`s make `load()` raise `ValueError`; no `test_fixture.py` was committed.
+- M2/M3 tests assert tautologies; `merge.py` promises clocks/tombstones but implements neither, and `apply()` is unused.
 - Storage format and the "several programs, one object" problem (M3).
 - M2 plan (canvas + DearPyGUI) — new task, to be written with `writing-plans`.
