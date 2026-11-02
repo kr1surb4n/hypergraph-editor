@@ -55,4 +55,7 @@ def close_box(canvas: Canvas, box_id: str) -> None:
 
 # Write the canvas into the sidecar of its own folder.
 def save_canvas(canvas: Canvas) -> None:
+    # Save every child reached through an open box first, then the canvas itself.
+    for child in canvas.loaded.values():
+        store.save(child)
     store.save(canvas)

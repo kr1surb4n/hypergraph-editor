@@ -5,7 +5,7 @@ file. Every test starts from a fresh ``load`` of the same session copy
 (``live_folder``); the scenarios that change the canvas save before the next
 one loads, and scenario 2 only reads, so what an earlier scenario saved is
 exactly what a later scenario sees. Never select, deselect or reorder these
-tests — running ``test_2_drag_persisted`` alone sees ``0.0``, not ``120.0``,
+tests — running ``test_2_drag_persisted`` alone sees ``490.0``, not ``610.0``,
 because scenario 1 has not saved yet.
 """
 
@@ -29,7 +29,7 @@ pytestmark = pytest.mark.acceptance
 # R21: scenario 1 — drag readme, save; the next scenario reloads the same folder.
 def test_1_drag_and_save(live_folder):
     c = load(live_folder)
-    # The sidecar leaves world elements at 0, so the drag lands exactly here.
+    # The fixture sidecar pins readme.md at (490, 50), so +120 lands at 610.
     drag(c, c.element("readme.md").id, 120.0, 80.0)
     save_canvas(c)
 
@@ -37,7 +37,7 @@ def test_1_drag_and_save(live_folder):
 # R21: scenario 2 — the saved position is still there on a fresh load.
 def test_2_drag_persisted(live_folder):
     # This line is what scenario 1 must have made true by saving.
-    assert load(live_folder).element("readme.md").presentation.x == 120.0
+    assert load(live_folder).element("readme.md").presentation.x == 610.0
 
 
 # R23: a note at the cursor survives a save.

@@ -171,7 +171,9 @@ class Canvas:
         for known in self.loaded.values():
             if known.folder.resolve() == path:
                 return known
-        child = Canvas.build(path)
+        # Load the child the way its own window would, so its saved id and state survive.
+        from .store import load
+        child = load(path)
         self.loaded[child.canvas_id] = child
         return child
 

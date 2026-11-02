@@ -4,6 +4,7 @@ import uuid
 
 from hypergraph_easy.canvas import Canvas
 from hypergraph_easy.model import derived_id
+from hypergraph_easy.store import save
 
 
 # R6: one node per entry, and every subfolder is a closed box.
@@ -36,6 +37,8 @@ def test_open_shows_members_at_box_origin_and_close_restores(tmp_path):
     sub = tmp_path / "sub"
     sub.mkdir()
     (sub / "child.txt").write_text("x")
+    # Pin the child canvas at the origin, so only the box offset moves the child.
+    save(Canvas.build(sub))
     c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
     box = c.element("sub")
     box.presentation.x, box.presentation.y = 100.0, 50.0

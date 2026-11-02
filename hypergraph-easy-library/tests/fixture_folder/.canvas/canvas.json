@@ -1,1 +1,221 @@
-{"version":1,"canvas_id":"11111111-1111-4111-8111-111111111111","elements":[],"settings":{}}
+{
+  "canvas_id": "11111111-1111-4111-8111-111111111111",
+  "elements": [
+    {
+      "behaviour": null,
+      "box": {
+        "canvas_id": null,
+        "mode": "frame",
+        "representation": "closed"
+      },
+      "data": {},
+      "hidden": false,
+      "id": "37c65d3f-d407-5c9a-9d87-40e03fc3366e",
+      "kind": "box",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 50,
+        "y": 250,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "sub_empty"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
+      "id": "3827090f-d75b-5a8f-8e3a-00c9587b119d",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 50,
+        "y": 150,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "run.sh"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
+      "id": "3a75e376-3395-57e3-b37b-3e32f8bfe57b",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 50,
+        "y": 50,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "img.png"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": true,
+      "id": "4935ca86-c0a0-587e-b42a-0169f31387b5",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": ".hidden"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
+      "id": "4d0e41ee-c4e5-5594-a3b4-4066a6614848",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 270,
+        "y": 50,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "note.txt"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
+      "id": "6c727548-ff7d-504e-a965-d640378a6012",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 490,
+        "y": 50,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "readme.md"
+    },
+    {
+      "behaviour": null,
+      "box": {
+        "canvas_id": null,
+        "mode": "frame",
+        "representation": "closed"
+      },
+      "data": {},
+      "hidden": false,
+      "id": "93a8a353-0f2e-5807-8641-faacf8fc0bac",
+      "kind": "box",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 270,
+        "y": 250,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "sub_unreachable"
+    },
+    {
+      "behaviour": null,
+      "box": {
+        "canvas_id": null,
+        "mode": "frame",
+        "representation": "closed"
+      },
+      "data": {},
+      "hidden": false,
+      "id": "bcafb0e0-d29e-5026-aa2d-0d9361c3c7f3",
+      "kind": "box",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 270,
+        "y": 150,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "sub_a"
+    },
+    {
+      "behaviour": null,
+      "box": {
+        "canvas_id": null,
+        "mode": "frame",
+        "representation": "closed"
+      },
+      "data": {},
+      "hidden": false,
+      "id": "d2320fa3-8519-5d4c-8e20-0d0787dbde37",
+      "kind": "box",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 490,
+        "y": 150,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "sub_c"
+    }
+  ],
+  "settings": {},
+  "version": 1
+}

@@ -16,6 +16,8 @@ def test_m1_acceptance(tmp_path):
     sub = tmp_path / "sub"
     sub.mkdir()
     (sub / "one.txt").write_text("x")
+    # Pin the child canvas at the origin, so only the box offset moves the child.
+    save(Canvas.build(sub))
     (tmp_path / "two.txt").write_text("x")
 
     # A folder becomes nodes, and every subfolder becomes one closed box.

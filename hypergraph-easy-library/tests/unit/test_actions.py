@@ -75,3 +75,22 @@ def test_open_then_close_a_box(tmp_path):
     assert box.box["representation"] == "open"
     close_box(c, box.id)
     assert box.box["representation"] == "closed"
+
+
+# R21: a drag inside an opened folder box is saved with that child canvas.
+def test_edits_inside_an_open_box_are_saved(tmp_path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "child.txt").write_text("x", encoding="utf-8")
+    (tmp_path / "top.txt").write_text("y", encoding="utf-8")
+    c = load(tmp_path)
+    box = c.element("sub")
+    open_box(c, box.id)
+    # The child canvas is built when the view is drawn, not when the box opens.
+    c.visible()
+    child_canvas = next(v for v in c.loaded.values() if v.folder.resolve() == sub.resolve())
+    before = child_canvas.element("child.txt").presentation.x
+    drag(c, child_canvas.element("child.txt").id, 77.0, 0.0)
+    save_canvas(c)
+    # The child's own sidecar holds the new position, not the parent's.
+    assert load(sub).element("child.txt").presentation.x == before + 77.0
