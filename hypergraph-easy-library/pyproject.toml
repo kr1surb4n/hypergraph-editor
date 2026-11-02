@@ -18,3 +18,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["src", ".."]
+markers = [
+    "acceptance: ordered, weak isolation, runs against a session copy of the fixture",
+    "gui: needs a display; skipped without one",
+]
