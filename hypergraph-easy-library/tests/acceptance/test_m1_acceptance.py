@@ -1,9 +1,17 @@
+"""Acceptance tier: M1 runs whole and in order against a session copy of the fixture. Covers R6-R11 (canvas structure and relations) and R15-R17 (store round-trip, unknown keys, notes)."""
+
 import uuid
+
+import pytest
 
 from hypergraph_easy.canvas import Canvas
 from hypergraph_easy.store import load, save
 
+# The tier is ordered and runs whole: never select or reorder its tests.
+pytestmark = pytest.mark.acceptance
 
+
+# R6-R11, R15-R17: the M1 acceptance walk of build, open/close, relate, hide, save, load.
 def test_m1_acceptance(tmp_path):
     sub = tmp_path / "sub"
     sub.mkdir()

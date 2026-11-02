@@ -1,9 +1,12 @@
+"""Unit tier: the in-memory canvas. Covers R6 (folder entry becomes a closed box), R7 (open shows members), R8 (close restores), R9 (boxes nest), R2 (hidden entries arrive hidden) and R17 (notes keep id, text and position)."""
+
 import uuid
 
 from hypergraph_easy.canvas import Canvas
 from hypergraph_easy.model import derived_id
 
 
+# R6: one node per entry, and every subfolder is a closed box.
 def test_build_gives_one_node_per_entry_and_closed_boxes(tmp_path):
     canvas_id = str(uuid.uuid4())
     (tmp_path / "sub").mkdir()
@@ -17,15 +20,18 @@ def test_build_gives_one_node_per_entry_and_closed_boxes(tmp_path):
     assert sub.id == derived_id(canvas_id, "sub")
 
 
+# R6: build must give the same canvas id to the same folder even before the first save.
 def test_unsaved_folder_gets_a_deterministic_canvas_id(tmp_path):
     assert Canvas.build(tmp_path).canvas_id == Canvas.build(tmp_path).canvas_id
 
 
+# R2: hidden entries arrive hidden.
 def test_hidden_entries_arrive_hidden(tmp_path):
     (tmp_path / ".secret").write_text("x")
     assert Canvas.build(tmp_path).element(".secret").hidden is True
 
 
+# R7 + R8: opening shows members at the box origin, closing restores the box position.
 def test_open_shows_members_at_box_origin_and_close_restores(tmp_path):
     sub = tmp_path / "sub"
     sub.mkdir()
@@ -43,6 +49,7 @@ def test_open_shows_members_at_box_origin_and_close_restores(tmp_path):
     assert c.element("sub").presentation.x == 100.0
 
 
+# R9: boxes nest without fighting each other.
 def test_box_in_box_nests(tmp_path):
     outer = tmp_path / "outer"
     outer.mkdir()
@@ -56,12 +63,14 @@ def test_box_in_box_nests(tmp_path):
     assert any(e.uri == "leaf.txt" for e in c.visible().values())
 
 
+# R6: a closed box stays visible as one node.
 def test_closed_box_stays_visible_as_one_node(tmp_path):
     (tmp_path / "sub").mkdir()
     c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
     assert [e.uri for e in c.visible().values()] == ["sub"]
 
 
+# R17: a note keeps its id, text and position across save/load.
 def test_note_keeps_its_id_across_save_and_load(tmp_path):
     from hypergraph_easy.store import load, save
 

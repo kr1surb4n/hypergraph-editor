@@ -1,3 +1,5 @@
+"""Unit tier: the element model. Covers R4 (deterministic ids) and R5 (unknown JSON keys survive a round-trip)."""
+
 from pathlib import Path
 from hypergraph_easy.model import Element
 import uuid
@@ -5,6 +7,7 @@ import uuid
 from hypergraph_easy.model import derived_id, make_element
 
 
+# R4: the same canvas and relative path always give the same id.
 def test_derived_id_is_stable_and_canvas_scoped(tmp_path):
     canvas = str(uuid.uuid4())
     other = str(uuid.uuid4())
@@ -14,6 +17,7 @@ def test_derived_id_is_stable_and_canvas_scoped(tmp_path):
     uuid.UUID(a)  # parses as a uuid
 
 
+# R4: an element is named by one path, so its kind follows what the disk holds.
 def test_make_element_kind_follows_disk(tmp_path):
     (tmp_path / "sub").mkdir()
     (tmp_path / "f.txt").write_text("x")
@@ -22,6 +26,7 @@ def test_make_element_kind_follows_disk(tmp_path):
     assert make_element(tmp_path, "f.txt", canvas).kind == "file"
 
 
+# R5: element JSON keeps keys it does not know.
 def test_element_round_trip_keeps_unknown_keys():
     canvas = str(uuid.uuid4())
     e = make_element(Path("."), "café notes/über.txt", canvas)
