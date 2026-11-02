@@ -31,13 +31,16 @@ def main() -> int:
     )
     # Create the context before any other DearPyGUI call, then open the window.
     dpg.create_context()
-    open_canvas(folder)
-    dpg.create_viewport()
-    dpg.setup_dearpygui()
-    dpg.show_viewport()
-    # Hand control to DearPyGUI until the window closes.
-    dpg.start_dearpygui()
-    dpg.destroy_context()
+    try:
+        open_canvas(folder)
+        dpg.create_viewport(title="Hypergraph Editor")
+        dpg.setup_dearpygui()
+        dpg.show_viewport()
+        # Hand control to DearPyGUI until the window closes.
+        dpg.start_dearpygui()
+    finally:
+        # Free the context even when startup or the event loop raises.
+        dpg.destroy_context()
     return 0
 
 

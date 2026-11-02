@@ -1,29 +1,152 @@
-"""M2 Task 1: minimal canvas that opens a window and shows library nodes."""
+"""The DearPyGUI adapter: draws the canvas and turns gestures into action calls."""
 
 from pathlib import Path
 
 import dearpygui.dearpygui as dpg
 
-from hypergraph_easy.canvas import Canvas
 from hypergraph_easy.store import load
 
+from editor import actions
 
-# Draw one element as a simple node; the renderer grows from here.
-def draw_element(canvas: Canvas, element) -> None:
-    # Notes and relations render as plain nodes; files and boxes come later.
-    with dpg.node(label=f"{element.kind}: {element.uri or element.id}"):
-        dpg.node_attribute(label=element.kind)
+# The canvas this window shows, the node editor tag, and the two tag maps.
+_STATE = {"canvas": None, "editor": None, "nodes": {}, "drawn": {}}
+
+# The right-click menu lives at a fixed tag, so the click handler can find it.
+CANVAS_MENU = "canvas-menu"
 
 
-# Open a folder as a canvas window, draw its currently-visible elements.
+# Draw one element as a node at its own place, and remember what we drew.
+def _draw_node(element, parent) -> None:
+    # A note shows its own text; every other element shows the path it stands for.
+    text = element.data.get("text", "") if element.kind == "note" else element.uri
+    label = f"{element.kind}: {text}"
+    tag = f"node-{element.id}"
+    with dpg.node(label=label, parent=parent, tag=tag):
+        with dpg.node_attribute():
+            dpg.add_text(text)
+    # Put the node where the canvas says it sits.
+    dpg.set_item_pos(tag, [element.presentation.x, element.presentation.y])
+    _STATE["nodes"][tag] = element.id
+    _STATE["drawn"][tag] = (element.presentation.x, element.presentation.y)
+    _bind_double_click(tag, element.id)
+
+
+# Give one node a double-click handler that knows which element it stands for.
+def _bind_double_click(tag: str, element_id: str) -> None:
+    with dpg.item_handler_registry() as registry:
+        dpg.add_item_double_clicked_handler(
+            callback=_on_node_double_click, user_data=element_id
+        )
+    dpg.bind_item_handler_registry(tag, registry)
+
+
+# Clear the editor and draw the visible canvas again.
+def _redraw() -> None:
+    dpg.delete_item(_STATE["editor"], children_only=True)
+    _STATE["nodes"].clear()
+    _STATE["drawn"].clear()
+    for element in _STATE["canvas"].visible().values():
+        _draw_node(element, _STATE["editor"])
+
+
+# Turn a node that moved on screen into a drag on its element.
+def _on_mouse_release() -> None:
+    canvas = _STATE["canvas"]
+    # A release can happen anywhere, so check every node we drew.
+    for tag, element_id in list(_STATE["nodes"].items()):
+        x, y = dpg.get_item_pos(tag)
+        drawn_x, drawn_y = _STATE["drawn"][tag]
+        dx, dy = x - drawn_x, y - drawn_y
+        # A click that did not move the node is not a drag.
+        if dx == 0.0 and dy == 0.0:
+            continue
+        actions.drag(canvas, element_id, dx, dy)
+        _STATE["drawn"][tag] = (x, y)
+        actions.save_canvas(canvas)
+
+
+# Open or close a box when its node is double-clicked.
+def _on_node_double_click(sender, app_data, user_data) -> None:
+    canvas = _STATE["canvas"]
+    element_id = user_data
+    # The box may live on a child canvas reached through an open box.
+    owner = canvas.owner_of(element_id)
+    if owner is None:
+        return
+    element = owner.elements[element_id]
+    if element.kind != "box":
+        return
+    if element.box["representation"] == "open":
+        actions.close_box(canvas, element_id)
+    else:
+        actions.open_box(canvas, element_id)
+    _redraw()
+    actions.save_canvas(canvas)
+
+
+# Add a note where the cursor is inside the node editor.
+def _on_add_note() -> None:
+    canvas = _STATE["canvas"]
+    mouse_x, mouse_y = dpg.get_mouse_pos(local=False)
+    # The editor's corner is the origin of the canvas, not of the screen.
+    origin_x, origin_y = dpg.get_item_rect_min(_STATE["editor"])
+    actions.add_note(canvas, "", mouse_x - origin_x, mouse_y - origin_y)
+    _redraw()
+    actions.save_canvas(canvas)
+
+
+# Group the selected nodes into one box at their centre.
+def _on_add_box() -> None:
+    canvas = _STATE["canvas"]
+    node_to_element = _STATE["nodes"]
+    ids = [
+        node_to_element[tag]
+        for tag in dpg.get_selected_nodes(_STATE["editor"])
+        if tag in node_to_element
+    ]
+    # A box around nothing or one node is not a group.
+    if len(ids) < 2:
+        return
+    places = [_STATE["drawn"][f"node-{element_id}"] for element_id in ids]
+    x = sum(place[0] for place in places) / len(places)
+    y = sum(place[1] for place in places) / len(places)
+    actions.make_box(canvas, ids, "group", x, y)
+    _redraw()
+    actions.save_canvas(canvas)
+
+
+# Show the canvas menu where the cursor is.
+def _on_right_click(sender, app_data) -> None:
+    dpg.set_item_pos(CANVAS_MENU, dpg.get_mouse_pos(local=False))
+    dpg.configure_item(CANVAS_MENU, show=True)
+
+
+# Open a folder as the one canvas this window shows.
 def open_canvas(folder: Path) -> str:
     canvas = load(folder)
-    with dpg.window(label=str(folder.name or folder)) as window_id:
-        for element in canvas.visible().values():
-            draw_element(canvas, element)
-    return window_id
+    _STATE["canvas"] = canvas
+    _STATE["nodes"].clear()
+    _STATE["drawn"].clear()
+    with dpg.window(label=str(folder.name or folder)) as window_tag:
+        with dpg.group(horizontal=True):
+            dpg.add_button(label="Add Note", callback=_on_add_note)
+            dpg.add_button(label="Add Box", callback=_on_add_box)
+        editor_tag = dpg.add_node_editor()
+    _STATE["editor"] = editor_tag
+    dpg.set_primary_window(window_tag, True)
+    # Right-clicking the canvas offers the same action as the toolbar button.
+    # A popup cannot bind its click handler to a container, so we open it ourselves.
+    with dpg.window(popup=True, show=False, tag=CANVAS_MENU):
+        dpg.add_menu_item(label="Add Note", callback=_on_add_note)
+    # Global handlers live in one registry: right-click opens the menu, a release ends a drag.
+    with dpg.handler_registry():
+        dpg.add_mouse_click_handler(button=dpg.mvMouseButton_Right, callback=_on_right_click)
+        dpg.add_mouse_release_handler(callback=_on_mouse_release)
+    _redraw()
+    return window_tag
 
 
-# Minimal end-to-end check used by tests: open a canvas without a display.
-def _build_viewport():
-    return dpg.create_context(), dpg.create_viewport()
+# Create the DearPyGUI context and viewport; kept for callers that build their own window.
+def _build_viewport(title: str = "Hypergraph Editor"):
+    dpg.create_context()
+    return dpg.create_viewport(title=title)
