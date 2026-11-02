@@ -4,7 +4,7 @@ High-level progress. Updated after every logical change.
 
 ## Phase
 
-**Test rework** — M1 model merged to `main`; `m2-canvas` holds a skeleton editor (window + library-level drag/box/save), a fixture that cannot be loaded, and stub M2/M3 tests. Plan assessed 2026-11-02: fixture and M2/M3 tests must be remade before any GUI work (see `work_logs/2026-11-02_20-24_plan-assessment.md`).
+**Test rework planned** — M1 model merged to `main`; `m2-canvas` holds a skeleton editor, a broken fixture and stub M2/M3 tests. Plan assessed and rework written 2026-11-02 (`docs/superpowers/plans/2026-11-02-test-rework.md`), awaiting approval. Tests use two isolation tiers on purpose: strong (`tests/unit/`) and weak (`tests/acceptance/`).
 
 ## Progress
 
