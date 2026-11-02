@@ -7,7 +7,7 @@ The Gherkin scenarios in `IMPLEMENTATION_PLAN.md` are the human partner's manual
 | Id | Requirement | Source | Owning test file(s) |
 | --- | --- | --- | --- |
 | R1 | listing skips .canvas and symlinks | §10 | tests/unit/test_listing.py |
-| R2 | hidden entries arrive hidden | §10 | tests/unit/test_listing.py |
+| R2 | hidden entries arrive hidden | §10 | tests/unit/test_listing.py, tests/unit/test_canvas.py |
 | R3 | an unreadable subfolder lists nothing and does not crash | §10 | tests/unit/test_listing.py |
 | R4 | an element id is deterministic for one canvas and relative path | §10 | tests/unit/test_model.py |
 | R5 | element JSON keeps keys it does not know | §10 | tests/unit/test_model.py |
@@ -39,9 +39,14 @@ The Gherkin scenarios in `IMPLEMENTATION_PLAN.md` are the human partner's manual
 
 The Gherkin scenarios that still need a real window and stay manual are:
 
+- "Open fixture folder from CLI"
 - "Open via PROJECT_FOLDER env var"
 - "Open via .env in cwd"
 - "Drag a file node" (mouse drag)
+- "Drag persists after close/reopen"
 - "Add note via right-click menu"
 - "Create box around two nodes" (toolbar)
 - "Open sub_a box" (double-click)
+- "Close restores box position"
+- "Positions saved to .canvas/canvas.json"
+- "Positions restored on load"
