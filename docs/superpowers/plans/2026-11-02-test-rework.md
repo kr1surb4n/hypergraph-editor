@@ -46,7 +46,7 @@ The editor gets a thin action layer (`editor/actions.py`) that every GUI callbac
 
 - [ ] **Step 1: Write the index**
 
-One table row per requirement: `R#`, plain-English requirement, source (design section or Gherkin scenario), owning test file. Use exactly these ids:
+One table row per requirement: `R#`, plain-English requirement, source (design section or Gherkin scenario), owning test file. The Gherkin scenarios in `IMPLEMENTATION_PLAN.md` are the human's manual checklist; they are a source for these ids, not something the automated suite claims to replace. Use exactly these ids:
 
 ```
 R1  listing skips .canvas and symlinks
@@ -268,7 +268,7 @@ Add `pytestmark = pytest.mark.acceptance` in every acceptance module, and a modu
 - [ ] **Step 2: Write the failing scenarios**
 
 ```python
-# R18: the fixture opens as the node set the Gherkin scenario names.
+# R18: the fixture opens as the node set the fixture must show.
 def test_open_fixture_shows_its_nodes(fresh_canvas):
     kinds = {e.uri: e.kind for e in fresh_canvas.elements.values()}
     assert kinds["readme.md"] == "file"
@@ -688,7 +688,7 @@ A short section: two tiers and what each is for; acceptance tests are ordered an
 
 - [ ] **Step 2: Write `MANUAL_TESTS.md`**
 
-Copy the Gherkin scenarios that need a real window (open by CLI/env/.env, drag with the mouse, right-click note, toolbar box, double-click box). Each scenario gets a "Checked on <date> / result" line left blank.
+Copy the Gherkin scenarios that need a real window (open by CLI/env/.env, drag with the mouse, right-click note, toolbar box, double-click box). This file is the human's own manual checklist — automating these is out of scope. Each scenario gets a "Checked on <date> / result" line left blank.
 
 - [ ] **Step 3: Run the full suite one last time**
 
