@@ -4,7 +4,7 @@ High-level progress. Updated after every logical change.
 
 ## Phase
 
-**Test rework planned** — M1 model merged to `main`; `m2-canvas` holds a skeleton editor, a broken fixture and stub M2/M3 tests. Plan assessed and rework written 2026-11-02 (`docs/superpowers/plans/2026-11-02-test-rework.md`), awaiting approval. Tests use two isolation tiers on purpose: strong (`tests/unit/`) and weak (`tests/acceptance/`).
+**Test rework in progress** — M1 model merged to `main`; `m2-canvas` holds a skeleton editor and repaired tests. Plan written 2026-11-02 (`docs/superpowers/plans/2026-11-02-test-rework.md`); Tasks 1–10 are done. Tests use two isolation tiers on purpose: strong (`tests/unit/`) and weak (`tests/acceptance/`).
 
 ## Progress
 
@@ -29,6 +29,7 @@ High-level progress. Updated after every logical change.
 - [x] Test rework Tasks 6–7 done (editor actions; dynamic default layout for fresh canvases — unit tier 44, acceptance tier 5, total 49)
 - [x] Test rework Task 8 done (entry point: `python -m editor`, folder resolution CLI > env > `.env` > cwd as `editor.entry.resolve_folder` — unit tier 48, acceptance tier 5, total 53)
 - [x] Test rework Task 9 done (ordered editor-session acceptance tier on one shared `live_folder` copy; weak isolation proven by the solo-run probe — unit tier 48, acceptance tier 10, total 58)
+- [x] Test rework Task 10 done (M3 semantics: `apply(document, op)` validates and records clock/actor; `merge(a, b)` is clock-ordered with tombstones and deduped list unions — unit tier 59, acceptance tier 10, total 69)
 
 ## Decided
 
@@ -65,6 +66,6 @@ High-level progress. Updated after every logical change.
 
 - Test rework strategy: requirements-first rewrite, repair-and-extend, or plan-as-written (2026-11-02).
 - Fixture is broken: non-UUID `canvas_id`s make `load()` raise `ValueError`; no `test_fixture.py` was committed.
-- M2/M3 tests assert tautologies; `merge.py` promises clocks/tombstones but implements neither, and `apply()` is unused.
+- `merge.py` now implements clock-ordered `apply`/`merge` with tombstones, but `apply()` is still not wired into canvas writes (next M3 task).
 - Storage format and the "several programs, one object" problem (M3).
 - M2 plan (canvas + DearPyGUI) — new task, to be written with `writing-plans`.
