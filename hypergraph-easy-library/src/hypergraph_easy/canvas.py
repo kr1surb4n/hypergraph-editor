@@ -1,6 +1,7 @@
 """The canvas document: what one folder shows, and how it is arranged."""
 
 import copy
+import math
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -215,6 +216,28 @@ class Canvas:
                 continue
             seen[element.id] = _shifted(element, dx, dy)
         visiting.discard(canvas.canvas_id)
+
+
+# Arrange the world elements in a square-ish grid; notes and hand-made boxes keep their place.
+def apply_default_layout(canvas: Canvas) -> None:
+    # Only the world behind the canvas gets a place; notes and relations already have one.
+    world = [
+        element
+        for element in canvas.elements.values()
+        if element.kind in ("file", "box")
+        and not element.uri.startswith("free:")
+        and not element.hidden
+    ]
+    count = len(world)
+    # Nothing to place means nothing to do.
+    if count == 0:
+        return
+    # Sort by uri, so two processes reading the same folder agree on the grid.
+    world.sort(key=lambda element: element.uri)
+    cols = max(1, math.ceil(math.sqrt(count)))
+    for i, element in enumerate(world):
+        element.presentation.x = 50 + (i % cols) * 220
+        element.presentation.y = 50 + (i // cols) * 100
 
 
 # Copy an element and move it into the space of the canvas showing it.

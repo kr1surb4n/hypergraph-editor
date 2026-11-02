@@ -26,6 +26,7 @@ High-level progress. Updated after every logical change.
 - [x] Fixture repaired and Phase 1 repeated (UUID canvas ids, `test_fixture.py`, symlink, copied per test)
 - [x] Test rework Tasks 1–4 done (requirements index, harness targets, fixture repair, tier split — unit tier 34, acceptance tier 1, total 35)
 - [x] Test rework Task 5 done (acceptance tier on a session copy of the fixture — acceptance tier 5, total 39)
+- [x] Test rework Tasks 6–7 done (editor actions; dynamic default layout for fresh canvases — unit tier 44, acceptance tier 5, total 49)
 
 ## Decided
 

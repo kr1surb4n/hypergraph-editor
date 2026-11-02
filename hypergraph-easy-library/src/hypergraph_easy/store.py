@@ -5,7 +5,7 @@ import os
 import tempfile
 from pathlib import Path
 
-from .canvas import Canvas
+from .canvas import Canvas, apply_default_layout
 from .identity import repair
 from .model import Element
 
@@ -56,7 +56,10 @@ def load(folder: Path) -> Canvas:
     folder = Path(folder)
     document_path = folder / SIDECAR_DIR / DOC_NAME
     if not document_path.is_file():
-        return Canvas.build(folder)
+        # A fresh canvas gets the default grid; a saved one keeps its positions.
+        canvas = Canvas.build(folder)
+        apply_default_layout(canvas)
+        return canvas
 
     document = json.loads(document_path.read_text(encoding="utf-8"))
     canvas = Canvas.build(folder, canvas_id=document.get("canvas_id") or None)
