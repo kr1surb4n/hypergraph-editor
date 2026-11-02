@@ -4,8 +4,8 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
 ## Now
 
-- Test rework in progress on `m2-canvas`: Tasks 1–4 done (requirements index, harness, fixture repair, tier split).
-- Execute the plan in order: acceptance tier → editor actions → layout → entry point → editor acceptance → M3 semantics → docs.
+- Test rework in progress on `m2-canvas`: Tasks 1–5 done (requirements index, harness, fixture repair, tier split, acceptance tier — 5 passed / 34 unit / 39 total).
+- Execute the plan in order: editor actions → layout → entry point → editor acceptance → M3 semantics → docs.
 
 ## Next
 
@@ -14,4 +14,4 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
 ## Blocked / waiting
 
-- Plan approval and execution-method choice.
+- Nothing.
