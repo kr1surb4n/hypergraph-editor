@@ -37,11 +37,17 @@ test_unit() {
     "$VENV/bin/pytest" "$LIB/tests" -q -m "not acceptance"
 }
 
-# Run only the tests that are marked acceptance; tolerate pytest's exit 5 when none exist yet.
+# Run the weak tier; tolerate "nothing collected" only while no test is marked acceptance yet.
 test_acceptance() {
     setup_venv
     cd "$HERE"
-    "$VENV/bin/pytest" "$LIB/tests" -q -m acceptance || { rc=$?; [ "$rc" -eq 5 ] && echo "no acceptance tests collected (exit 5)" && return 0 || return "$rc"; }
+    rc=0
+    "$VENV/bin/pytest" "$LIB/tests" -q -m acceptance || rc=$?
+    if [ "$rc" -eq 5 ] && ! grep -rqs "mark\.acceptance" "$LIB/tests"; then
+        echo "no acceptance tests collected yet (exit 5)"
+        return 0
+    fi
+    return "$rc"
 }
 
 # Run the small folder-to-canvas demo.
