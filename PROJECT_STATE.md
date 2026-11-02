@@ -27,6 +27,7 @@ High-level progress. Updated after every logical change.
 - [x] Test rework Tasks 1–4 done (requirements index, harness targets, fixture repair, tier split — unit tier 34, acceptance tier 1, total 35)
 - [x] Test rework Task 5 done (acceptance tier on a session copy of the fixture — acceptance tier 5, total 39)
 - [x] Test rework Tasks 6–7 done (editor actions; dynamic default layout for fresh canvases — unit tier 44, acceptance tier 5, total 49)
+- [x] Test rework Task 8 done (entry point: `python -m editor`, folder resolution CLI > env > `.env` > cwd as `editor.entry.resolve_folder` — unit tier 48, acceptance tier 5, total 53)
 
 ## Decided
 

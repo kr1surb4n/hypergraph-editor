@@ -1,0 +1,46 @@
+"""Task 8: `python -m editor` — resolve a folder and open it as a canvas."""
+
+import os
+import sys
+from pathlib import Path
+
+from editor.entry import resolve_folder
+
+
+# Print a one-line usage and stop, without touching DearPyGUI at all.
+def _print_usage() -> int:
+    print("usage: python -m editor [FOLDER]  — open FOLDER (or cwd) as a canvas")
+    return 0
+
+
+# Run the editor: resolve the folder, then open the DearPyGUI window.
+def main() -> int:
+    # --help is answered before any display library is imported.
+    if len(sys.argv) > 1 and sys.argv[1] in ("--help", "-h"):
+        return _print_usage()
+    # Import DearPyGUI here, so --help and the tests stay display-free.
+    import dearpygui.dearpygui as dpg
+
+    from editor.window import open_canvas
+
+    # Resolve the canvas folder: CLI argument, then env, then .env, then cwd.
+    folder = resolve_folder(
+        sys.argv[1] if len(sys.argv) > 1 else None,
+        os.environ,
+        Path.cwd(),
+    )
+    # Create the context before any other DearPyGUI call, then open the window.
+    dpg.create_context()
+    open_canvas(folder)
+    dpg.create_viewport()
+    dpg.setup_dearpygui()
+    dpg.show_viewport()
+    # Hand control to DearPyGUI until the window closes.
+    dpg.start_dearpygui()
+    dpg.destroy_context()
+    return 0
+
+
+# Run main only when this module is executed, not when it is imported.
+if __name__ == "__main__":
+    sys.exit(main())
