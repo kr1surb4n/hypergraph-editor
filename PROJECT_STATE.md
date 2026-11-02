@@ -4,7 +4,7 @@ High-level progress. Updated after every logical change.
 
 ## Phase
 
-**Test rework in progress** — M1 model merged to `main`; `m2-canvas` holds a skeleton editor and repaired tests. Plan written 2026-11-02 (`docs/superpowers/plans/2026-11-02-test-rework.md`); Tasks 1–10 are done. Tests use two isolation tiers on purpose: strong (`tests/unit/`) and weak (`tests/acceptance/`).
+**Test rework complete** — M1 model merged to `main`; `m2-canvas` holds a skeleton editor and repaired tests. Plan written 2026-11-02 (`docs/superpowers/plans/2026-11-02-test-rework.md`); Tasks 1–11 are done. Tests use two isolation tiers on purpose: strong (`tests/unit/`) and weak (`tests/acceptance/`). Next: whole-branch review, then wiring `apply(op)` into canvas writes.
 
 ## Progress
 
@@ -30,6 +30,7 @@ High-level progress. Updated after every logical change.
 - [x] Test rework Task 8 done (entry point: `python -m editor`, folder resolution CLI > env > `.env` > cwd as `editor.entry.resolve_folder` — unit tier 48, acceptance tier 5, total 53)
 - [x] Test rework Task 9 done (ordered editor-session acceptance tier on one shared `live_folder` copy; weak isolation proven by the solo-run probe — unit tier 48, acceptance tier 10, total 58)
 - [x] Test rework Task 10 done (M3 semantics: `apply(document, op)` validates and records clock/actor; `merge(a, b)` is clock-ordered with tombstones and deduped list unions — unit tier 59, acceptance tier 10, total 69)
+- [x] Test rework Task 11 done (testing discipline in `AGENTS.md`, manual Gherkin checklist in `MANUAL_TESTS.md` — unit tier 59, acceptance tier 10, total 69)
 
 ## Decided
 

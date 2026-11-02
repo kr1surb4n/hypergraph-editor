@@ -145,3 +145,14 @@ No plan yet. The design doc will live in `docs/superpowers/specs/` once approved
 - **Working Dir**: `/home/kris/00___Castle/07__WorkShops/hypergraph`
 - **Python**: 3.13.5
 - **Test Command**: `pytest` (to be wired up when the model module exists)
+
+---
+
+## Testing discipline
+
+- Two tiers: `tests/unit/` is strongly isolated (`tmp_path`, no shared state); `tests/acceptance/` is weak isolation on purpose — one session copy of the committed fixture.
+- Acceptance tests are ordered and must run whole (`./tasks.sh test-acceptance`); a single scenario run alone may fail by design.
+- Every test names its requirement `R#` in a comment, drawn from `docs/superpowers/specs/2026-11-02-test-requirements.md`.
+- No tautologies: no test that asserts imports, constants, or its own arithmetic; a test must be able to fail.
+- UI behaviour lives in `editor/actions.py` and is tested without a display; a test that needs a real window belongs in `MANUAL_TESTS.md`.
+- `./tasks.sh test` is the gate before any commit.
