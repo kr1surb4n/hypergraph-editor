@@ -5,8 +5,9 @@ R26: merging picks the side with the greater (clock, actor) for each field.
 R27: a tombstone deletes an element and is kept so the deletion travels.
 R28: unknown keys survive and lists union without duplicates.
 
-Membership removal is represented by an element tombstone in this pass;
-wiring every canvas write through apply is the next M3 task.
+Membership removal (the "remove" op) is deferred: it raises NotImplementedError
+until observed-remove lands with the M3 wiring (design §12). Element deletion
+uses tombstones. Wiring every canvas write through apply is the next M3 task.
 """
 
 from copy import deepcopy
@@ -16,8 +17,8 @@ from typing import Any, Dict
 OPS = ("set", "add", "remove", "delete")
 
 
-# Check one op and return it unchanged when it is well formed.
-def _validated(op: dict) -> dict:
+# Check one op and return nothing when it is well formed.
+def _validate_op(op: dict) -> None:
     if not isinstance(op, dict):
         raise TypeError("op must be a dict")
     kind = op.get("op")
@@ -27,14 +28,13 @@ def _validated(op: dict) -> dict:
     # Delete names a whole element, so it needs no field.
     if kind != "delete":
         _require_text(op, "field")
-    if kind in ("set", "add") and "value" not in op:
+    if kind in ("set", "add", "remove") and "value" not in op:
         raise KeyError("op requires 'value'")
     clock = op.get("clock")
     # A bool is an int in Python, but it is never a clock.
     if isinstance(clock, bool) or not isinstance(clock, int):
         raise ValueError("clock must be an int")
     _require_text(op, "actor")
-    return op
 
 
 # Require a non-empty string under the given key.
@@ -57,11 +57,18 @@ def apply(document: dict, op: dict) -> dict:
         {"op": "set"|"add"|"remove"|"delete", "id": <id>, "field": <path>,
          "value": <val>, "actor": <str>, "clock": <int>}
 
+    `field` is required for set/add, `value` for set/add, and `delete` needs
+    neither. `remove` is deferred and raises NotImplementedError.
+
     Returns the op unchanged so callers can log it.
     """
     if not isinstance(document, dict):
         raise TypeError("document must be a dict")
-    _validated(op)
+    _validate_op(op)
+
+    # Removal waits for the observed-remove set; applying it now would be undone by merge.
+    if op["op"] == "remove":
+        raise NotImplementedError("membership removal is deferred until observed-remove lands")
 
     kind = op["op"]
     element_id = op["id"]
@@ -83,10 +90,8 @@ def apply(document: dict, op: dict) -> dict:
     field = op["field"]
     if kind == "set":
         _set_path(record, field, deepcopy(op["value"]))
-    elif kind == "add":
-        _add_member(record, field, deepcopy(op["value"]))
     else:
-        _remove_member(record, field, op["value"])
+        _add_member(record, field, deepcopy(op["value"]))
 
     # Remember who wrote this exact field and when.
     document.setdefault("_meta", {})[f"{element_id}.{field}"] = _stamp(op)
@@ -122,20 +127,6 @@ def _add_member(record: dict, field: str, value: Any) -> None:
         holder[parts[-1]] = members
     if value not in members:
         members.append(value)
-
-
-# Remove a value from the list at a dot-path, doing nothing when it is absent.
-def _remove_member(record: dict, field: str, value: Any) -> None:
-    parts = field.split(".")
-    holder = record
-    # Walk without creating anything: a missing path means nothing to remove.
-    for part in parts[:-1]:
-        holder = holder.get(part)
-        if not isinstance(holder, dict):
-            return
-    members = holder.get(parts[-1])
-    if isinstance(members, list) and value in members:
-        members.remove(value)
 
 
 # Merge two document snapshots without mutating either input.
