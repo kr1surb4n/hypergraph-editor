@@ -24,6 +24,7 @@ High-level progress. Updated after every logical change.
 - [ ] Phase 4 — Graph (hypergraph layer; groups as hyperedges)
 - [ ] Phase 5 — Perspectives (per-node renderers, pane forms)
 - [ ] Fixture repaired and Phase 1 repeated (UUID canvas ids, `test_fixture.py`, symlink, copied per test)
+- [x] Test rework Tasks 1–4 done (requirements index, harness targets, fixture repair, tier split — unit tier 34, acceptance tier 1, total 35)
 
 ## Decided
 

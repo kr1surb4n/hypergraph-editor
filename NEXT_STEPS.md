@@ -4,8 +4,8 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
 ## Now
 
-- Review `docs/superpowers/plans/2026-11-02-test-rework.md` and choose an execution method.
-- Execute the plan in order: requirements index → harness → fixture repair → tier split → acceptance tier → editor actions → layout → entry point → editor acceptance → M3 semantics → docs.
+- Test rework in progress on `m2-canvas`: Tasks 1–4 done (requirements index, harness, fixture repair, tier split).
+- Execute the plan in order: acceptance tier → editor actions → layout → entry point → editor acceptance → M3 semantics → docs.
 
 ## Next
 
