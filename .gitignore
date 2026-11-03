@@ -10,3 +10,5 @@ build/
 *.log
 *.tmp
 .superpowers/
+# The editor writes a sidecar when it opens the repo root; the fixture's sidecars stay tracked.
+/.canvas/
