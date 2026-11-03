@@ -4,6 +4,7 @@ One row per item. ID format: I<N>.
 
 | ID | Title | Area | Now | Wanted | Source | Size | Priority |
 |---|---|---|---|---|---|---|---|
+| I0 | Add Box does not group selected nodes | Editor / action | Fix applied: `dpg.get_item_alias()` resolves internal node IDs to string tags before `_STATE["nodes"]` lookup. | Same; awaiting user verification on Gherkin pass. | User + debug evidence | Small (alias mapping) | P0 |
 | I1 | Open box does not work | Editor / action | Fix applied: global `add_mouse_double_click_handler` with node rect hit-test. | Same; awaiting user verification on Gherkin pass. | User + debug evidence | Small (handler wiring) | P0 |
 | I2 | No visible toolbar / toolbox | Window layout | Fix applied: `dpg.set_primary_window` + `dpg.set_item_pos` ensure toolbar row reserves space; node editor uses `pos=[0, toolbar_h]`. | Same; user retests after merge. | User: "no toolbox" + layout probe | Small (layout fix) | P0 |
 | I3 | Note text not editable | Note node | Fix applied: `add_input_text` inside note node + new `actions.edit_note` unit test. | Same; user retests after merge. | User: "note displays text when edited manually" + Gherkin | Small (new action + test) | P0 |

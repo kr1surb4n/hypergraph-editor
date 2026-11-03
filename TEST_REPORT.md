@@ -26,20 +26,20 @@ Tick each scenario in `MANUAL_TESTS.md`, then copy the result here.
 
 | Scenario | Result | Notes / what felt wrong |
 |---|---|---|
-| Add note via right-click menu | ☐ pass ❌ fail | Typing in the note (I3) not yet supported |
+| Add note via right-click menu | ☐ pass ❌ fail | I3 fixed on m2-editor-polish (add_input_text + edit_note); sync down and retest |
 
 ## Feature: Create Box
 
 | Scenario | Result | Notes / what felt wrong |
 |---|---|---|
-| Create box around two nodes | ☐ pass ❌ fail | Add Box not yet wired (I0) |
+| Create box around two nodes | ☐ pass ❌ fail | I0 fixed on m2-editor-polish (alias mapping via get_item_alias); sync down and retest |
 
 ## Feature: Open/Close Box
 
 | Scenario | Result | Notes / what felt wrong |
 |---|---|---|
-| Open sub_a box | ☐ pass ❌ fail | Double-click does nothing yet (I1) |
-| Close restores box position | ☐ pass ❌ fail | No Close control yet |
+| Open sub_a box | ☐ pass ❌ fail | I1 fixed on m2-editor-polish (global double-click + rect hit-test); sync down and retest |
+| Close restores box position | ☐ pass ❌ fail | I1 fixed on m2-editor-polish; sync down and retest |
 
 ## Feature: Save/Load Persistence
 
@@ -56,7 +56,7 @@ Tick each scenario in `MANUAL_TESTS.md`, then copy the result here.
 4. can i add image and it will be a miniature image on the canvas?
 5. canvas is not infinite. can't pan objects
 6. i would like to change names of files or folder
-7. no toolbar
+7. no toolbar — fixed on m2-editor-polish (I2: node editor positioned below toolbar)
 
 
 ## Sync when done
