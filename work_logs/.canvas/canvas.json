@@ -402,6 +402,28 @@
       "box": null,
       "data": {},
       "hidden": false,
+      "id": "bd46882f-907d-5695-9bf6-994c77a07a11",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "2026-11-03_23-36_headless-gui-smoke-test.md"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
       "id": "c7fdd7e0-ce7b-57a2-be6f-726786ec54ff",
       "kind": "file",
       "members": [],

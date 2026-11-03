@@ -3,6 +3,32 @@
   "elements": [
     {
       "behaviour": null,
+      "box": {
+        "canvas_id": null,
+        "mode": "frame",
+        "representation": "closed"
+      },
+      "data": {},
+      "hidden": false,
+      "id": "0b7d89c3-e4ac-5eff-9f02-4ffb5307aa5e",
+      "kind": "box",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "tests"
+    },
+    {
+      "behaviour": null,
       "box": null,
       "data": {},
       "hidden": false,
