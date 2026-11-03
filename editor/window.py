@@ -96,14 +96,18 @@ def _on_add_note() -> None:
 
 
 # Group the selected nodes into one box at their centre.
+# Fix I0: dpg.get_selected_nodes() returns internal int ids, not string tags.
+# Resolve each through dpg.get_item_alias() before looking up in _STATE["nodes"].
 def _on_add_box() -> None:
     canvas = _STATE["canvas"]
     node_to_element = _STATE["nodes"]
-    ids = [
-        node_to_element[tag]
-        for tag in dpg.get_selected_nodes(_STATE["editor"])
-        if tag in node_to_element
-    ]
+    # Resolve selected internal ids to the string tags we drew.
+    selected_items = dpg.get_selected_nodes(_STATE["editor"])
+    ids = []
+    for item_id in selected_items:
+        tag = dpg.get_item_alias(item_id) if hasattr(dpg, "get_item_alias") else str(item_id)
+        if tag in node_to_element:
+            ids.append(node_to_element[tag])
     # A box around nothing or one node is not a group.
     if len(ids) < 2:
         return
