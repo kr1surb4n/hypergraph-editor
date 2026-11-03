@@ -23,13 +23,32 @@ def _draw_node(element, parent) -> None:
     tag = f"node-{element.id}"
     with dpg.node(label=label, parent=parent, tag=tag):
         with dpg.node_attribute():
-            dpg.add_text(text)
+            # Notes are editable: an input field whose callback writes back
+            # to the element via actions.edit_note, then saves.
+            if element.kind == "note":
+                dpg.add_input_text(
+                    default_value=text,
+                    tag=f"note-{element.id}",
+                    callback=lambda sender: _on_note_edit(sender, element.id),
+                )
+            else:
+                dpg.add_text(text)
     # Put the node where the canvas says it sits.
     dpg.set_item_pos(tag, [element.presentation.x, element.presentation.y])
     _STATE["nodes"][tag] = element.id
     _STATE["drawn"][tag] = (element.presentation.x, element.presentation.y)
     # No per-node double-click handler; use a global one.
     # _bind_double_click(tag, element.id)  # removed
+
+
+# Called when the user finishes editing a note's input field.
+# Writes the new text back to the element, updates the node label, and saves.
+def _on_note_edit(sender, element_id: str) -> None:
+    canvas = _STATE["canvas"]
+    new_text = dpg.get_value(sender)
+    actions.edit_note(canvas, element_id, new_text)
+    dpg.set_item_label(f"node-{element_id}", f"note: {new_text}")
+    actions.save_canvas(canvas)
 
 
 # Global double-click handler: hit-test node rects to find which was clicked.

@@ -43,6 +43,19 @@ def add_note(canvas: Canvas, text: str, x: float, y: float) -> Element:
     return canvas.add_note(text, x, y)
 
 
+# Change the text of a note element and mark it dirty so it gets saved.
+def edit_note(canvas: Canvas, element_id: str, text: str) -> None:
+    # Look the id up first; an unknown id must fail, not invent an element.
+    owner = canvas.owner_of(element_id)
+    if owner is None:
+        raise KeyError(element_id)
+    element = owner.elements[element_id]
+    if element.kind != "note":
+        raise ValueError(f"element {element_id} is not a note")
+    # Store the new text; save_canvas will persist it to the sidecar.
+    element.data["text"] = text
+
+
 # Step into one box: turn it from a closed place into an open one.
 def open_box(canvas: Canvas, box_id: str) -> None:
     canvas.open(box_id)
