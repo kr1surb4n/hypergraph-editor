@@ -19,8 +19,8 @@ High-level progress. Updated after every logical change.
 - [x] Design doc written and **approved** 2026-10-30
 - [x] M1 implementation plan written (`docs/superpowers/plans/2026-10-30-m1-model.md`)
 - [x] Phase 1 — Model (`hypergraph_easy`: model, listing, canvas, store, identity; 32 tests) **merged to main**
-- [ ] Phase 2 — Canvas (partial: window skeleton + library-level drag/box/save; no real drag, toolbar, notes or entry point)
-- [ ] Phase 3 — Store (round-trip and atomic save work; multi-process merge is only a stub)
+- [ ] Phase 2 — Canvas (partial: entry point, node editor, drag persistence, right-click note, toolbar box, double-click open/close are wired through `editor/actions.py`; note text is not editable and group boxes do not visibly open yet)
+- [ ] Phase 3 — Store (round-trip and atomic save work; `merge` is clock-ordered with tombstones, but membership `remove` is deferred until observed-remove lands)
 - [ ] Phase 4 — Graph (hypergraph layer; groups as hyperedges)
 - [ ] Phase 5 — Perspectives (per-node renderers, pane forms)
 - [x] Fixture repaired and Phase 1 repeated (UUID canvas ids, `test_fixture.py`, symlink, copied per test)
@@ -31,6 +31,7 @@ High-level progress. Updated after every logical change.
 - [x] Test rework Task 9 done (ordered editor-session acceptance tier on one shared `live_folder` copy; weak isolation proven by the solo-run probe — unit tier 48, acceptance tier 10, total 58)
 - [x] Test rework Task 10 done (M3 semantics: `apply(document, op)` validates and records clock/actor; `merge(a, b)` is clock-ordered with tombstones and deduped list unions — unit tier 59, acceptance tier 10, total 69)
 - [x] Test rework Task 11 done (testing discipline in `AGENTS.md`, manual Gherkin checklist in `MANUAL_TESTS.md` — unit tier 59, acceptance tier 10, total 69)
+- [x] Test rework final review fix wave done (deferred `remove`, child-canvas saves, seeded fixture positions, window gestures wired, docs corrected — unit tier 62, acceptance tier 10, total 72)
 
 ## Decided
 
