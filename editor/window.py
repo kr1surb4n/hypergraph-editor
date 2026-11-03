@@ -136,10 +136,10 @@ def open_canvas(folder: Path) -> str:
     _STATE["nodes"].clear()
     _STATE["drawn"].clear()
     with dpg.window(label=str(folder.name or folder)) as window_tag:
-        with dpg.group(horizontal=True):
+        with dpg.group(horizontal=True, tag="toolbar_group"):
             dpg.add_button(label="Add Note", callback=_on_add_note)
             dpg.add_button(label="Add Box", callback=_on_add_box)
-        editor_tag = dpg.add_node_editor()
+        editor_tag = dpg.add_node_editor(pos=[0, 80])
     _STATE["editor"] = editor_tag
     dpg.set_primary_window(window_tag, True)
     # Right-clicking the canvas offers the same action as the toolbar button.
