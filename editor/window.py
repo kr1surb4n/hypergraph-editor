@@ -29,8 +29,10 @@ def _draw_node(element, parent) -> None:
         label = f"▼ {element.kind}: {text} ({int(w)}×{int(h)})"
     else:
         label = f"{element.kind}: {text}"
-    with dpg.node(label=label, parent=parent, tag=tag):
-        with dpg.node_attribute():
+    # Use a node with a single static attribute (no connection dots).
+    # The attribute is styled invisible to remove the "dot" on the node.
+    with dpg.node(label=label, parent=parent, tag=tag, draggable=True):
+        with dpg.node_attribute(attribute_type=dpg.mvNode_Attr_Static):
             # Notes are editable: an input field whose callback writes back
             # to the element via actions.edit_note, then saves.
             if element.kind == "note":
@@ -50,9 +52,11 @@ def _draw_node(element, parent) -> None:
     _STATE["sizes"][tag] = (element.presentation.w, element.presentation.h)
     _STATE["nodes"][tag] = element.id
     _STATE["drawn"][tag] = (x, y)
-    # Theme open boxes as distinct containers.
+    # Theme open boxes as distinct containers; hide attribute dot on all nodes.
     if is_open_box:
         _apply_open_box_theme(tag)
+    else:
+        _apply_default_node_theme(tag)
     # Bind resize handler to save size changes back to the model.
     _bind_resize_handler(tag, element.id)
     # No per-node double-click handler; use a global one.
@@ -88,6 +92,27 @@ def _apply_open_box_theme(tag: str) -> None:
             dpg.add_theme_color(dpg.mvNodeCol_NodeBackgroundHovered, [70, 90, 70, 255], category=dpg.mvThemeCat_Nodes)
             dpg.add_theme_color(dpg.mvNodeCol_NodeBackgroundSelected, [80, 100, 80, 255], category=dpg.mvThemeCat_Nodes)
             dpg.add_theme_color(dpg.mvNodeCol_NodeOutline, [100, 150, 100, 255], category=dpg.mvThemeCat_Nodes)
+            dpg.add_theme_style(dpg.mvNodeStyleVar_NodePadding, 8, 8, category=dpg.mvThemeCat_Nodes)
+            dpg.add_theme_style(dpg.mvNodeStyleVar_NodeCornerRounding, 4, category=dpg.mvThemeCat_Nodes)
+        # Hide the static attribute (the "dot"/connection point).
+        with dpg.theme_component(dpg.mvNodeAttribute):
+            dpg.add_theme_color(dpg.mvNodeCol_NodeBackground, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
+            dpg.add_theme_color(dpg.mvNodeCol_NodeOutline, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
+            dpg.add_theme_style(dpg.mvNodeStyleVar_PinCircleRadius, 0, category=dpg.mvThemeCat_Nodes)
+    dpg.bind_item_theme(tag, theme)
+
+
+def _apply_default_node_theme(tag: str) -> None:
+    """Apply default theme to regular nodes (hide the attribute dot)."""
+    with dpg.theme() as theme:
+        with dpg.theme_component(dpg.mvNode):
+            dpg.add_theme_style(dpg.mvNodeStyleVar_NodePadding, 8, 8, category=dpg.mvThemeCat_Nodes)
+            dpg.add_theme_style(dpg.mvNodeStyleVar_NodeCornerRounding, 4, category=dpg.mvThemeCat_Nodes)
+        # Hide the static attribute (the "dot"/connection point).
+        with dpg.theme_component(dpg.mvNodeAttribute):
+            dpg.add_theme_color(dpg.mvNodeCol_NodeBackground, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
+            dpg.add_theme_color(dpg.mvNodeCol_NodeOutline, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
+            dpg.add_theme_style(dpg.mvNodeStyleVar_PinCircleRadius, 0, category=dpg.mvThemeCat_Nodes)
     dpg.bind_item_theme(tag, theme)
 
 

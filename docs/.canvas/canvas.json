@@ -1,0 +1,99 @@
+{
+  "canvas_id": "738f4d4c-7e54-5b81-b7fc-1bc3a54f134d",
+  "elements": [
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
+      "id": "3d3b152b-2b4b-552d-ab3a-15f2affc7bc2",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 50,
+        "y": 150,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "my-last-question.md"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
+      "id": "5add8be0-1dad-5bc5-926f-27be9d895e9d",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 270,
+        "y": 50,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "current-results.txt"
+    },
+    {
+      "behaviour": null,
+      "box": {
+        "canvas_id": null,
+        "mode": "frame",
+        "representation": "closed"
+      },
+      "data": {},
+      "hidden": false,
+      "id": "d8cb7880-e6db-57a5-b95c-ef9afdc37368",
+      "kind": "box",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 270,
+        "y": 150,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "superpowers"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
+      "id": "eb39ecb8-5777-5d03-a303-62703d14994d",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 50,
+        "y": 50,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "colibri-chat.json"
+    }
+  ],
+  "settings": {},
+  "version": 1
+}
