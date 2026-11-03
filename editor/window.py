@@ -28,16 +28,13 @@ def _draw_node(element, parent) -> None:
     dpg.set_item_pos(tag, [element.presentation.x, element.presentation.y])
     _STATE["nodes"][tag] = element.id
     _STATE["drawn"][tag] = (element.presentation.x, element.presentation.y)
-    _bind_double_click(tag, element.id)
+    # No per-node double-click handler; use a global one.
+    # _bind_double_click(tag, element.id)  # removed
 
 
-# Give one node a double-click handler that knows which element it stands for.
-def _bind_double_click(tag: str, element_id: str) -> None:
-    with dpg.item_handler_registry() as registry:
-        dpg.add_item_double_clicked_handler(
-            callback=_on_node_double_click, user_data=element_id
-        )
-    dpg.bind_item_handler_registry(tag, registry)
+# Global double-click handler: hit-test node rects to find which was clicked.
+# Before: per-node item handlers (never fire on mvNode).
+# After: one global handler (confirmed firing with xdotool).
 
 
 # Clear the editor and draw the visible canvas again.
@@ -65,23 +62,30 @@ def _on_mouse_release() -> None:
         actions.save_canvas(canvas)
 
 
-# Open or close a box when its node is double-clicked.
-def _on_node_double_click(sender, app_data, user_data) -> None:
-    canvas = _STATE["canvas"]
-    element_id = user_data
-    # The box may live on a child canvas reached through an open box.
-    owner = canvas.owner_of(element_id)
-    if owner is None:
-        return
-    element = owner.elements[element_id]
-    if element.kind != "box":
-        return
-    if element.box["representation"] == "open":
-        actions.close_box(canvas, element_id)
-    else:
-        actions.open_box(canvas, element_id)
-    _redraw()
-    actions.save_canvas(canvas)
+# Global double-click: find node under mouse, then open/close its box.
+def _handle_global_double_click(sender, app_data) -> None:
+    # Hit-test all drawn nodes against current mouse position.
+    mx, my = dpg.get_mouse_pos(local=False)
+    for tag, element_id in _STATE["nodes"].items():
+        try:
+            rx, ry = dpg.get_item_rect_min(tag)
+            rw, rh = dpg.get_item_rect_size(tag)
+            if rx <= mx < rx + rw and ry <= my < ry + rh:
+                # Found the node; now open/close if it's a box.
+                canvas = _STATE["canvas"]
+                owner = canvas.owner_of(element_id)
+                if owner is not None:
+                    element = owner.elements[element_id]
+                    if element.kind == "box" and element.box:
+                        if element.box.get("representation") == "open":
+                            actions.close_box(canvas, element_id)
+                        else:
+                            actions.open_box(canvas, element_id)
+                        _redraw()
+                        actions.save_canvas(canvas)
+                return  # only handle first match
+        except Exception:
+            continue  # skip nodes not yet laid out
 
 
 # Add a note where the cursor is inside the node editor.
@@ -146,6 +150,7 @@ def open_canvas(folder: Path) -> str:
     with dpg.handler_registry():
         dpg.add_mouse_click_handler(button=dpg.mvMouseButton_Right, callback=_on_right_click)
         dpg.add_mouse_release_handler(callback=_on_mouse_release)
+        dpg.add_mouse_double_click_handler(callback=_handle_global_double_click)
     _redraw()
     return window_tag
 
