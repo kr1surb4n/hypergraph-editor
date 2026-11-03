@@ -6,6 +6,7 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
 - `m2-canvas` is frozen at `46c9108` for the user's manual Gherkin pass on their copy.
 - P0 blockers I0-I3 (Add Box alias mapping, double-click open/close via global handler, visible toolbar, editable note text) are fixed on `m2-editor-polish` and pushed to sync hub.
+- I7 (note input width bounded at 180, box default width 200 for manual corner-drag resize) fixed on `m2-editor-polish` and pushed.
 - Next: user runs `MANUAL_TESTS.md` on `m2-canvas` copy after `./tasks.sh sync-down`, fills `TEST_REPORT.md`, reports results.
 
 ## Next
