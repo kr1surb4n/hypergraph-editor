@@ -4,7 +4,7 @@ High-level progress. Updated after every logical change.
 
 ## Phase
 
-**Test rework complete** — M1 model merged to `main`; `m2-canvas` holds a skeleton editor and repaired tests. Plan written 2026-11-02 (`docs/superpowers/plans/2026-11-02-test-rework.md`); Tasks 1–11 are done. Tests use two isolation tiers on purpose: strong (`tests/unit/`) and weak (`tests/acceptance/`). Next: whole-branch review, then wiring `apply(op)` into canvas writes.
+**Editor polish on `m2-editor-polish`.** `m2-canvas` is frozen for the user's manual Gherkin pass and fast-forwarded into `main` at `46c9108` (72 tests green). Active work continues on `m2-editor-polish`, branched from `main`: Add Box, box open/close, editable notes, keyboard shortcuts, toolbar. After that: wire `apply(op)` into canvas writes (M3).
 
 ## Progress
 
@@ -32,6 +32,15 @@ High-level progress. Updated after every logical change.
 - [x] Test rework Task 10 done (M3 semantics: `apply(document, op)` validates and records clock/actor; `merge(a, b)` is clock-ordered with tombstones and deduped list unions — unit tier 59, acceptance tier 10, total 69)
 - [x] Test rework Task 11 done (testing discipline in `AGENTS.md`, manual Gherkin checklist in `MANUAL_TESTS.md` — unit tier 59, acceptance tier 10, total 69)
 - [x] Test rework final review fix wave done (deferred `remove`, child-canvas saves, seeded fixture positions, window gestures wired, docs corrected — unit tier 62, acceptance tier 10, total 72)
+- [x] Branch split (2026-11-03): `m2-canvas` frozen at `46c9108` and fast-forwarded to `main`; active work continues on `m2-editor-polish`
+
+## Branches (sync point 2026-11-03)
+
+| Branch | Owner | Purpose | Head at split |
+|--------|-------|---------|---------------|
+| `main` | shared | integration | `46c9108` |
+| `m2-canvas` | user (their copy) | manual Gherkin pass | `46c9108` |
+| `m2-editor-polish` | agent | GUI fixes listed in `NEXT_STEPS.md` | branched from `46c9108` |
 
 ## Decided
 
