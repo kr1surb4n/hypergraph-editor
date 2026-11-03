@@ -21,7 +21,10 @@ def _draw_node(element, parent) -> None:
     text = element.data.get("text", "") if element.kind == "note" else element.uri
     label = f"{element.kind}: {text}"
     tag = f"node-{element.id}"
-    with dpg.node(label=label, parent=parent, tag=tag):
+    # Boxes get a reasonable default width; notes keep input bounded so they
+    # don't stretch across the whole canvas.
+    node_width = 200 if element.kind == "box" else None
+    with dpg.node(label=label, parent=parent, tag=tag, width=node_width):
         with dpg.node_attribute():
             # Notes are editable: an input field whose callback writes back
             # to the element via actions.edit_note, then saves.
@@ -29,6 +32,7 @@ def _draw_node(element, parent) -> None:
                 dpg.add_input_text(
                     default_value=text,
                     tag=f"note-{element.id}",
+                    width=180,
                     callback=lambda sender: _on_note_edit(sender, element.id),
                 )
             else:

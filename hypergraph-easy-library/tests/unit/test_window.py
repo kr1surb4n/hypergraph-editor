@@ -44,3 +44,25 @@ def test_node_editor_position_is_below_toolbar():
     assert "dpg.child_window" in body, (
         f"expected child_window wrapping node editor in open_canvas, got:\n{body}"
     )
+
+
+# I7: note input has bounded width; boxes get a default width for resizing.
+# Before fix: add_input_text had no width, notes spanned the whole canvas.
+# After fix: notes use width=180, boxes use width=200.
+
+
+def test_note_input_has_bounded_width():
+    """Verify _draw_node constrains note input width so notes don't span canvas."""
+    from pathlib import Path
+
+    source = Path("editor/window.py").read_text()
+    start = source.index("def _draw_node(")
+    end = source.index("\n\n#", start)
+    body = source[start:end]
+    assert "add_input_text" in body, f"expected add_input_text in _draw_node, got:\n{body}"
+    assert "width=180" in body, (
+        f"expected width=180 on note input in _draw_node, got:\n{body}"
+    )
+    assert "width=node_width" in body, (
+        f"expected width=node_width on box node in _draw_node, got:\n{body}"
+    )
