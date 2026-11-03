@@ -10,12 +10,13 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - **Container feature complete** (Tasks 1-4): open boxes act as visual containers with bounded, draggable children.
   - Model: `Canvas.containers` tracking, relative coords on open/close, `_walk()` yields children at relative (0,0) offset
   - View: drag open box moves children together; child drag clamped to box bounds; resize clamps children
+- **Headless GUI smoke test committed** (editor/tests/test_editor_smoke.py)
 - Next: user runs `MANUAL_TESTS.md` on `m2-canvas` copy after `./tasks.sh sync-down`, fills `TEST_REPORT.md`, reports results.
 
 ## Next
 - Merge `m2-editor-polish` back to `main` once the fixes are green and user verifies.
 - Wire every canvas mutation through `apply(op)` and merge on load (M3 proper); implement observed-remove for membership at the same time, then re-enable the `remove` op.
-- Small residuals from the final re-review: a committed headless GUI smoke test, grouping selected nodes from inside an opened child box.
+- Small residuals from the final re-review: grouping selected nodes from inside an opened child box.
 
 ## Blocked / waiting
 - Nothing.

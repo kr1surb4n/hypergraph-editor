@@ -40,8 +40,8 @@
         "h": 60.0,
         "style": {},
         "w": 180.0,
-        "x": 50,
-        "y": 150,
+        "x": 270.0,
+        "y": 250.0,
         "z": 0
       },
       "relation_kind": null,
@@ -142,7 +142,7 @@
       "box": {
         "canvas_id": null,
         "mode": "frame",
-        "representation": "closed"
+        "representation": "open"
       },
       "data": {},
       "hidden": false,

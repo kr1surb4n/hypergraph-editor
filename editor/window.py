@@ -4,6 +4,7 @@ from pathlib import Path
 
 import dearpygui.dearpygui as dpg
 
+from hypergraph_easy.canvas import Canvas
 from hypergraph_easy.store import load
 
 from editor import actions

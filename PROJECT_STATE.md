@@ -24,6 +24,7 @@ High-level progress. Updated after every logical change.
 - [x] Container feature (M2) — View Task 2: drag open box moves children together
 - [x] Container feature (M2) — View Task 3: clamp child drag to box bounds
 - [x] Container feature (M2) — View Task 4: resize box clamps children
+- [x] Headless GUI smoke test (editor/tests/test_editor_smoke.py)
 - [ ] Phase 3 — Store (round-trip and atomic save work; `merge` is clock-ordered with tombstones, but membership `remove` is deferred until observed-remove lands)
 - [ ] Phase 4 — Graph (hypergraph layer; groups as hyperedges)
 - [ ] Phase 5 — Perspectives (per-node renderers, pane forms)
