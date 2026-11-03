@@ -41,12 +41,14 @@ def _draw_node(element, parent) -> None:
                 )
             else:
                 dpg.add_text(text)
+    # Compute absolute draw position: relative coords + container box offset.
+    x, y = _absolute_draw_pos(element)
     # Put the node where the canvas says it sits.
-    dpg.set_item_pos(tag, [element.presentation.x, element.presentation.y])
+    dpg.set_item_pos(tag, [x, y])
     # Record initial size from presentation (or default after layout).
     _STATE["sizes"][tag] = (element.presentation.w, element.presentation.h)
     _STATE["nodes"][tag] = element.id
-    _STATE["drawn"][tag] = (element.presentation.x, element.presentation.y)
+    _STATE["drawn"][tag] = (x, y)
     # Theme open boxes as distinct containers.
     if is_open_box:
         _apply_open_box_theme(tag)
@@ -54,6 +56,27 @@ def _draw_node(element, parent) -> None:
     _bind_resize_handler(tag, element.id)
     # No per-node double-click handler; use a global one.
     # _bind_double_click(tag, element.id)  # removed
+
+
+def _absolute_draw_pos(element) -> tuple[float, float]:
+    """Return absolute screen position for an element.
+    
+    Children of open boxes have relative coords in visible(); add the box's absolute position.
+    """
+    canvas = _STATE["canvas"]
+    # Check if this element is a member of any open container.
+    for box_id, member_ids in canvas.containers.items():
+        if element.id in member_ids:
+            # Found the container box; add its absolute position.
+            box = canvas.owner_of(box_id)
+            if box is not None and box_id in box.elements:
+                box_elem = box.elements[box_id]
+                return (
+                    element.presentation.x + box_elem.presentation.x,
+                    element.presentation.y + box_elem.presentation.y,
+                )
+    # Not in any container, or container not found: use element's own coords.
+    return (element.presentation.x, element.presentation.y)
 
 
 def _apply_open_box_theme(tag: str) -> None:
@@ -81,6 +104,7 @@ def _bind_resize_handler(tag: str, element_id: str) -> None:
             owner = canvas.owner_of(element_id)
             if owner is not None:
                 element = owner.elements[element_id]
+                old_w, old_h = element.presentation.w, element.presentation.h
                 element.presentation.w = float(rw)
                 element.presentation.h = float(rh)
                 _STATE["sizes"][tag] = (rw, rh)
@@ -88,10 +112,59 @@ def _bind_resize_handler(tag: str, element_id: str) -> None:
                 if element.kind == "box" and element.box and element.box.get("representation") == "open":
                     text = element.data.get("text", "") if element.kind == "note" else element.uri
                     dpg.set_item_label(tag, f"▼ {element.kind}: {text} ({int(rw)}×{int(rh)})")
+                    # Clamp children to new box bounds.
+                    _clamp_children_to_box(canvas, element_id, old_w, old_h)
                 actions.save_canvas(canvas)
     with dpg.item_handler_registry() as registry:
         dpg.add_item_resize_handler(callback=on_resize)
     dpg.bind_item_handler_registry(tag, registry)
+
+
+def _clamp_children_to_box(canvas: Canvas, box_id: str, old_w: float, old_h: float) -> None:
+    """When an open box is resized, clamp all its children to the new bounds."""
+    # Find the box element.
+    box_owner = canvas.owner_of(box_id)
+    if box_owner is None or box_id not in box_owner.elements:
+        return
+    box = box_owner.elements[box_id]
+    # New box bounds.
+    box_x, box_y = box.presentation.x, box.presentation.y
+    box_w, box_h = box.presentation.w, box.presentation.h
+    # Find container children across all loaded canvases.
+    for loaded_canvas in canvas.loaded.values():
+        if box_id in loaded_canvas.containers:
+            child_ids = loaded_canvas.containers[box_id]
+            for child_id in child_ids:
+                if child_id in loaded_canvas.elements:
+                    child = loaded_canvas.elements[child_id]
+                    _clamp_child_to_box(child, box_x, box_y, box_w, box_h)
+            return
+    # Also check root canvas.
+    if box_id in canvas.containers:
+        child_ids = canvas.containers[box_id]
+        for child_id in child_ids:
+            if child_id in canvas.elements:
+                child = canvas.elements[child_id]
+                _clamp_child_to_box(child, box_x, box_y, box_w, box_h)
+
+
+def _clamp_child_to_box(child, box_x: float, box_y: float, box_w: float, box_h: float) -> None:
+    """Clamp one child element to stay within the box bounds."""
+    # Child position is relative to box origin.
+    child_x, child_y = child.presentation.x, child.presentation.y
+    child_w, child_h = child.presentation.w, child.presentation.h
+    # Clamp: child must stay inside [0, box_w] x [0, box_h] relative to box.
+    min_x = 0.0
+    max_x = box_w - child_w
+    min_y = 0.0
+    max_y = box_h - child_h
+    # If child larger than box, center it.
+    if max_x < min_x:
+        max_x = min_x = (box_w - child_w) / 2
+    if max_y < min_y:
+        max_y = min_y = (box_h - child_h) / 2
+    child.presentation.x = max(min_x, min(child_x, max_x))
+    child.presentation.y = max(min_y, min(child_y, max_y))
 
 
 # Called when the user finishes editing a note's input field.
@@ -130,9 +203,109 @@ def _on_mouse_release() -> None:
         # A click that did not move the node is not a drag.
         if dx == 0.0 and dy == 0.0:
             continue
+        # If this is an open box, also move all its container children.
+        owner = canvas.owner_of(element_id)
+        if owner is not None:
+            element = owner.elements[element_id]
+            if element.kind == "box" and element.box and element.box.get("representation") == "open":
+                # Drag the box itself.
+                actions.drag(canvas, element_id, dx, dy)
+                _STATE["drawn"][tag] = (x, y)
+                # Drag all container children by the same delta.
+                _drag_container_children(canvas, element_id, dx, dy)
+                _redraw()
+                actions.save_canvas(canvas)
+                continue
+            # If this element is a child of an open box, clamp its drag to box bounds.
+            container_box_id = _find_container_box(canvas, element_id)
+            if container_box_id is not None:
+                _drag_with_clamp(canvas, element_id, dx, dy, container_box_id)
+                _STATE["drawn"][tag] = dpg.get_item_pos(tag)
+                _redraw()
+                actions.save_canvas(canvas)
+                continue
+        # Regular element drag.
         actions.drag(canvas, element_id, dx, dy)
         _STATE["drawn"][tag] = (x, y)
         actions.save_canvas(canvas)
+
+
+def _find_container_box(canvas: Canvas, element_id: str) -> str | None:
+    """Return the box_id of the open container holding element_id, or None."""
+    # Check all loaded canvases (child canvases) for container tracking.
+    for loaded_canvas in canvas.loaded.values():
+        for box_id, member_ids in loaded_canvas.containers.items():
+            if element_id in member_ids:
+                return box_id
+    # Check root canvas.
+    for box_id, member_ids in canvas.containers.items():
+        if element_id in member_ids:
+            return box_id
+    return None
+
+
+def _drag_with_clamp(canvas: Canvas, element_id: str, dx: float, dy: float, box_id: str) -> None:
+    """Drag an element, clamping its final position to the container box bounds."""
+    # Find the box element to get its bounds.
+    box_owner = canvas.owner_of(box_id)
+    if box_owner is None or box_id not in box_owner.elements:
+        return
+    box = box_owner.elements[box_id]
+    # Find the element's owner and element.
+    elem_owner = canvas.owner_of(element_id)
+    if elem_owner is None or element_id not in elem_owner.elements:
+        return
+    element = elem_owner.elements[element_id]
+    # Box absolute position (from the owner canvas that holds the box).
+    box_x, box_y = box.presentation.x, box.presentation.y
+    box_w, box_h = box.presentation.w, box.presentation.h
+    # Element's current absolute position (relative + box offset).
+    elem_abs_x = element.presentation.x + box_x
+    elem_abs_y = element.presentation.y + box_y
+    # Element size.
+    elem_w, elem_h = element.presentation.w, element.presentation.h
+    # Proposed new absolute position.
+    new_abs_x = elem_abs_x + dx
+    new_abs_y = elem_abs_y + dy
+    # Clamp to box bounds: child must stay inside box.
+    # Box interior: [box_x, box_x + box_w] x [box_y, box_y + box_h]
+    min_x = box_x
+    max_x = box_x + box_w - elem_w
+    min_y = box_y
+    max_y = box_y + box_h - elem_h
+    # If element is larger than box, center it.
+    if max_x < min_x:
+        max_x = min_x = box_x + (box_w - elem_w) / 2
+    if max_y < min_y:
+        max_y = min_y = box_y + (box_h - elem_h) / 2
+    clamped_x = max(min_x, min(new_abs_x, max_x))
+    clamped_y = max(min_y, min(new_abs_y, max_y))
+    # Convert back to relative coords and apply.
+    element.presentation.x = clamped_x - box_x
+    element.presentation.y = clamped_y - box_y
+
+
+def _drag_container_children(canvas: Canvas, box_id: str, dx: float, dy: float) -> None:
+    """Move all children of an open box by the given delta."""
+    # Find the owner canvas that holds the container tracking.
+    # The box_id might be in a child canvas, so search all loaded canvases.
+    for loaded_canvas in canvas.loaded.values():
+        if box_id in loaded_canvas.containers:
+            child_ids = loaded_canvas.containers[box_id]
+            for child_id in child_ids:
+                if child_id in loaded_canvas.elements:
+                    child = loaded_canvas.elements[child_id]
+                    child.presentation.x += dx
+                    child.presentation.y += dy
+            return
+    # Also check the root canvas.
+    if box_id in canvas.containers:
+        child_ids = canvas.containers[box_id]
+        for child_id in child_ids:
+            if child_id in canvas.elements:
+                child = canvas.elements[child_id]
+                child.presentation.x += dx
+                child.presentation.y += dy
 
 
 # Global double-click: find node under mouse, then open/close its box.

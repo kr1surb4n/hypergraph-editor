@@ -48,11 +48,39 @@ def test_open_shows_members_at_box_origin_and_close_restores(tmp_path):
     open_box = next(e for e in seen.values() if e.uri == "sub")
     assert open_box.box is not None
     assert open_box.box.get("representation") == "open"
+    # Children have RELATIVE coords (0,0) when box is open
     child = next(e for e in seen.values() if e.uri == "child.txt")
-    assert child.presentation.x == 100.0
-    assert child.presentation.y == 50.0
+    assert child.presentation.x == 0.0
+    assert child.presentation.y == 0.0
     c.close(box.id)
     assert c.element("sub").presentation.x == 100.0
+
+
+# R7 + R8 (container): children use relative coords when box is open.
+def test_open_box_children_have_relative_coords(tmp_path):
+    """R7, R8: Open box children positioned relative to box origin."""
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "child.txt").write_text("x")
+    save(Canvas.build(sub))
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    box = c.element("sub")
+    box.presentation.x, box.presentation.y = 100.0, 50.0
+    c.open(box.id)
+    seen = c.visible()
+    # Open box itself visible
+    open_box = next(e for e in seen.values() if e.uri == "sub")
+    assert open_box.box is not None
+    assert open_box.box.get("representation") == "open"
+    # Child coords relative to box origin (0,0) not absolute (100,50)
+    child = next(e for e in seen.values() if e.uri == "child.txt")
+    assert child.presentation.x == 0.0
+    assert child.presentation.y == 0.0
+    # Close restores absolute coords
+    c.close(box.id)
+    closed_box = c.element("sub")
+    assert closed_box.presentation.x == 100.0
+    assert closed_box.presentation.y == 50.0
 
 
 # R9: boxes nest without fighting each other.

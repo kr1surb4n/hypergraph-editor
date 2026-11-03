@@ -30,6 +30,9 @@ class Canvas:
     elements: dict[str, Element] = field(default_factory=dict)
     settings: dict = field(default_factory=dict)
     loaded: dict[str, "Canvas"] = field(default_factory=dict)
+    # Track open boxes and their members for relative coordinate conversion.
+    # box_id -> set of member element ids (in the child canvas)
+    containers: dict[str, set[str]] = field(default_factory=dict)
 
     # Read a folder as a canvas: one element per entry, one closed box per folder.
     @classmethod
@@ -125,10 +128,32 @@ class Canvas:
     # Turn one box from a closed place into an open one.
     def open(self, box_id: str) -> None:
         self._set_representation(box_id, "open")
+        self._activate_container(box_id)
 
     # Turn one box back into a closed place.
     def close(self, box_id: str) -> None:
+        self._deactivate_container(box_id)
         self._set_representation(box_id, "closed")
+
+    # When a box opens: load its child canvas, record members for container tracking.
+    # Coordinate conversion is handled by _walk (relative coords for children).
+    def _activate_container(self, box_id: str) -> None:
+        owner = self.owner_of(box_id)
+        if owner is None:
+            raise KeyError(box_id)
+        box = owner.elements[box_id]
+        if box.box is None:
+            raise ValueError(f"{box_id} is not a box")
+        child = self._child_canvas(owner, box)
+        if child is None:
+            return
+        # Track this container's members (ids in the child canvas)
+        self.containers[box_id] = set(child.elements.keys())
+
+    # When a box closes: clear container tracking.
+    def _deactivate_container(self, box_id: str) -> None:
+        if box_id in self.containers:
+            del self.containers[box_id]
 
     # Change the open/closed state on whichever canvas owns that element.
     def _set_representation(self, box_id: str, state: str) -> None:
@@ -207,14 +232,15 @@ class Canvas:
             ):
                 child = self._child_canvas(canvas, element)
             # An open folder box stays in the view as a container; its members
-            # appear inside it. We yield the box itself first (marked as open),
-            # then recurse into its child canvas.
+            # appear inside it. We yield the box itself first at its absolute
+            # position, then recurse into its child canvas with ZERO offset
+            # so children keep their RELATIVE coordinates (relative to box origin).
             if child is not None:
                 seen[element.id] = _shifted(element, dx, dy)
                 self._walk(
                     child,
-                    dx + element.presentation.x,
-                    dy + element.presentation.y,
+                    0.0,  # relative coords: no offset for children
+                    0.0,
                     seen,
                     visiting,
                 )

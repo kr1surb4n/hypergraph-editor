@@ -26,11 +26,11 @@ def test_m1_acceptance(tmp_path):
     box = c.element("sub")
     assert box.box["representation"] == "closed"
 
-    # Opening the box shows its child in the parent's space, and closing keeps places.
+    # Opening the box shows its child at relative origin (0,0), and closing keeps places.
     box.presentation.x = 200.0
     c.open(box.id)
     child = next(e for e in c.visible().values() if e.uri == "one.txt")
-    assert child.presentation.x == 200.0
+    assert child.presentation.x == 0.0  # relative to box origin
     c.close(box.id)
     assert c.element("sub").presentation.x == 200.0
     assert c.element("sub").box["representation"] == "closed"

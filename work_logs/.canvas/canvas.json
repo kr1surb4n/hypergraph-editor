@@ -212,8 +212,8 @@
         "h": 60.0,
         "style": {},
         "w": 180.0,
-        "x": 748.0,
-        "y": 407.0,
+        "x": 746.0,
+        "y": 544.0,
         "z": 0
       },
       "relation_kind": null,
@@ -286,6 +286,28 @@
       "target_canvas": null,
       "target_id": null,
       "uri": "2026-11-02_20-40_task-1-requirements-index.md"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
+      "id": "9a7ccf08-f3f9-574a-b2b2-2988e4300af5",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "2026-11-03_22-30_p0-fixes-resizable-containers.md"
     },
     {
       "behaviour": null,
@@ -366,8 +388,8 @@
         "h": 60.0,
         "style": {},
         "w": 180.0,
-        "x": 500.0,
-        "y": 427.0,
+        "x": 588.0,
+        "y": 573.0,
         "z": 0
       },
       "relation_kind": null,

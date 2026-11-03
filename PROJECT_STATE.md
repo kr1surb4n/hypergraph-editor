@@ -20,6 +20,10 @@ High-level progress. Updated after every logical change.
 - [x] M1 implementation plan written (`docs/superpowers/plans/2026-10-30-m1-model.md`)
 - [x] Phase 1 — Model (`hypergraph_easy`: model, listing, canvas, store, identity; 32 tests) **merged to main**
 - [x] Phase 2 — Canvas (entry point, node editor, drag persistence, right-click note, toolbar box visible, double-click open/close via global handler, note text editable via add_input_text with bounded width, boxes resizable via DPG corner drag + resize handler persisting w/h; open boxes appear as containers with ▼ theme; all wired through `editor/actions.py`; P0 blockers I0-I3 fixed, I7 note width + box width done on `m2-editor-polish`)
+- [x] Container feature (M2) — Model: `Canvas.containers` tracking, relative coords on open/close, `_walk()` yields children at relative (0,0) offset
+- [x] Container feature (M2) — View Task 2: drag open box moves children together
+- [x] Container feature (M2) — View Task 3: clamp child drag to box bounds
+- [x] Container feature (M2) — View Task 4: resize box clamps children
 - [ ] Phase 3 — Store (round-trip and atomic save work; `merge` is clock-ordered with tombstones, but membership `remove` is deferred until observed-remove lands)
 - [ ] Phase 4 — Graph (hypergraph layer; groups as hyperedges)
 - [ ] Phase 5 — Perspectives (per-node renderers, pane forms)

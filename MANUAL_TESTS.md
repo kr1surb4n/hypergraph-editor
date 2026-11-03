@@ -133,3 +133,59 @@ cp -a hypergraph-easy-library/tests/fixture_folder /tmp/opencode/manual-fixture
 - **Then** nodes appear at their saved positions
 
 - Checked on: ____________  result: ____
+
+## Feature: Container Box (Open Box with Children)
+
+### Scenario: Open box shows as container with children inside
+
+- **Given** the editor is open on fixture_folder
+- **And** "sub_a" is a closed box node
+- **When** I double-click "sub_a"
+- **Then** "sub_a" stays visible as a container node (labeled with "▼")
+- **And** its children (file.md, file.txt, file.py, sub_b) appear inside it
+- **And** children are positioned at relative origin (0,0) within the box
+- **And** the box has a distinct green-tinted theme
+
+- Checked on: ____________  result: ____
+
+### Scenario: Drag open box moves children together
+
+- **Given** I opened "sub_a" and see its children inside
+- **When** I click and drag the "▼ sub_a" container node
+- **Then** all children move together with the box
+- **And** children maintain their relative positions inside the box
+- **When** I release the mouse
+- **Then** all positions are saved
+
+- Checked on: ____________  result: ____
+
+### Scenario: Drag child clamps to box bounds
+
+- **Given** I opened "sub_a" and see its children inside
+- **When** I click and drag a child node (e.g., "file.md") toward the box edge
+- **And** I try to drag it outside the box boundary
+- **Then** the child stops at the box boundary (cannot leave the box)
+- **And** its position is clamped to stay fully inside the box
+
+- Checked on: ____________  result: ____
+
+### Scenario: Resize box clamps children
+
+- **Given** I opened "sub_a" and see its children inside
+- **When** I resize the "▼ sub_a" box smaller by dragging its corner
+- **Then** any children that would be outside the new bounds are clamped inside
+- **And** children fully inside the new bounds stay at their relative positions
+- **When** I release the mouse
+- **Then** all positions are saved
+
+- Checked on: ____________  result: ____
+
+### Scenario: Close box restores absolute positions
+
+- **Given** I opened "sub_a", moved the box and/or its children
+- **When** I double-click "sub_a" (or click "Close")
+- **Then** "sub_a" reappears as a single closed box node
+- **And** its position is at the absolute location where the container was
+- **And** children are no longer visible in the parent canvas
+
+- Checked on: ____________  result: ____

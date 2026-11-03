@@ -38,15 +38,16 @@ def test_ids_are_stable_across_loads(live_folder):
     assert first == second
 
 
-# R7: opening sub_a draws its children at the box origin.
+# R7: opening sub_a draws its children at the box origin (relative coords).
 def test_opening_sub_a_shows_its_children(fresh_canvas):
     box = fresh_canvas.element("sub_a")
     # Put the box where the scenario says, then open it into the parent space.
     box.presentation.x, box.presentation.y = 300.0, 400.0
     fresh_canvas.open(box.id)
     uris = {e.uri for e in fresh_canvas.visible().values()}
-    # Every child of the box shows, and the open box itself is gone from view.
+    # Open box stays visible as container; children have relative coords.
+    assert "sub_a" in uris
     assert {"file.md", "file.txt", "file.py", "sub_b"} <= uris
     child = next(e for e in fresh_canvas.visible().values() if e.uri == "file.md")
-    # The children draw at the origin of the box they belong to.
-    assert (child.presentation.x, child.presentation.y) == (300.0, 400.0)
+    # Children draw at RELATIVE origin (0,0) of the box they belong to.
+    assert (child.presentation.x, child.presentation.y) == (0.0, 0.0)
