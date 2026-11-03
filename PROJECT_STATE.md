@@ -26,6 +26,7 @@ High-level progress. Updated after every logical change.
 - [x] Container feature (M2) — View Task 4: resize box clamps children
 - [x] Headless GUI smoke test (editor/tests/test_editor_smoke.py)
 - [x] Manual test report received (`TEST_REPORT.md`): 7/11 pass on `m2-canvas`; 4 need sync-down from `m2-editor-polish` (I0, I1, I3 fixes)
+- [x] Grouping selected nodes from inside an opened child box (`make_box` on child canvas)
 - [ ] Phase 3 — Store (round-trip and atomic save work; `merge` is clock-ordered with tombstones, but membership `remove` is deferred until observed-remove lands)
 - [ ] Phase 4 — Graph (hypergraph layer; groups as hyperedges)
 - [ ] Phase 5 — Perspectives (per-node renderers, pane forms)

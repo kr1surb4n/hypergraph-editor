@@ -344,10 +344,29 @@ def _on_add_box() -> None:
     # A box around nothing or one node is not a group.
     if len(ids) < 2:
         return
+    # Find the canvas that owns these elements (could be root or a child canvas).
+    # All selected elements must belong to the same canvas.
+    owners = {canvas.owner_of(eid) for eid in ids}
+    owners.discard(None)
+    if len(owners) != 1:
+        # Elements from different canvases - can't group them together.
+        return
+    owner_canvas = owners.pop()
+    # Compute center position in the owner canvas's coordinate space.
     places = [_STATE["drawn"][f"node-{element_id}"] for element_id in ids]
     x = sum(place[0] for place in places) / len(places)
     y = sum(place[1] for place in places) / len(places)
-    actions.make_box(canvas, ids, "group", x, y)
+    # If owner is a child canvas, convert absolute position to relative (subtract box origin).
+    if owner_canvas is not canvas:
+        # Find the box that owns this child canvas.
+        for box_id, child_canvas in canvas.loaded.items():
+            if child_canvas is owner_canvas:
+                box = canvas.elements.get(box_id)
+                if box:
+                    x -= box.presentation.x
+                    y -= box.presentation.y
+                break
+    actions.make_box(owner_canvas, ids, "group", x, y)
     _redraw()
     actions.save_canvas(canvas)
 

@@ -114,6 +114,40 @@ def test_edits_inside_an_open_box_are_saved(tmp_path):
     assert load(sub).element("child.txt").presentation.x == before + 77.0
 
 
+# R22: make_box on a child canvas creates the box in that canvas (grouping inside open box).
+def test_make_box_on_child_canvas(tmp_path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "a.txt").write_text("x")
+    (sub / "b.txt").write_text("x")
+    (tmp_path / "top.txt").write_text("y")
+    c = load(tmp_path)
+    box = c.element("sub")
+    open_box(c, box.id)
+    c.visible()
+    child_canvas = next(v for v in c.loaded.values() if v.folder.resolve() == sub.resolve())
+    a_id = child_canvas.element("a.txt").id
+    b_id = child_canvas.element("b.txt").id
+    # Create box on the child canvas with relative coordinates.
+    box_id = make_box(child_canvas, [a_id, b_id], "group", 10.0, 20.0)
+    # Box should exist in child canvas.
+    assert box_id in child_canvas.elements
+    new_box = child_canvas.elements[box_id]
+    assert new_box.members == [a_id, b_id]
+    assert new_box.presentation.x == 10.0
+    assert new_box.presentation.y == 20.0
+    # Parent canvas should not have the new box.
+    assert box_id not in c.elements
+    # Save should persist to child's sidecar.
+    save_canvas(c)
+    reloaded = load(tmp_path)
+    reloaded.open(reloaded.element("sub").id)
+    reloaded.visible()
+    reloaded_child = next(v for v in reloaded.loaded.values() if v.folder.resolve() == sub.resolve())
+    assert box_id in reloaded_child.elements
+    assert reloaded_child.elements[box_id].members == [a_id, b_id]
+
+
 # R0: Add Box selection alias mapping.
 #    dpg.get_selected_nodes() returns internal integer ids,
 #    while node tags are strings; the fix resolves via dpg.get_item_alias().

@@ -19,7 +19,6 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 ## Next
 - Merge `m2-editor-polish` → `main` (user to run `./tasks.sh sync-up`)
 - Wire every canvas mutation through `apply(op)` and merge on load (M3 proper); implement observed-remove for membership at the same time, then re-enable the `remove` op.
-- Small residuals from the final re-review: grouping selected nodes from inside an opened child box.
 
 ## Blocked / waiting
 - User sync-down and re-test on `m2-canvas`
