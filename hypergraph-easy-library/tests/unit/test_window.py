@@ -17,26 +17,30 @@ def test_global_double_click_resolves_box_element():
 
 # I2: toolbar visibility.
 # Before fix: node editor at [0,0] covers toolbar group.
-# After fix: toolbar group tagged "toolbar_group", node editor at pos=[0, 80]
-# so it starts below the toolbar row.
+# After fix: toolbar group tagged "toolbar_group", node editor wrapped in
+# dpg.child_window so editor occupies space below the toolbar row instead of
+# covering it.
 #
-# This test verifies at source level that open_canvas positions the node
-# editor below the toolbar (pos=[0, 80]) so the toolbar is not covered.
+# This test verifies at source level that open_canvas wraps the node editor
+# in a child_window and tags the toolbar group, so the toolbar is not covered.
 
 
 def test_node_editor_position_is_below_toolbar():
-    """Verify open_canvas positions the node editor below the toolbar group.
+    """Verify open_canvas wraps the node editor below the toolbar.
 
-    Reads editor/window.py source and asserts that dpg.add_node_editor is
-    called with pos=[0, 80] so the editor starts below the toolbar row.
+    Reads editor/window.py source and asserts that:
+    1. The toolbar group is tagged "toolbar_group".
+    2. The node editor is inside a dpg.child_window (autosize).
     """
     from pathlib import Path
 
     source = Path("editor/window.py").read_text()
-    # find the open_canvas function body
     start = source.index("def open_canvas(")
     end = source.index("\n\n#", start)
     body = source[start:end]
-    assert "pos=[0, 80]" in body, (
-        f"expected pos=[0, 80] on node editor in open_canvas, got:\n{body}"
+    assert 'tag="toolbar_group"' in body, (
+        f"expected toolbar_group tag in open_canvas, got:\n{body}"
+    )
+    assert "dpg.child_window" in body, (
+        f"expected child_window wrapping node editor in open_canvas, got:\n{body}"
     )
