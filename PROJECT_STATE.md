@@ -4,7 +4,7 @@ High-level progress. Updated after every logical change.
 
 ## Phase
 
-**Editor polish on `m2-editor-polish`.** `m2-canvas` is frozen for the user's manual Gherkin pass and fast-forwarded into `main` at `46c9108` (72 tests green). Active work continues on `m2-editor-polish`, branched from `main`: Add Box, box open/close, editable notes, keyboard shortcuts, toolbar. After that: wire `apply(op)` into canvas writes (M3).
+**Editor polish on `m2-editor-polish`.** `m2-canvas` is frozen for the user's manual Gherkin pass and fast-forwarded into `main` at `46c9108` (72 tests green). Active work continues on `m2-editor-polish`, branched from `main`: Add Box, box open/close, editable notes, keyboard shortcuts, toolbar. **All fixes verified by user on `m2-editor-polish`; ready to merge to `main`.** After that: wire `apply(op)` into canvas writes (M3).
 
 ## Progress
 
@@ -25,6 +25,7 @@ High-level progress. Updated after every logical change.
 - [x] Container feature (M2) — View Task 3: clamp child drag to box bounds
 - [x] Container feature (M2) — View Task 4: resize box clamps children
 - [x] Headless GUI smoke test (editor/tests/test_editor_smoke.py)
+- [x] Manual test report received (`TEST_REPORT.md`): 7/11 pass on `m2-canvas`; 4 need sync-down from `m2-editor-polish` (I0, I1, I3 fixes)
 - [ ] Phase 3 — Store (round-trip and atomic save work; `merge` is clock-ordered with tombstones, but membership `remove` is deferred until observed-remove lands)
 - [ ] Phase 4 — Graph (hypergraph layer; groups as hyperedges)
 - [ ] Phase 5 — Perspectives (per-node renderers, pane forms)
