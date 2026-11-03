@@ -84,7 +84,9 @@ def _on_mouse_release() -> None:
 # Global double-click: find node under mouse, then open/close its box.
 def _handle_global_double_click(sender, app_data) -> None:
     # Hit-test all drawn nodes against current mouse position.
-    mx, my = dpg.get_mouse_pos(local=False)
+    # Use local=True so mouse coords match get_item_rect_min/max (both are
+    # relative to the viewport client area, below the title bar/toolbar).
+    mx, my = dpg.get_mouse_pos(local=True)
     for tag, element_id in _STATE["nodes"].items():
         try:
             rx, ry = dpg.get_item_rect_min(tag)
@@ -155,10 +157,15 @@ def open_canvas(folder: Path) -> str:
     _STATE["nodes"].clear()
     _STATE["drawn"].clear()
     with dpg.window(label=str(folder.name or folder)) as window_tag:
+        # Toolbar row — a horizontal group of action buttons.
         with dpg.group(horizontal=True, tag="toolbar_group"):
             dpg.add_button(label="Add Note", callback=_on_add_note)
             dpg.add_button(label="Add Box", callback=_on_add_box)
-        editor_tag = dpg.add_node_editor(pos=[0, 80])
+        # Node editor occupies the remaining space below the toolbar.
+        # A child_window reserves the area beneath the toolbar so the
+        # editor does not cover the buttons.
+        with dpg.child_window(tag="editor_child", autosize_x=True, autosize_y=True):
+            editor_tag = dpg.add_node_editor()
     _STATE["editor"] = editor_tag
     dpg.set_primary_window(window_tag, True)
     # Right-clicking the canvas offers the same action as the toolbar button.
