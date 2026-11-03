@@ -9,7 +9,7 @@ from hypergraph_easy.store import load
 from editor import actions
 
 # The canvas this window shows, the node editor tag, and the two tag maps.
-_STATE = {"canvas": None, "editor": None, "nodes": {}, "drawn": {}}
+_STATE = {"canvas": None, "editor": None, "nodes": {}, "drawn": {}, "sizes": {}}
 
 # The right-click menu lives at a fixed tag, so the click handler can find it.
 CANVAS_MENU = "canvas-menu"
@@ -19,12 +19,16 @@ CANVAS_MENU = "canvas-menu"
 def _draw_node(element, parent) -> None:
     # A note shows its own text; every other element shows the path it stands for.
     text = element.data.get("text", "") if element.kind == "note" else element.uri
-    label = f"{element.kind}: {text}"
     tag = f"node-{element.id}"
-    # Boxes get a reasonable default width; notes keep input bounded so they
-    # don't stretch across the whole canvas.
-    node_width = 200 if element.kind == "box" else None
-    with dpg.node(label=label, parent=parent, tag=tag, width=node_width):
+    is_open_box = element.kind == "box" and element.box and element.box.get("representation") == "open"
+    # Open boxes show as containers with a "▼" indicator and size hint.
+    if is_open_box:
+        w = element.presentation.w
+        h = element.presentation.h
+        label = f"▼ {element.kind}: {text} ({int(w)}×{int(h)})"
+    else:
+        label = f"{element.kind}: {text}"
+    with dpg.node(label=label, parent=parent, tag=tag):
         with dpg.node_attribute():
             # Notes are editable: an input field whose callback writes back
             # to the element via actions.edit_note, then saves.
@@ -39,10 +43,55 @@ def _draw_node(element, parent) -> None:
                 dpg.add_text(text)
     # Put the node where the canvas says it sits.
     dpg.set_item_pos(tag, [element.presentation.x, element.presentation.y])
+    # Record initial size from presentation (or default after layout).
+    _STATE["sizes"][tag] = (element.presentation.w, element.presentation.h)
     _STATE["nodes"][tag] = element.id
     _STATE["drawn"][tag] = (element.presentation.x, element.presentation.y)
+    # Theme open boxes as distinct containers.
+    if is_open_box:
+        _apply_open_box_theme(tag)
+    # Bind resize handler to save size changes back to the model.
+    _bind_resize_handler(tag, element.id)
     # No per-node double-click handler; use a global one.
     # _bind_double_click(tag, element.id)  # removed
+
+
+def _apply_open_box_theme(tag: str) -> None:
+    # Give open boxes a container-like appearance: darker background, visible border.
+    with dpg.theme() as theme:
+        with dpg.theme_component(dpg.mvNode):
+            dpg.add_theme_color(dpg.mvNodeCol_NodeBackground, [60, 80, 60, 255], category=dpg.mvThemeCat_Nodes)
+            dpg.add_theme_color(dpg.mvNodeCol_NodeBackgroundHovered, [70, 90, 70, 255], category=dpg.mvThemeCat_Nodes)
+            dpg.add_theme_color(dpg.mvNodeCol_NodeBackgroundSelected, [80, 100, 80, 255], category=dpg.mvThemeCat_Nodes)
+            dpg.add_theme_color(dpg.mvNodeCol_NodeOutline, [100, 150, 100, 255], category=dpg.mvThemeCat_Nodes)
+    dpg.bind_item_theme(tag, theme)
+
+
+def _bind_resize_handler(tag: str, element_id: str) -> None:
+    """Attach a resize handler so dragging the node's corner updates the model."""
+    def on_resize(sender, app_data):
+        # app_data is (width, height) in some versions, or we query the rect.
+        rw, rh = dpg.get_item_rect_size(sender)
+        # Ignore zero-size (not laid out yet).
+        if rw <= 0 or rh <= 0:
+            return
+        prev_w, prev_h = _STATE["sizes"].get(tag, (0.0, 0.0))
+        if abs(rw - prev_w) > 1.0 or abs(rh - prev_h) > 1.0:
+            canvas = _STATE["canvas"]
+            owner = canvas.owner_of(element_id)
+            if owner is not None:
+                element = owner.elements[element_id]
+                element.presentation.w = float(rw)
+                element.presentation.h = float(rh)
+                _STATE["sizes"][tag] = (rw, rh)
+                # Update label for open boxes to show new size.
+                if element.kind == "box" and element.box and element.box.get("representation") == "open":
+                    text = element.data.get("text", "") if element.kind == "note" else element.uri
+                    dpg.set_item_label(tag, f"▼ {element.kind}: {text} ({int(rw)}×{int(rh)})")
+                actions.save_canvas(canvas)
+    with dpg.item_handler_registry() as registry:
+        dpg.add_item_resize_handler(callback=on_resize)
+    dpg.bind_item_handler_registry(tag, registry)
 
 
 # Called when the user finishes editing a note's input field.
@@ -65,6 +114,7 @@ def _redraw() -> None:
     dpg.delete_item(_STATE["editor"], children_only=True)
     _STATE["nodes"].clear()
     _STATE["drawn"].clear()
+    _STATE["sizes"].clear()
     for element in _STATE["canvas"].visible().values():
         _draw_node(element, _STATE["editor"])
 
@@ -88,9 +138,9 @@ def _on_mouse_release() -> None:
 # Global double-click: find node under mouse, then open/close its box.
 def _handle_global_double_click(sender, app_data) -> None:
     # Hit-test all drawn nodes against current mouse position.
-    # Use local=True so mouse coords match get_item_rect_min/max (both are
-    # relative to the viewport client area, below the title bar/toolbar).
-    mx, my = dpg.get_mouse_pos(local=True)
+    # Use local=False (default) for viewport-relative coords to match
+    # get_item_rect_min/max which are also viewport-relative.
+    mx, my = dpg.get_mouse_pos(local=False)
     for tag, element_id in _STATE["nodes"].items():
         try:
             rx, ry = dpg.get_item_rect_min(tag)

@@ -44,7 +44,10 @@ def test_open_shows_members_at_box_origin_and_close_restores(tmp_path):
     box.presentation.x, box.presentation.y = 100.0, 50.0
     c.open(box.id)
     seen = c.visible()
-    assert "sub" not in {e.uri for e in seen.values()}
+    # Open box stays visible as a container (with representation="open")
+    open_box = next(e for e in seen.values() if e.uri == "sub")
+    assert open_box.box is not None
+    assert open_box.box.get("representation") == "open"
     child = next(e for e in seen.values() if e.uri == "child.txt")
     assert child.presentation.x == 100.0
     assert child.presentation.y == 50.0

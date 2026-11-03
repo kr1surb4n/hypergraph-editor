@@ -13,7 +13,7 @@
       "id": "37c65d3f-d407-5c9a-9d87-40e03fc3366e",
       "kind": "box",
       "members": [],
-      "missing": false,
+      "missing": true,
       "presentation": {
         "h": 60.0,
         "style": {},
@@ -149,7 +149,7 @@
       "id": "93a8a353-0f2e-5807-8641-faacf8fc0bac",
       "kind": "box",
       "members": [],
-      "missing": false,
+      "missing": true,
       "presentation": {
         "h": 60.0,
         "style": {},
@@ -177,9 +177,9 @@
       "members": [],
       "missing": false,
       "presentation": {
-        "h": 60.0,
+        "h": 200.0,
         "style": {},
-        "w": 180.0,
+        "w": 300.0,
         "x": 270,
         "y": 150,
         "z": 0

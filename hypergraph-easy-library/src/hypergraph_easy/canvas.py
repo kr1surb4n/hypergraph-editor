@@ -206,8 +206,11 @@ class Canvas:
                 and element.box.get("representation") == "open"
             ):
                 child = self._child_canvas(canvas, element)
-            # An open folder box is gone from the view; its members stand in it.
+            # An open folder box stays in the view as a container; its members
+            # appear inside it. We yield the box itself first (marked as open),
+            # then recurse into its child canvas.
             if child is not None:
+                seen[element.id] = _shifted(element, dx, dy)
                 self._walk(
                     child,
                     dx + element.presentation.x,
