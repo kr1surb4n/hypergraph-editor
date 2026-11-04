@@ -28,5 +28,14 @@ After user verification:
 3. **Zoom** — implement zoom controls
 4. **Container approach** — DPG node_editor cannot nest, so tabs are the correct architecture
 
+## Superpowers Optimization (Analysis Complete 2026-11-04)
+
+- [x] Analysis document: `docs/superpowers-analysis.md`
+- [ ] User approval for AGENTS.md modifications
+- [ ] Phase 2: Remove duplication (global-rules, git discipline, answers section)
+- [ ] Phase 3: Add superpowers core (skills invocation, priority, red flags)
+- [ ] Phase 4: Add platform references
+- [ ] Phase 5: Test and verify token reduction
+
 ## Blocked
 - (none - tab architecture is complete)

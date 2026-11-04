@@ -92,3 +92,18 @@ High-level progress. Updated after every logical change.
 - `merge.py` now implements clock-ordered `apply`/`merge` with tombstones, but `apply()` is still not wired into canvas writes (next M3 task).
 - Storage format and the "several programs, one object" problem (M3).
 - M2 plan (canvas + DearPyGUI) — new task, to be written with `writing-plans`.
+
+## Analysis & Optimization (2026-11-04)
+
+- [x] Superpowers skills analyzed (17 total skills documented)
+- [x] AGENTS.md compared with superpowers workflows
+- [x] Token reduction plan created (~700-900 tokens potential savings)
+- [x] Modification plan prepared (Phase 1-5)
+- [x] Usage scenarios documented (building, bugfix, parallel, review, wrong session)
+- [x] Backup created: `docs/AGENTS.md.backup`
+- [x] Analysis document: `docs/superpowers-analysis.md`
+- [ ] User approval for AGENTS.md modifications
+- [ ] Phase 2: Remove duplication (global-rules, git discipline, answers section)
+- [ ] Phase 3: Add superpowers core (skills invocation, priority, red flags)
+- [ ] Phase 4: Add platform references
+- [ ] Phase 5: Test and verify token reduction
