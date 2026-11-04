@@ -102,8 +102,8 @@ High-level progress. Updated after every logical change.
 - [x] Usage scenarios documented (building, bugfix, parallel, review, wrong session)
 - [x] Backup created: `docs/AGENTS.md.backup`
 - [x] Analysis document: `docs/superpowers-analysis.md`
-- [ ] User approval for AGENTS.md modifications
-- [ ] Phase 2: Remove duplication (global-rules, git discipline, answers section)
-- [ ] Phase 3: Add superpowers core (skills invocation, priority, red flags)
-- [ ] Phase 4: Add platform references
+- [x] User approval received for AGENTS.md modifications
+- [x] Phase 2: Remove duplication (global-rules, git discipline, answers section)
+- [x] Phase 3: Add superpowers core (skills invocation, priority, red flags)
+- [x] Phase 4: Add platform references
 - [ ] Phase 5: Test and verify token reduction
