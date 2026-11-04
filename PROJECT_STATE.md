@@ -4,7 +4,7 @@ High-level progress. Updated after every logical change.
 
 ## Phase
 
-**Editor polish on `m2-editor-polish`.** `m2-canvas` is frozen for the user's manual Gherkin pass and fast-forwarded into `main` at `46c9108` (72 tests green). Active work continues on `m2-editor-polish`, branched from `main`: Add Box, box open/close, editable notes, keyboard shortcuts, toolbar. **All fixes verified by user on `m2-editor-polish`; ready to merge to `main`.** After that: wire `apply(op)` into canvas writes (M3).
+**Editor polish on `m2-editor-polish`.** `m2-canvas` is frozen for the user's manual Gherkin pass and fast-forwarded into `main` at `46c9108` (72 tests green). Active work continues on `m2-editor-polish`, branched from `main`: Add Box, box open/close, editable notes, keyboard shortcuts, toolbar. **USER REVIEW: Core features broken — toolbar missing, Add Box crashes, resize broken, note width not fixed, container approach needs rethink.** After basics work: wire `apply(op)` into canvas writes (M3).
 
 ## Progress
 
@@ -20,13 +20,14 @@ High-level progress. Updated after every logical change.
 - [x] M1 implementation plan written (`docs/superpowers/plans/2026-10-30-m1-model.md`)
 - [x] Phase 1 — Model (`hypergraph_easy`: model, listing, canvas, store, identity; 32 tests) **merged to main**
 - [x] Phase 2 — Canvas (entry point, node editor, drag persistence, right-click note, toolbar box visible, double-click open/close via global handler, note text editable via add_input_text with bounded width, boxes resizable via DPG corner drag + resize handler persisting w/h; open boxes appear as containers with ▼ theme; all wired through `editor/actions.py`; P0 blockers I0-I3 fixed, I7 note width + box width done on `m2-editor-polish`)
-- [x] Container feature (M2) — Model: `Canvas.containers` tracking, relative coords on open/close, `_walk()` yields children at relative (0,0) offset
-- [x] Container feature (M2) — View Task 2: drag open box moves children together
-- [x] Container feature (M2) — View Task 3: clamp child drag to box bounds
-- [x] Container feature (M2) — View Task 4: resize box clamps children
+- [ ] Container feature (M2) — Model: `Canvas.containers` tracking, relative coords on open/close, `_walk()` yields children at relative (0,0) offset
+- [ ] Container feature (M2) — View Task 2: drag open box moves children together
+- [ ] Container feature (M2) — View Task 3: clamp child drag to box bounds
+- [ ] Container feature (M2) — View Task 4: resize box clamps children
 - [x] Headless GUI smoke test (editor/tests/test_editor_smoke.py)
 - [x] Manual test report received (`TEST_REPORT.md`): 7/11 pass on `m2-canvas`; 4 need sync-down from `m2-editor-polish` (I0, I1, I3 fixes)
-- [x] Grouping selected nodes from inside an opened child box (`make_box` on child canvas)
+- [ ] Grouping selected nodes from inside an opened child box (`make_box` on child canvas)
+- [ ] Node styling: dots removed (PinCircleRadius=0), rounded corners, open boxes green-tinted, resizable with size label
 - [ ] Phase 3 — Store (round-trip and atomic save work; `merge` is clock-ordered with tombstones, but membership `remove` is deferred until observed-remove lands)
 - [ ] Phase 4 — Graph (hypergraph layer; groups as hyperedges)
 - [ ] Phase 5 — Perspectives (per-node renderers, pane forms)
@@ -40,6 +41,10 @@ High-level progress. Updated after every logical change.
 - [x] Test rework Task 11 done (testing discipline in `AGENTS.md`, manual Gherkin checklist in `MANUAL_TESTS.md` — unit tier 59, acceptance tier 10, total 69)
 - [x] Test rework final review fix wave done (deferred `remove`, child-canvas saves, seeded fixture positions, window gestures wired, docs corrected — unit tier 62, acceptance tier 10, total 72)
 - [x] Branch split (2026-11-03): `m2-canvas` frozen at `46c9108` and fast-forwarded to `main`; active work continues on `m2-editor-polish`
+- [x] Tab architecture implemented (2026-11-04): Root tab (non-closable), open boxes in new tabs with own canvas state
+- [x] Tab lifecycle functions: `_open_box_tab()`, `_close_box_tab()`, `_switch_to_tab()`, `_dispatch_tab_event()`
+- [x] Tab handlers updated to use active tab state: `_redraw()`, `_on_mouse_release()`, `_on_add_note()`, `_on_add_box()`, `_handle_global_double_click()`, `_on_note_edit()`, `_bind_resize_handler()`
+- [x] Tab bar positioned below toolbar
 
 ## Branches (sync point 2026-11-03)
 

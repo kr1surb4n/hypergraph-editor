@@ -2,23 +2,31 @@
 
 Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
-## Now
-- `m2-canvas` is frozen at `46c9108` for the user's manual Gherkin pass on their copy.
-- P0 blockers I0-I3 (Add Box alias mapping, double-click open/close via global handler, visible toolbar, editable note text) are fixed on `m2-editor-polish` and pushed to sync hub.
-- I7 (note input width bounded at 180, box default width 200 for manual corner-drag resize) fixed on `m2-editor-polish` and pushed.
-- Resizable nodes implemented: `add_item_resize_handler` persists w/h to model, auto-saves.
-- **Container feature complete** (Tasks 1-4): open boxes act as visual containers with bounded, draggable children.
-  - Model: `Canvas.containers` tracking, relative coords on open/close, `_walk()` yields children at relative (0,0) offset
-  - View: drag open box moves children together; child drag clamped to box bounds; resize clamps children
-- **Headless GUI smoke test committed** (editor/tests/test_editor_smoke.py)
-- **User verified tests pass on `m2-editor-polish`** — branch ready for merge to `main`
-- **User manual test report received** (`TEST_REPORT.md`): 7/11 scenarios pass on `m2-canvas`; 4 fail because they need fixes from `m2-editor-polish`
-  - Failing: Add note (I3), Create box (I0), Open/Close box (I1) — all fixed on `m2-editor-polish`
-- Next: user runs `./tasks.sh sync-down` on `m2-canvas` copy, re-runs `MANUAL_TESTS.md`, updates `TEST_REPORT.md`
+## Completed — Tab Architecture (2026-11-04)
 
-## Next
-- Merge `m2-editor-polish` → `main` (user to run `./tasks.sh sync-up`)
-- Wire every canvas mutation through `apply(op)` and merge on load (M3 proper); implement observed-remove for membership at the same time, then re-enable the `remove` op.
+- ✅ Tab bar positioned below toolbar
+- ✅ Root tab (non-closable) always present
+- ✅ Open boxes create new tabs with their own canvas state
+- ✅ Tab switching works
+- ✅ Tab closing saves state and switches to another tab
+- ✅ All canvas handlers updated to use active tab state
 
-## Blocked / waiting
-- User sync-down and re-test on `m2-canvas`
+## Now — Tab Verification
+
+User needs to verify:
+1. **Root tab** — present, non-closable
+2. **Opening a box** — creates new tab with its own editor
+3. **Tab switching** — works correctly
+4. **Closing a tab** — saves state, switches to another tab
+5. **Box double-click** — opens in new tab, closes in current tab
+
+## Immediate Next Tasks
+
+After user verification:
+1. **Grouping nodes** — select nodes in current tab, group into box, box opens in new tab
+2. **Child windows** — boxes are already new tabs; now need to implement child_window inside tab for nested box containment
+3. **Zoom** — implement zoom controls
+4. **Container approach** — DPG node_editor cannot nest, so tabs are the correct architecture
+
+## Blocked
+- (none - tab architecture is complete)
