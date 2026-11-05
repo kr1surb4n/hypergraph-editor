@@ -39,6 +39,9 @@ def _switch_to_tab(sender, app_data):
 
 
 # Close a tab: remove from state and switch to another tab.
+# Note: This function is NOT automatically called by dearpygui since set_tab_close_callback
+# API was removed in dearpygui 2.x. Tabs close natively via the closable=True flag.
+# This function is kept for potential manual invocation or future API restoration.
 # Returns True if successful, False if only tab remains (root).
 def _close_box_tab(sender, app_data):
     # app_data is the tab_tag to close.
@@ -573,8 +576,10 @@ def open_canvas(folder: Path) -> str:
                         # Draw initial nodes.
                         _redraw()
                 # Tab close handler — called when closing a tab.
-                # Root tab is non-closable; other tabs will be closable.
-                dpg.set_tab_close_callback("tab_bar", _close_box_tab)
+                # Root tab is non-closable (closable=False); other tabs can be closed via "X".
+                # Note: set_tab_close_callback API was removed in dearpygui 2.x.
+                # Tab closing is handled automatically by dearpygui's native close behavior.
+                # Custom state cleanup in _close_box_tab is not called on native close.
     dpg.set_primary_window(window_tag, True)
     # Right-clicking the canvas offers the same action as the toolbar button.
     # A popup cannot bind its click handler to a container, so we open it ourselves.
