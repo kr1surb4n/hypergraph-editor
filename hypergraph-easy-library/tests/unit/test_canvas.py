@@ -2,8 +2,10 @@
 
 import uuid
 
+import pytest
+
 from hypergraph_easy.canvas import Canvas
-from hypergraph_easy.model import derived_id
+from hypergraph_easy.model import Element, Presentation, derived_id
 from hypergraph_easy.store import save
 
 
@@ -117,3 +119,53 @@ def test_note_keeps_its_id_across_save_and_load(tmp_path):
     assert again.data["text"] == "remember this"
     assert again.presentation.x == 10.0
     assert again.missing is False
+
+
+# Tabs show one canvas level, so open boxes can stay single nodes.
+def test_visible_can_keep_open_boxes_as_single_nodes(tmp_path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "child.txt").write_text("x")
+    save(Canvas.build(sub))
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    box = c.element("sub")
+    c.open(box.id)
+
+    expanded = c.visible()
+    assert any(e.uri == "child.txt" for e in expanded.values())
+
+    flat = c.visible(include_children=False)
+    assert any(e.uri == "sub" for e in flat.values())
+    assert not any(e.uri == "child.txt" for e in flat.values())
+
+
+# A folder box can hand its child canvas to a tab; other boxes have none.
+def test_child_canvas_returns_the_folder_canvas(tmp_path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "child.txt").write_text("x")
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    box = c.element("sub")
+
+    child = c.child_canvas(box.id)
+
+    assert child is not None
+    assert child.folder.resolve() == sub.resolve()
+    assert child.element("child.txt").uri == "child.txt"
+
+    with pytest.raises(KeyError):
+        c.child_canvas("no-such-id")
+
+    note = c.add_note("n", 0, 0)
+    with pytest.raises(ValueError):
+        c.child_canvas(note.id)
+
+    free = Element(
+        id="free-box",
+        kind="box",
+        uri="free:free-box",
+        presentation=Presentation(),
+        box={"mode": "frame", "representation": "closed", "canvas_id": None},
+    )
+    c.elements[free.id] = free
+    assert c.child_canvas(free.id) is None

@@ -82,12 +82,13 @@ def test_open_box_tab_attaches_tab_and_switches(tmp_path):
     import dearpygui.dearpygui as dpg
 
     from hypergraph_easy.canvas import Canvas
-    from editor import actions, window
+    from editor import window
 
-    # A tiny folder with one subfolder (a box) and one file.
+    # A tiny folder with one subfolder (a box) and one file inside it.
     root = tmp_path / "root"
     root.mkdir()
     (root / "sub").mkdir()
+    (root / "sub" / "inner.txt").write_text("y")
     (root / "a.txt").write_text("x")
     canvas = Canvas.build(root, canvas_id=str(uuid.uuid4()))
     box = canvas.element("sub")
@@ -117,33 +118,45 @@ def test_open_box_tab_attaches_tab_and_switches(tmp_path):
         window._redraw()
         assert window._STATE["tabs"]["root"]["nodes"]
 
-        # Open the box, then create its tab (the double-click sequence).
-        actions.open_box(canvas, box.id)
+        # Open the box tab (opening the box happens inside _open_box_tab).
         window._open_box_tab(box.id)
+        tab_tag = f"tab-{box.id}"
 
         # The tab must be attached to the tab bar under its stable alias.
         aliases = [
             dpg.get_item_alias(item)
             for item in dpg.get_item_children("tab_bar", 1)
         ]
-        assert f"tab-{box.id}" in aliases, aliases
-        # And the box's visible elements must have been drawn into it.
-        assert window._STATE["tabs"][f"tab-{box.id}"]["nodes"]
+        assert tab_tag in aliases, aliases
+
+        # The tab must show the box's own child canvas, not the root canvas.
+        tab_state = window._STATE["tabs"][tab_tag]
+        assert tab_state["canvas"].folder.resolve() == (root / "sub").resolve()
+        assert tab_state["owner_canvas"].folder.resolve() == root.resolve()
+        assert tab_state["box_id"] == box.id
+        assert tab_state["parent_tab"] == "root"
+        assert tab_state["nodes"], "the tab should draw the child canvas"
+        inner_id = tab_state["canvas"].element("inner.txt").id
+        assert inner_id in set(tab_state["nodes"].values())
 
         # Switching by alias updates the active tab.
         window._switch_to_tab(None, "root")
         assert window._STATE["active_tab"] == "root"
+        # Root keeps the open box as a single node; it does not inline its child.
+        root_nodes = set(window._STATE["tabs"]["root"]["nodes"].values())
+        assert box.id in root_nodes
+        assert inner_id not in root_nodes
         # Switching by internal id resolves through the item alias.
         new_id = next(
             item
             for item in dpg.get_item_children("tab_bar", 1)
-            if dpg.get_item_alias(item) == f"tab-{box.id}"
+            if dpg.get_item_alias(item) == tab_tag
         )
         window._switch_to_tab(None, new_id)
-        assert window._STATE["active_tab"] == f"tab-{box.id}"
+        assert window._STATE["active_tab"] == tab_tag
         # An unknown selection is ignored, not an error.
         window._switch_to_tab(None, None)
-        assert window._STATE["active_tab"] == f"tab-{box.id}"
+        assert window._STATE["active_tab"] == tab_tag
     finally:
         dpg.destroy_context()
         window._STATE.clear()
@@ -263,7 +276,7 @@ def test_closing_tab_cleans_state_and_closes_box(tmp_path):
     import dearpygui.dearpygui as dpg
 
     from hypergraph_easy.canvas import Canvas
-    from editor import actions, window
+    from editor import window
 
     root = tmp_path / "root"
     root.mkdir()
@@ -292,12 +305,12 @@ def test_closing_tab_cleans_state_and_closes_box(tmp_path):
         window._STATE["active_tab"] = "root"
         window._redraw()
 
-        # Open the box and create its tab.
-        actions.open_box(canvas, box.id)
+        # Create the box tab (this also opens the box).
         window._open_box_tab(box.id)
         tab_tag = f"tab-{box.id}"
         assert tab_tag in window._STATE["tabs"]
         assert box.box["representation"] == "open"
+        assert window._STATE["tabs"][tab_tag]["canvas"].folder.resolve() == (root / "sub").resolve()
 
         # Close the tab the way DearPyGUI does, then let our state reconcile.
         dpg.delete_item(tab_tag)
@@ -306,6 +319,155 @@ def test_closing_tab_cleans_state_and_closes_box(tmp_path):
         assert tab_tag not in window._STATE["tabs"]
         assert box.box["representation"] == "closed"
         assert window._STATE["active_tab"] == "root"
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+# Build the window/tab/editor shape open_canvas builds for tab lifecycle tests.
+def _build_root_tab_window(canvas):
+    import dearpygui.dearpygui as dpg
+
+    from editor import window
+
+    with dpg.window(tag="w"):
+        with dpg.tab_bar(tag="tab_bar", callback=window._switch_to_tab):
+            with dpg.tab(label="Root", tag="root", user_data="root"):
+                with dpg.node_editor(tag="editor_root") as editor:
+                    pass
+    window._STATE["tabs"] = {
+        "root": {
+            "canvas": canvas,
+            "editor": editor,
+            "nodes": {},
+            "drawn": {},
+            "sizes": {},
+            "box_id": None,
+            "owner_canvas": None,
+            "parent_tab": None,
+        }
+    }
+    window._STATE["active_tab"] = "root"
+    window._redraw()
+    return editor
+
+
+# Reopening a box whose tab exists must switch to it, never create a duplicate.
+# Before fix: the second _open_box_tab appended a second "tab-<id>" alias and
+# DearPyGUI raised "[1009] No container to pop".
+def test_reopening_existing_box_tab_switches_without_duplicate(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "sub").mkdir()
+    canvas = Canvas.build(root, canvas_id=str(uuid.uuid4()))
+    box = canvas.element("sub")
+    tab_tag = f"tab-{box.id}"
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        window._open_box_tab(box.id)
+        before = [
+            dpg.get_item_alias(item)
+            for item in dpg.get_item_children("tab_bar", 1)
+        ]
+
+        # Go back to root, then double-click the open box again.
+        window._switch_to_tab(None, "root")
+        window._open_box_tab(box.id)
+        after = [
+            dpg.get_item_alias(item)
+            for item in dpg.get_item_children("tab_bar", 1)
+        ]
+
+        assert before == after
+        assert after.count(tab_tag) == 1
+        assert window._STATE["active_tab"] == tab_tag
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+# Closing a box tab explicitly must delete it, close the box, and return to root.
+def test_close_tab_helper_returns_to_root_and_closes_box(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "sub").mkdir()
+    canvas = Canvas.build(root, canvas_id=str(uuid.uuid4()))
+    box = canvas.element("sub")
+    tab_tag = f"tab-{box.id}"
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        window._open_box_tab(box.id)
+        assert window._STATE["active_tab"] == tab_tag
+
+        window._close_tab(tab_tag)
+
+        assert tab_tag not in window._STATE["tabs"]
+        assert box.box["representation"] == "closed"
+        assert window._STATE["active_tab"] == "root"
+        assert not dpg.does_item_exist(tab_tag)
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+# The reusable renderer must place a canvas at an extra inline offset.
+# This is the building block the inline container version will call.
+def test_render_canvas_applies_inline_offset(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "a.txt").write_text("x")
+    canvas = Canvas.build(root, canvas_id=str(uuid.uuid4()))
+    element = canvas.element("a.txt")
+    element.presentation.x, element.presentation.y = 10.0, 20.0
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        with dpg.window(tag="w"):
+            with dpg.node_editor(tag="editor_inline") as editor:
+                pass
+        state = {
+            "canvas": canvas,
+            "editor": editor,
+            "nodes": {},
+            "drawn": {},
+            "sizes": {},
+        }
+
+        window._render_canvas(canvas, editor, state, offset=(100.0, 200.0))
+
+        tag = window._node_tag(state, element.id)
+        assert tuple(dpg.get_item_pos(tag)) == (110.0, 220.0)
     finally:
         dpg.destroy_context()
         window._STATE.clear()

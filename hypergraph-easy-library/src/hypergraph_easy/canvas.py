@@ -185,6 +185,17 @@ class Canvas:
             return list(child.elements.values())
         return [owner.elements[m] for m in box.members if m in owner.elements]
 
+    # Return the canvas a folder box opens, loading it when needed.
+    # A hand-made box has no folder behind it, so it has no child canvas.
+    def child_canvas(self, box_id: str) -> "Canvas | None":
+        owner = self.owner_of(box_id)
+        if owner is None:
+            raise KeyError(box_id)
+        box = owner.elements[box_id]
+        if box.box is None:
+            raise ValueError(f"{box_id} is not a box")
+        return self._child_canvas(owner, box)
+
     # Build and remember the canvas of a folder box, if it points at a folder.
     def _child_canvas(self, canvas: "Canvas", box: Element) -> "Canvas | None":
         if not box.uri:
@@ -202,10 +213,12 @@ class Canvas:
         self.loaded[child.canvas_id] = child
         return child
 
-    # List what the user can see right now, with open folder boxes opened up.
-    def visible(self) -> dict[str, Element]:
+    # List what the user can see right now.
+    # include_children=True expands open boxes inline (container view).
+    # include_children=False keeps them as single nodes (tab view).
+    def visible(self, include_children: bool = True) -> dict[str, Element]:
         seen: dict[str, Element] = {}
-        self._walk(self, 0.0, 0.0, seen, set())
+        self._walk(self, 0.0, 0.0, seen, set(), include_children)
         return seen
 
     # Walk one canvas, replacing every open folder box with its own contents.
@@ -216,6 +229,7 @@ class Canvas:
         dy: float,
         seen: dict[str, Element],
         visiting: set[str],
+        include_children: bool,
     ) -> None:
         # A folder that contains itself must not make the walk run forever.
         if canvas.canvas_id in visiting:
@@ -226,7 +240,8 @@ class Canvas:
                 continue
             child = None
             if (
-                element.kind == "box"
+                include_children
+                and element.kind == "box"
                 and element.box
                 and element.box.get("representation") == "open"
             ):
@@ -243,6 +258,7 @@ class Canvas:
                     0.0,
                     seen,
                     visiting,
+                    include_children,
                 )
                 continue
             seen[element.id] = _shifted(element, dx, dy)

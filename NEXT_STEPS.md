@@ -20,18 +20,21 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
 ## Now — Review Follow-ups
 
-1. **P0: fix duplicate-tab reopen** — switch to an existing `tab-<box_id>` instead of creating it; close the tab when its box closes.
-2. **Decide container architecture** — tabs vs inline expansion (every tab currently shows the root canvas).
-3. **Fix Add Box inside a child box** — subtract the container box's absolute origin; add a test.
-4. **CLI parsing** — consume `--frames N` with its value; reject a missing/non-folder path.
-5. **Test hygiene** — move or delete `editor/tests/test_editor_smoke.py`; replace the placeholder and tautological tests.
-6. **M3** — wire `apply(op)` into canvas writes, or mark it explicitly unstarted.
-7. **Docs** — refresh `MANUAL_TESTS.md` for tabs; decide on root scratch files; add a README.
+1. ✅ **P0: fix duplicate-tab reopen** — `_open_box_tab` switches to an existing `tab-<box_id>`; verified by `test_reopening_existing_box_tab_switches_without_duplicate` and mutation.
+2. ✅ **Tab-close lifecycle** — `_close_tab()` plus `_reconcile_tabs(owner_canvas, box_id)` close the tab's box; verified by `test_close_tab_helper_returns_to_root_and_closes_box` and mutation.
+3. ✅ **Tabs show child canvases** — each folder box tab renders its own `child_canvas` via `_render_canvas(canvas, include_children=False)`; `visible(include_children=False)` added to `canvas.py`.
+4. ~~**Decide container architecture** — tabs vs inline expansion~~ — **tabs done; inline deferred pending a brainstorm.**
+5. ~~**Fix Add Box inside a child box**~~ — removed the broken child-canvas offset loop; `_on_add_box` now groups on the active tab's canvas only. Full inline grouping is part of the deferred inline version.
+6. **CLI parsing** — consume `--frames N` with its value; reject a missing/non-folder path.
+7. **Test hygiene** — move or delete `editor/tests/test_editor_smoke.py`; replace the placeholder and tautological tests.
+8. **M3** — wire `apply(op)` into canvas writes, or mark it explicitly unstarted.
+9. **Docs** — refresh `MANUAL_TESTS.md` for tabs; decide on root scratch files; add a README.
 
 ## Later
 
 - Group boxes as containers (M2 container feature).
 - Zoom / infinite pane (I6), property inspector (I4).
+- Inline containers: render `_render_canvas(child_canvas, container_parent, state, offset=box_pos)` inside a box node, flip `INLINE_CONTAINERS = True`, re-enable container clamping on resize/drag. **Requires a brainstorm before starting.**
 
 ## Superpowers Optimization (Analysis Complete 2026-11-04)
 

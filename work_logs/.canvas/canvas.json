@@ -116,6 +116,28 @@
       "box": null,
       "data": {},
       "hidden": false,
+      "id": "2dafb03a-ac01-5476-b8e7-c9107b4303b2",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "2026-11-06_14-11_fix-box-tab-creation.md"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
       "id": "30533759-4e42-5770-bb99-2bdd95baa002",
       "kind": "file",
       "members": [],
@@ -446,6 +468,28 @@
       "box": null,
       "data": {},
       "hidden": false,
+      "id": "b04b3080-6a3e-514f-a6f1-8c3c44d7564b",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "2026-11-06_16-26_tab-close-state-cleanup.md"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
       "id": "b4fdee84-bf54-5788-8582-84cbc7a6f6fb",
       "kind": "file",
       "members": [],
@@ -550,6 +594,50 @@
       "target_canvas": null,
       "target_id": null,
       "uri": "2026-11-03_10-00_test-rework-complete.md"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
+      "id": "e0749995-ba8a-5bf4-b376-31bf58e27c7e",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "2026-11-06_16-32_merge-and-project-review.md"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
+      "id": "e6c460b7-7af2-5a9c-aae3-31c4f0ea1d4d",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "2026-11-06_14-45_review-draw-leaks-nested.md"
     },
     {
       "behaviour": null,

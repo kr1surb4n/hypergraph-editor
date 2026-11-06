@@ -4,7 +4,7 @@ High-level progress. Updated after every logical change.
 
 ## Phase
 
-**M2 editor polish merged to `main` (2026-11-06, `c478ef8`).** 83 tests green; headless startup exits 0. Box-tab creation, draw-resource reuse, nested container offsets and tab-close state reconciliation are in. Step-by-step review: `CODE_REVIEW_2026-11-06.md`. **Open decision: tabs vs inline containers — every tab currently shows the root canvas. P0 follow-up: reopening a box whose tab still exists raises `No container to pop` and duplicates the tab.** After that: wire `apply(op)` into canvas writes (M3).
+**Tab-first implementation complete (2026-11-06).** 88 tests green; headless startup exits 0. Each folder box now opens in its own tab showing its **child canvas**; the tab renderer and `visible(include_children=...)` are reusable building blocks for the later inline-container version. P0 duplicate-tab crash fixed; tab-close lifecycle reconciled via `owner_canvas`/`box_id`. Step-by-step review: `CODE_REVIEW_2026-11-06.md`. **Open decision: inline containers — deferred pending a brainstorm.** After that: wire `apply(op)` into canvas writes (M3).
 
 ## Progress
 

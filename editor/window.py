@@ -9,8 +9,12 @@ from hypergraph_easy.store import load
 
 from editor import actions
 
-# Per-tab state: tab_tag -> {canvas, editor, nodes, drawn, sizes}; active_tab points to current.
+# Per-tab state: tab_tag -> {canvas, editor, nodes, drawn, sizes, box_id, owner_canvas, parent_tab}.
+# canvas is what the tab shows; owner_canvas holds box_id (box tabs only).
 _STATE = {"tabs": {}, "active_tab": None}
+
+# Inline containers are the next step; tabs keep open boxes as single nodes for now.
+INLINE_CONTAINERS = False
 
 # The right-click menu lives at a fixed tag, so the click handler can find it.
 CANVAS_MENU = "canvas-menu"
@@ -36,24 +40,34 @@ def _reconcile_tabs() -> None:
         dpg.get_item_alias(item)
         for item in dpg.get_item_children("tab_bar", 1)
     }
+    # Remember where to go if the active tab was one of the closed ones.
+    fallback = None
     # Anything we still track but the tab bar no longer shows was closed.
     for tab_tag in list(_STATE["tabs"]):
         if tab_tag in existing:
             continue
         stale = _STATE["tabs"].pop(tab_tag)
-        # A box tab stands for an open box; closing it closes the box again.
-        if tab_tag.startswith("tab-"):
-            box_id = tab_tag[len("tab-"):]
-            canvas = stale.get("canvas")
-            owner = canvas.owner_of(box_id) if canvas is not None else None
+        if _STATE["active_tab"] == tab_tag:
+            fallback = stale.get("parent_tab") or "root"
+        # A box tab stands for an open box on the canvas that owns the box.
+        # The tab's own canvas is the box's child, not the box's owner.
+        box_id = stale.get("box_id")
+        owner_canvas = stale.get("owner_canvas")
+        if box_id is not None and owner_canvas is not None:
+            owner = owner_canvas.owner_of(box_id)
             if owner is not None and box_id in owner.elements:
                 element = owner.elements[box_id]
                 if element.kind == "box" and element.box:
-                    actions.close_box(canvas, box_id)
-                    actions.save_canvas(canvas)
+                    actions.close_box(owner_canvas, box_id)
+                    actions.save_canvas(owner_canvas)
     # The active tab may have been one of the removed ones.
     if _STATE["active_tab"] not in _STATE["tabs"]:
-        _STATE["active_tab"] = next(iter(_STATE["tabs"]), None)
+        if fallback in _STATE["tabs"]:
+            _STATE["active_tab"] = fallback
+        elif "root" in _STATE["tabs"]:
+            _STATE["active_tab"] = "root"
+        else:
+            _STATE["active_tab"] = next(iter(_STATE["tabs"]), None)
 
 
 def _get_tab_state(tag: str):
@@ -93,93 +107,105 @@ def _switch_to_tab(sender, app_data):
     _redraw()
 
 
-# Close a tab: remove from state and switch to another tab.
-# Note: This function is NOT automatically called by dearpygui since set_tab_close_callback
-# API was removed in dearpygui 2.x. Tabs close natively via the closable=True flag.
-# This function is kept for potential manual invocation or future API restoration.
-# Returns True if successful, False if only tab remains (root).
-def _close_box_tab(sender, app_data):
-    # app_data is the tab_tag to close.
-    tab_tag = app_data
-    if tab_tag == "root":
-        # Root tab is non-closable.
-        return False
-    # Remove tab from state.
-    if tab_tag in _STATE["tabs"]:
-        del _STATE["tabs"][tab_tag]
-    # Switch to another tab if available.
-    if _STATE["tabs"]:
-        # Pick first available tab (root always exists).
-        _STATE["active_tab"] = next(iter(_STATE["tabs"]))
-        _switch_to_tab(None, _STATE["active_tab"])
-    else:
-        # No tabs left - close the window.
-        dpg.delete_item(sender.parent, children_only=False)
-        _STATE["tabs"].clear()
-        _STATE["active_tab"] = None
-    return True
-
-
-# Dispatch tab events: central event handler for tab lifecycle.
-# event_type: "open", "close", "switch"
-def _dispatch_tab_event(event_type: str, tab_tag: str = None) -> None:
-    if event_type == "open":
-        _STATE["active_tab"] = tab_tag
-    elif event_type == "switch":
-        _STATE["active_tab"] = tab_tag
-        tab_state = _get_tab_state(tab_tag)
-        tab_state["nodes"].clear()
-        tab_state["drawn"].clear()
-        tab_state["sizes"].clear()
+# Close one box tab the way the tab bar does, then let reconcile close its box.
+def _close_tab(tab_tag: str) -> None:
+    # The root tab always stays open.
+    if tab_tag == "root" or tab_tag not in _STATE["tabs"]:
+        return
+    stale = _STATE["tabs"][tab_tag]
+    was_active = _STATE["active_tab"] == tab_tag
+    target = None
+    # If this was the visible tab, move to its parent before deleting it.
+    if was_active:
+        target = stale.get("parent_tab") or "root"
+        if target not in _STATE["tabs"]:
+            target = "root" if "root" in _STATE["tabs"] else next(iter(_STATE["tabs"]), None)
+        if target is not None and dpg.does_item_exist("tab_bar"):
+            dpg.set_value("tab_bar", target)
+            _STATE["active_tab"] = target
+    # Delete the tab; reconcile sees it gone, closes the box, and saves its owner.
+    if dpg.does_item_exist(tab_tag):
+        dpg.delete_item(tab_tag)
+    _reconcile_tabs()
+    # Redraw whichever tab is active now, so a closed box stops showing as open.
+    if _STATE["active_tab"] is not None:
         _redraw()
-    elif event_type == "close":
+
+# Build a short label for a box, using its name when it has one.
+def _box_text(box) -> str:
+    return box.data.get("name") or box.uri
+
+
+# Open a box in a tab that shows the box's own child canvas.
+# Reopening an existing tab switches to it instead of creating a duplicate.
+def _open_box_tab(box_id: str) -> str | None:
+    tab_tag = f"tab-{box_id}"
+    # An existing tab wins; switch to it and never build a second alias.
+    if dpg.does_item_exist(tab_tag):
         if tab_tag in _STATE["tabs"]:
-            del _STATE["tabs"][tab_tag]
-        if _STATE["tabs"]:
-            _STATE["active_tab"] = next(iter(_STATE["tabs"]))
-            _switch_to_tab(None, _STATE["active_tab"])
-
-
-
-# Open a box in a new tab: create a new tab with its own editor and state.
-# Called after actions.make_box() creates a new open box.
-# box_id is the element_id of the newly created open box.
-def _open_box_tab(box_id: str) -> None:
-    # The box lives on the active tab's canvas; that canvas also knows the box.
+            stale = _STATE["tabs"][tab_tag]
+            owner_canvas = stale.get("owner_canvas")
+            if owner_canvas is not None:
+                actions.open_box(owner_canvas, box_id)
+                actions.save_canvas(owner_canvas)
+            if dpg.does_item_exist("tab_bar"):
+                dpg.set_value("tab_bar", tab_tag)
+            _STATE["active_tab"] = tab_tag
+            _redraw()
+            return tab_tag
+        # A stray tab without state is useless; remove it and rebuild.
+        dpg.delete_item(tab_tag)
+    # Find the box on the canvas the active tab is showing.
     tab_state = _get_active_tab_state()
     if tab_state is None:
-        return
-    canvas = tab_state["canvas"]
-    owner = canvas.owner_of(box_id)
+        return None
+    owner_canvas = tab_state["canvas"]
+    owner = owner_canvas.owner_of(box_id)
     if owner is None or box_id not in owner.elements:
-        return
+        return None
     box = owner.elements[box_id]
-    # Create unique tab tag from box_id.
-    tab_tag = f"tab-{box_id}"
+    # Only a folder box has a child canvas to show in a tab.
+    child_canvas = owner_canvas.child_canvas(box_id)
+    if child_canvas is None:
+        return None
+    # Mark the box open on the canvas that holds it.
+    actions.open_box(owner_canvas, box_id)
+    parent_tab = _STATE["active_tab"]
     # Attach the new tab to the existing tab bar; parent= is required because
     # this runs from a callback, outside the tab bar's build-time context.
-    with dpg.tab(parent="tab_bar", tag=tab_tag, user_data=tab_tag, label=f"▼ {box.kind}: {box.uri}", closable=True):
-        # Create node editor for this tab.
+    with dpg.tab(parent="tab_bar", tag=tab_tag, user_data=tab_tag, label=f"▼ box: {_box_text(box)}", closable=True):
+        # The tab shows the box's child canvas, not the parent canvas.
         with dpg.node_editor(tag=f"editor-{tab_tag}") as editor_tag:
-            # Initialize the new tab state.
             _STATE["tabs"][tab_tag] = {
-                "canvas": canvas,
+                "canvas": child_canvas,
                 "editor": editor_tag,
                 "nodes": {},
                 "drawn": {},
                 "sizes": {},
+                "box_id": box_id,
+                "owner_canvas": owner_canvas,
+                "parent_tab": parent_tab,
             }
             _STATE["active_tab"] = tab_tag
-    # Draw the box and its children into the new tab.
+    # Select the new tab so the user sees it immediately.
+    if dpg.does_item_exist("tab_bar"):
+        dpg.set_value("tab_bar", tab_tag)
     _redraw()
-    actions.save_canvas(canvas)
+    actions.save_canvas(owner_canvas)
+    return tab_tag
 
 
 # Draw one element as a node at its own place, and remember what we drew.
 # tab_state: {canvas, editor, nodes, drawn, sizes} for the tab this node lives in.
-def _draw_node(element, parent, tab_state: dict) -> None:
-    # A note shows its own text; every other element shows the path it stands for.
-    text = element.data.get("text", "") if element.kind == "note" else element.uri
+# offset: extra draw offset for an inline container; tabs use (0, 0).
+def _draw_node(element, parent, tab_state: dict, offset: tuple[float, float] = (0.0, 0.0)) -> None:
+    # A note shows its own text; a hand-made box shows its name; others show their path.
+    if element.kind == "note":
+        text = element.data.get("text", "")
+    elif element.kind == "box" and element.uri.startswith("free:"):
+        text = _box_text(element)
+    else:
+        text = element.uri
     tag = _node_tag(tab_state, element.id)
     is_open_box = element.kind == "box" and element.box and element.box.get("representation") == "open"
     # Open boxes show as containers with a "▼" indicator and size hint.
@@ -206,6 +232,9 @@ def _draw_node(element, parent, tab_state: dict) -> None:
                 dpg.add_text(text)
     # Compute absolute draw position: relative coords + container box offset.
     x, y = _absolute_draw_pos(element, tab_state["canvas"])
+    # Add any extra offset passed by an inline container.
+    x += offset[0]
+    y += offset[1]
     # Put the node where the canvas says it sits.
     dpg.set_item_pos(tag, [x, y])
     # Record initial size from presentation (or default after layout).
@@ -319,10 +348,11 @@ def _on_node_resize(sender, app_data) -> None:
     tab_state["sizes"][sender] = (rw, rh)
     # Update the label for open boxes to show the new size.
     if element.kind == "box" and element.box and element.box.get("representation") == "open":
-        text = element.data.get("text", "") if element.kind == "note" else element.uri
+        text = _box_text(element) if element.uri.startswith("free:") else element.uri
         dpg.set_item_label(sender, f"▼ {element.kind}: {text} ({int(rw)}×{int(rh)})")
-        # Clamp children to the new box bounds.
-        _clamp_children_to_box(canvas, element_id, old_w, old_h)
+        # Clamp children only when they are drawn inside the box (inline mode).
+        if INLINE_CONTAINERS:
+            _clamp_children_to_box(canvas, element_id, old_w, old_h)
     actions.save_canvas(canvas)
 
 
@@ -402,8 +432,15 @@ def _on_note_edit(sender, element_id: str) -> None:
 # After: one global handler (confirmed firing with xdotool).
 
 
-# Clear the editor and draw the visible canvas again.
-# Uses the active tab's canvas and editor.
+# Draw one canvas into a DPG parent.
+# Tabs pass offset (0, 0); the inline container version can pass the box position.
+# Open boxes stay single nodes here, so each tab shows exactly one canvas level.
+def _render_canvas(canvas: Canvas, parent, tab_state: dict, offset: tuple[float, float] = (0.0, 0.0)) -> None:
+    for element in canvas.visible(include_children=False).values():
+        _draw_node(element, parent, tab_state, offset)
+
+
+# Clear the editor and draw the active tab's canvas again.
 def _redraw() -> None:
     tab_state = _get_active_tab_state()
     if tab_state is None:
@@ -412,9 +449,8 @@ def _redraw() -> None:
     tab_state["nodes"].clear()
     tab_state["drawn"].clear()
     tab_state["sizes"].clear()
-    canvas = tab_state["canvas"]
-    for element in canvas.visible().values():
-        _draw_node(element, tab_state["editor"], tab_state)
+    # A tab shows one canvas; nested boxes open in their own tabs.
+    _render_canvas(tab_state["canvas"], tab_state["editor"], tab_state)
 
 
 # Turn a node that moved on screen into a drag on its element.
@@ -433,8 +469,8 @@ def _on_mouse_release() -> None:
         if dx == 0.0 and dy == 0.0:
             continue
         # If this is an open box, move the box itself.
-        # Children have RELATIVE coords (relative to box origin), so they
-        # automatically move with the box - no need to update their coords.
+        # In tab mode its children live in another canvas; the inline mode will
+        # add the box offset at draw time instead of moving stored coords.
         owner = canvas.owner_of(element_id)
         if owner is not None:
             element = owner.elements[element_id]
@@ -442,19 +478,18 @@ def _on_mouse_release() -> None:
                 # Drag the box itself.
                 actions.drag(canvas, element_id, dx, dy)
                 tab_state["drawn"][tag] = (x, y)
-                # Children are positioned relative to box; they move automatically
-                # because _absolute_draw_pos() adds box position at draw time.
                 _redraw()
                 actions.save_canvas(canvas)
                 continue
-            # If this element is a child of an open box, clamp its drag to box bounds.
-            container_box_id = _find_container_box(canvas, element_id)
-            if container_box_id is not None:
-                _drag_with_clamp(canvas, element_id, dx, dy, container_box_id)
-                tab_state["drawn"][tag] = dpg.get_item_pos(tag)
-                _redraw()
-                actions.save_canvas(canvas)
-                continue
+            # In inline mode, keep a child inside the box that draws it.
+            if INLINE_CONTAINERS:
+                container_box_id = _find_container_box(canvas, element_id)
+                if container_box_id is not None:
+                    _drag_with_clamp(canvas, element_id, dx, dy, container_box_id)
+                    tab_state["drawn"][tag] = dpg.get_item_pos(tag)
+                    _redraw()
+                    actions.save_canvas(canvas)
+                    continue
         # Regular element drag.
         actions.drag(canvas, element_id, dx, dy)
         tab_state["drawn"][tag] = (x, y)
@@ -517,8 +552,7 @@ def _drag_with_clamp(canvas: Canvas, element_id: str, dx: float, dy: float, box_
 
 
 # Global double-click: find node under mouse, then open/close its box.
-# Uses active tab's canvas and node state.
-# When opening a box, it opens in a new tab.
+# Folder boxes open in their own tab; hand-made boxes toggle inline state.
 def _handle_global_double_click(sender, app_data) -> None:
     # Hit-test all drawn nodes against current mouse position.
     # Use local=False (default) for viewport-relative coords to match
@@ -548,15 +582,22 @@ def _handle_global_double_click(sender, app_data) -> None:
     element = owner.elements[hit_id]
     if not (element.kind == "box" and element.box):
         return
+    # A folder box has its own canvas, so it opens as a tab.
+    if owner.child_canvas(hit_id) is not None:
+        tab_tag = f"tab-{hit_id}"
+        if tab_tag in _STATE["tabs"]:
+            # Double-clicking an already-open box closes its tab (and the box).
+            _close_tab(tab_tag)
+        else:
+            _open_box_tab(hit_id)
+        return
+    # Hand-made boxes have no child canvas yet; toggle their inline state.
     if element.box.get("representation") == "open":
-        # Close the box in the current tab.
         actions.close_box(canvas, hit_id)
-        _redraw()
-        actions.save_canvas(canvas)
     else:
-        # Open the box in its own new tab (this also draws and saves).
         actions.open_box(canvas, hit_id)
-        _open_box_tab(hit_id)
+    _redraw()
+    actions.save_canvas(canvas)
 
 
 # Add a note where the cursor is inside the node editor.
@@ -578,7 +619,7 @@ def _on_add_note() -> None:
 # Group the selected nodes into one box at their centre.
 # Fix I0: dpg.get_selected_nodes() returns internal int ids, not string tags.
 # Resolve each through dpg.get_item_alias() before looking up in tab_state["nodes"].
-# Uses active tab's canvas and node state.
+# The active tab shows exactly one canvas, so every selected node lives there.
 def _on_add_box() -> None:
     tab_state = _get_active_tab_state()
     if tab_state is None:
@@ -596,32 +637,12 @@ def _on_add_box() -> None:
     # A box around nothing or one node is not a group.
     if len(ids) < 2:
         return
-    # Find the canvas that owns these elements (could be root or a child canvas).
-    # All selected elements must belong to the same canvas.
-    owners = {canvas.owner_of(eid) for eid in ids}
-    owners.discard(None)
-    if len(owners) != 1:
-        # Elements from different canvases - can't group them together.
-        return
-    owner_canvas = owners.pop()
-    # Compute center position in the owner canvas's coordinate space.
+    # Compute the centre in the active canvas's own coordinates.
     places = [tab_state["drawn"][_node_tag(tab_state, element_id)] for element_id in ids]
     x = sum(place[0] for place in places) / len(places)
     y = sum(place[1] for place in places) / len(places)
-    # If owner is a child canvas, convert absolute position to relative (subtract box origin).
-    if owner_canvas is not canvas:
-        # Find the box that owns this child canvas.
-        for box_id, child_canvas in canvas.loaded.items():
-            if child_canvas is owner_canvas:
-                box = canvas.elements.get(box_id)
-                if box:
-                    x -= box.presentation.x
-                    y -= box.presentation.y
-                break
-    box_id = actions.make_box(owner_canvas, ids, "group", x, y)
-    # Mark the new box open, then show it in its own tab.
-    actions.open_box(owner_canvas, box_id)
-    _open_box_tab(box_id)
+    # A hand-made box has no child canvas, so it stays a single node for now.
+    actions.make_box(canvas, ids, "group", x, y)
     _redraw()
     actions.save_canvas(canvas)
 
@@ -636,6 +657,9 @@ def _on_right_click(sender, app_data) -> None:
 # Creates tab bar with Root tab (non-closable), initializes tab state.
 def open_canvas(folder: Path) -> str:
     canvas = load(folder)
+    # A fresh window starts with no tabs; root is created below.
+    _STATE["tabs"].clear()
+    _STATE["active_tab"] = None
     window_tag = None
     # Create Root tab: always present, non-closable, contains the initial canvas.
     with dpg.window(label=str(folder.name or folder)) as window_tag:
@@ -651,7 +675,6 @@ def open_canvas(folder: Path) -> str:
                 # Root tab: always present, can't be closed, contains main canvas.
                 with dpg.tab(label="Root", tag="root", user_data="root", closable=False):
                     with dpg.node_editor(tag="editor_root") as editor_tag:
-                        _STATE["editor"] = editor_tag
                         # Initialize Root tab state with canvas data.
                         _STATE["tabs"]["root"] = {
                             "canvas": canvas,
@@ -659,15 +682,15 @@ def open_canvas(folder: Path) -> str:
                             "nodes": {},
                             "drawn": {},
                             "sizes": {},
+                            "box_id": None,
+                            "owner_canvas": None,
+                            "parent_tab": None,
                         }
                         _STATE["active_tab"] = "root"
                         # Draw initial nodes.
                         _redraw()
-                # Tab close handler — called when closing a tab.
-                # Root tab is non-closable (closable=False); other tabs can be closed via "X".
-                # Note: set_tab_close_callback API was removed in dearpygui 2.x.
-                # Tab closing is handled automatically by dearpygui's native close behavior.
-                # Custom state cleanup in _close_box_tab is not called on native close.
+                # Tabs close natively; _reconcile_tabs() cleans state on the
+                # next interaction (DearPyGUI 2.x has no close callback).
     dpg.set_primary_window(window_tag, True)
     # Right-clicking the canvas offers the same action as the toolbar button.
     # A popup cannot bind its click handler to a container, so we open it ourselves.
