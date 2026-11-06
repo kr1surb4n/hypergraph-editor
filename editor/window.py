@@ -22,7 +22,38 @@ RESIZE_REGISTRY = "node-resize-registry"
 
 
 def _get_active_tab_state():
+    _reconcile_tabs()
     return _STATE["tabs"].get(_STATE["active_tab"])
+
+
+# Drop state for tabs the user closed, and close those boxes again.
+# DearPyGUI closes tabs natively; this reconciles our state with the tab bar.
+def _reconcile_tabs() -> None:
+    # The tab bar may not exist yet (early build) or at all (unit tests).
+    if not dpg.does_item_exist("tab_bar"):
+        return
+    existing = {
+        dpg.get_item_alias(item)
+        for item in dpg.get_item_children("tab_bar", 1)
+    }
+    # Anything we still track but the tab bar no longer shows was closed.
+    for tab_tag in list(_STATE["tabs"]):
+        if tab_tag in existing:
+            continue
+        stale = _STATE["tabs"].pop(tab_tag)
+        # A box tab stands for an open box; closing it closes the box again.
+        if tab_tag.startswith("tab-"):
+            box_id = tab_tag[len("tab-"):]
+            canvas = stale.get("canvas")
+            owner = canvas.owner_of(box_id) if canvas is not None else None
+            if owner is not None and box_id in owner.elements:
+                element = owner.elements[box_id]
+                if element.kind == "box" and element.box:
+                    actions.close_box(canvas, box_id)
+                    actions.save_canvas(canvas)
+    # The active tab may have been one of the removed ones.
+    if _STATE["active_tab"] not in _STATE["tabs"]:
+        _STATE["active_tab"] = next(iter(_STATE["tabs"]), None)
 
 
 def _get_tab_state(tag: str):
@@ -42,6 +73,8 @@ def _note_input_tag(tab_state: dict, element_id: str) -> str:
 # Switch to a tab: set active tab and redraw the canvas.
 # Called from the tab bar's selection callback.
 def _switch_to_tab(sender, app_data):
+    # Forget any tab that was closed since the last interaction.
+    _reconcile_tabs()
     # The callback reports the selected tab; accept its alias, tag, or user_data.
     tab_tag = app_data
     if tab_tag not in _STATE["tabs"]:

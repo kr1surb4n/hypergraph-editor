@@ -246,3 +246,67 @@ def test_absolute_draw_pos_nested_boxes(tmp_path):
         a.presentation.y + b.presentation.y + c.presentation.y,
     )
     assert window._absolute_draw_pos(c, canvas) == expected
+
+
+# I11: closing a tab natively must clean up our state and close the box again.
+# Before fix: DearPyGUI 2.x has no tab-close callback, so closing a box tab left
+# a stale _STATE["tabs"] entry and the box stayed "open", so a double-click
+# could not reopen the tab.
+# After fix: _reconcile_tabs() drops state for tabs missing from the tab bar,
+# closes their boxes, and falls back to a remaining tab.
+
+
+def test_closing_tab_cleans_state_and_closes_box(tmp_path):
+    """Deleting a tab makes the next reconcile drop state and close the box."""
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import actions, window
+
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "sub").mkdir()
+    (root / "a.txt").write_text("x")
+    canvas = Canvas.build(root, canvas_id=str(uuid.uuid4()))
+    box = canvas.element("sub")
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        with dpg.window(tag="w"):
+            with dpg.tab_bar(tag="tab_bar"):
+                with dpg.tab(label="Root", tag="root"):
+                    with dpg.node_editor(tag="editor_root") as editor:
+                        pass
+        window._STATE["tabs"] = {
+            "root": {
+                "canvas": canvas,
+                "editor": editor,
+                "nodes": {},
+                "drawn": {},
+                "sizes": {},
+            }
+        }
+        window._STATE["active_tab"] = "root"
+        window._redraw()
+
+        # Open the box and create its tab.
+        actions.open_box(canvas, box.id)
+        window._open_box_tab(box.id)
+        tab_tag = f"tab-{box.id}"
+        assert tab_tag in window._STATE["tabs"]
+        assert box.box["representation"] == "open"
+
+        # Close the tab the way DearPyGUI does, then let our state reconcile.
+        dpg.delete_item(tab_tag)
+        window._reconcile_tabs()
+
+        assert tab_tag not in window._STATE["tabs"]
+        assert box.box["representation"] == "closed"
+        assert window._STATE["active_tab"] == "root"
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
