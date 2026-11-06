@@ -15,6 +15,11 @@ _STATE = {"tabs": {}, "active_tab": None}
 # The right-click menu lives at a fixed tag, so the click handler can find it.
 CANVAS_MENU = "canvas-menu"
 
+# Shared DPG items: repeated redraws reuse these instead of leaking new ones.
+THEME_OPEN_BOX = "theme-open-box"
+THEME_DEFAULT_NODE = "theme-default-node"
+RESIZE_REGISTRY = "node-resize-registry"
+
 
 def _get_active_tab_state():
     return _STATE["tabs"].get(_STATE["active_tab"])
@@ -187,93 +192,114 @@ def _draw_node(element, parent, tab_state: dict) -> None:
 
 def _absolute_draw_pos(element, canvas: Canvas | None = None) -> tuple[float, float]:
     """Return absolute screen position for an element.
-    
-    Children of open boxes have relative coords in visible(); add the box's absolute position.
+
+    Children of open boxes have coords relative to their box; add the position
+    of every open container up the nesting chain, not just the immediate one.
     """
     if canvas is None:
         tab_state = _get_active_tab_state()
         canvas = tab_state["canvas"] if tab_state else None
     if canvas is None:
         return (element.presentation.x, element.presentation.y)
-    # Check if this element is a member of any open container.
-    for box_id, member_ids in canvas.containers.items():
-        if element.id in member_ids:
-            # Found the container box; add its absolute position.
-            box = canvas.owner_of(box_id)
-            if box is not None and box_id in box.elements:
-                box_elem = box.elements[box_id]
-                return (
-                    element.presentation.x + box_elem.presentation.x,
-                    element.presentation.y + box_elem.presentation.y,
-                )
-    # Not in any container, or container not found: use element's own coords.
-    return (element.presentation.x, element.presentation.y)
+    x, y = element.presentation.x, element.presentation.y
+    current_id = element.id
+    seen: set[str] = set()
+    # Walk outward: add each open container's position, then look one level up.
+    while current_id not in seen:
+        seen.add(current_id)
+        box_id = _find_container_box(canvas, current_id)
+        if box_id is None:
+            break
+        owner = canvas.owner_of(box_id)
+        if owner is None or box_id not in owner.elements:
+            break
+        box_elem = owner.elements[box_id]
+        x += box_elem.presentation.x
+        y += box_elem.presentation.y
+        current_id = box_id
+    return (x, y)
 
 
 def _apply_open_box_theme(tag: str) -> None:
-    # Give open boxes a container-like appearance: darker background, visible border.
-    with dpg.theme() as theme:
-        with dpg.theme_component(dpg.mvNode):
-            dpg.add_theme_color(dpg.mvNodeCol_NodeBackground, [60, 80, 60, 255], category=dpg.mvThemeCat_Nodes)
-            dpg.add_theme_color(dpg.mvNodeCol_NodeBackgroundHovered, [70, 90, 70, 255], category=dpg.mvThemeCat_Nodes)
-            dpg.add_theme_color(dpg.mvNodeCol_NodeBackgroundSelected, [80, 100, 80, 255], category=dpg.mvThemeCat_Nodes)
-            dpg.add_theme_color(dpg.mvNodeCol_NodeOutline, [100, 150, 100, 255], category=dpg.mvThemeCat_Nodes)
-            dpg.add_theme_style(dpg.mvNodeStyleVar_NodePadding, 8, 8, category=dpg.mvThemeCat_Nodes)
-            dpg.add_theme_style(dpg.mvNodeStyleVar_NodeCornerRounding, 4, category=dpg.mvThemeCat_Nodes)
-        # Hide the static attribute (the "dot"/connection point).
-        with dpg.theme_component(dpg.mvNodeAttribute):
-            dpg.add_theme_color(dpg.mvNodeCol_NodeBackground, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
-            dpg.add_theme_color(dpg.mvNodeCol_NodeOutline, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
-            dpg.add_theme_style(dpg.mvNodeStyleVar_PinCircleRadius, 0, category=dpg.mvThemeCat_Nodes)
-    dpg.bind_item_theme(tag, theme)
+    # Build the open-box theme once, then reuse it for every open box.
+    if not dpg.does_item_exist(THEME_OPEN_BOX):
+        with dpg.theme(tag=THEME_OPEN_BOX):
+            with dpg.theme_component(dpg.mvNode):
+                dpg.add_theme_color(dpg.mvNodeCol_NodeBackground, [60, 80, 60, 255], category=dpg.mvThemeCat_Nodes)
+                dpg.add_theme_color(dpg.mvNodeCol_NodeBackgroundHovered, [70, 90, 70, 255], category=dpg.mvThemeCat_Nodes)
+                dpg.add_theme_color(dpg.mvNodeCol_NodeBackgroundSelected, [80, 100, 80, 255], category=dpg.mvThemeCat_Nodes)
+                dpg.add_theme_color(dpg.mvNodeCol_NodeOutline, [100, 150, 100, 255], category=dpg.mvThemeCat_Nodes)
+                dpg.add_theme_style(dpg.mvNodeStyleVar_NodePadding, 8, 8, category=dpg.mvThemeCat_Nodes)
+                dpg.add_theme_style(dpg.mvNodeStyleVar_NodeCornerRounding, 4, category=dpg.mvThemeCat_Nodes)
+            # Hide the static attribute (the "dot"/connection point).
+            with dpg.theme_component(dpg.mvNodeAttribute):
+                dpg.add_theme_color(dpg.mvNodeCol_NodeBackground, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
+                dpg.add_theme_color(dpg.mvNodeCol_NodeOutline, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
+                dpg.add_theme_style(dpg.mvNodeStyleVar_PinCircleRadius, 0, category=dpg.mvThemeCat_Nodes)
+    dpg.bind_item_theme(tag, THEME_OPEN_BOX)
 
 
 def _apply_default_node_theme(tag: str) -> None:
     """Apply default theme to regular nodes (hide the attribute dot)."""
-    with dpg.theme() as theme:
-        with dpg.theme_component(dpg.mvNode):
-            dpg.add_theme_style(dpg.mvNodeStyleVar_NodePadding, 8, 8, category=dpg.mvThemeCat_Nodes)
-            dpg.add_theme_style(dpg.mvNodeStyleVar_NodeCornerRounding, 4, category=dpg.mvThemeCat_Nodes)
-        # Hide the static attribute (the "dot"/connection point).
-        with dpg.theme_component(dpg.mvNodeAttribute):
-            dpg.add_theme_color(dpg.mvNodeCol_NodeBackground, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
-            dpg.add_theme_color(dpg.mvNodeCol_NodeOutline, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
-            dpg.add_theme_style(dpg.mvNodeStyleVar_PinCircleRadius, 0, category=dpg.mvThemeCat_Nodes)
-    dpg.bind_item_theme(tag, theme)
+    # Build the default-node theme once, then reuse it for every regular node.
+    if not dpg.does_item_exist(THEME_DEFAULT_NODE):
+        with dpg.theme(tag=THEME_DEFAULT_NODE):
+            with dpg.theme_component(dpg.mvNode):
+                dpg.add_theme_style(dpg.mvNodeStyleVar_NodePadding, 8, 8, category=dpg.mvThemeCat_Nodes)
+                dpg.add_theme_style(dpg.mvNodeStyleVar_NodeCornerRounding, 4, category=dpg.mvThemeCat_Nodes)
+            # Hide the static attribute (the "dot"/connection point).
+            with dpg.theme_component(dpg.mvNodeAttribute):
+                dpg.add_theme_color(dpg.mvNodeCol_NodeBackground, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
+                dpg.add_theme_color(dpg.mvNodeCol_NodeOutline, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
+                dpg.add_theme_style(dpg.mvNodeStyleVar_PinCircleRadius, 0, category=dpg.mvThemeCat_Nodes)
+    dpg.bind_item_theme(tag, THEME_DEFAULT_NODE)
 
 
+# Resize one node and write its new size back to the model.
+# One shared handler serves every node; sender is the node that changed.
+def _on_node_resize(sender, app_data) -> None:
+    # Find which tab drew this node and which element it stands for.
+    tab_state = None
+    element_id = None
+    for candidate in _STATE["tabs"].values():
+        element_id = candidate["nodes"].get(sender)
+        if element_id is not None:
+            tab_state = candidate
+            break
+    if tab_state is None:
+        return
+    # Ignore zero-size (not laid out yet).
+    rw, rh = dpg.get_item_rect_size(sender)
+    if rw <= 0 or rh <= 0:
+        return
+    prev_w, prev_h = tab_state["sizes"].get(sender, (0.0, 0.0))
+    if abs(rw - prev_w) <= 1.0 and abs(rh - prev_h) <= 1.0:
+        return
+    canvas = tab_state["canvas"]
+    owner = canvas.owner_of(element_id)
+    if owner is None:
+        return
+    element = owner.elements[element_id]
+    old_w, old_h = element.presentation.w, element.presentation.h
+    element.presentation.w = float(rw)
+    element.presentation.h = float(rh)
+    tab_state["sizes"][sender] = (rw, rh)
+    # Update the label for open boxes to show the new size.
+    if element.kind == "box" and element.box and element.box.get("representation") == "open":
+        text = element.data.get("text", "") if element.kind == "note" else element.uri
+        dpg.set_item_label(sender, f"▼ {element.kind}: {text} ({int(rw)}×{int(rh)})")
+        # Clamp children to the new box bounds.
+        _clamp_children_to_box(canvas, element_id, old_w, old_h)
+    actions.save_canvas(canvas)
+
+
+# Bind the shared resize registry to one node, creating it on first use.
 def _bind_resize_handler(tag: str, element_id: str) -> None:
     """Attach a resize handler so dragging the node's corner updates the model."""
-    def on_resize(sender, app_data):
-        # app_data is (width, height) in some versions, or we query the rect.
-        rw, rh = dpg.get_item_rect_size(sender)
-        # Ignore zero-size (not laid out yet).
-        if rw <= 0 or rh <= 0:
-            return
-        # Use active tab's sizes dict.
-        tab_state = _get_active_tab_state()
-        if tab_state is None:
-            return
-        prev_w, prev_h = tab_state["sizes"].get(tag, (0.0, 0.0))
-        if abs(rw - prev_w) > 1.0 or abs(rh - prev_h) > 1.0:
-            canvas = tab_state["canvas"]
-            owner = canvas.owner_of(element_id)
-            if owner is not None:
-                element = owner.elements[element_id]
-                old_w, old_h = element.presentation.w, element.presentation.h
-                element.presentation.w = float(rw)
-                element.presentation.h = float(rh)
-                tab_state["sizes"][tag] = (rw, rh)
-                # Update label for open boxes to show new size.
-                if element.kind == "box" and element.box and element.box.get("representation") == "open":
-                    text = element.data.get("text", "") if element.kind == "note" else element.uri
-                    dpg.set_item_label(tag, f"▼ {element.kind}: {text} ({int(rw)}×{int(rh)})")
-                    # Clamp children to new box bounds.
-                    _clamp_children_to_box(canvas, element_id, old_w, old_h)
-                actions.save_canvas(canvas)
-    with dpg.item_handler_registry() as registry:
-        dpg.add_item_resize_handler(callback=on_resize)
-    dpg.bind_item_handler_registry(tag, registry)
+    if not dpg.does_item_exist(RESIZE_REGISTRY):
+        with dpg.item_handler_registry(tag=RESIZE_REGISTRY):
+            dpg.add_item_resize_handler(callback=_on_node_resize)
+    dpg.bind_item_handler_registry(tag, RESIZE_REGISTRY)
 
 
 def _clamp_children_to_box(canvas: Canvas, box_id: str, old_w: float, old_h: float) -> None:

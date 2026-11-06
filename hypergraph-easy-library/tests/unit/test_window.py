@@ -148,3 +148,101 @@ def test_open_box_tab_attaches_tab_and_switches(tmp_path):
         dpg.destroy_context()
         window._STATE.clear()
         window._STATE.update(saved_state)
+
+
+# I9: repeated redraws must not leak DearPyGUI items.
+# Before fix: _draw_node created a new theme and a new item handler registry on
+# every draw and never deleted them, so each redraw leaked ~10 items per node.
+# After fix: one tagged theme per node kind and one shared resize registry are
+# reused, so the item count stays flat.
+
+
+def test_redraw_does_not_leak_items(tmp_path):
+    """Redrawing the same canvas repeatedly must keep the DPG item count flat."""
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    # Two files, so a redraw draws two nodes (and their themes/registries).
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "a.txt").write_text("x")
+    (root / "b.txt").write_text("y")
+    canvas = Canvas.build(root, canvas_id=str(uuid.uuid4()))
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        with dpg.window(tag="w"):
+            with dpg.tab_bar(tag="tab_bar"):
+                with dpg.tab(label="Root", tag="root"):
+                    with dpg.node_editor(tag="editor_root") as editor:
+                        pass
+        window._STATE["tabs"] = {
+            "root": {
+                "canvas": canvas,
+                "editor": editor,
+                "nodes": {},
+                "drawn": {},
+                "sizes": {},
+            }
+        }
+        window._STATE["active_tab"] = "root"
+
+        # The first draw creates the shared themes and registry.
+        window._redraw()
+        baseline = len(dpg.get_all_items())
+        # Further draws must reuse them, not add new ones.
+        for _ in range(4):
+            window._redraw()
+        assert len(dpg.get_all_items()) == baseline
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+# I10: nested open boxes must accumulate every container offset.
+# Before fix: _absolute_draw_pos added only the immediate box position, so an
+# element inside an open box inside another open box was drawn too close to the
+# origin (missing the outer box's offset).
+# After fix: it walks the whole open-container chain and adds each position.
+
+
+def test_absolute_draw_pos_nested_boxes(tmp_path):
+    """An element nested in two open boxes is offset by both boxes."""
+    import uuid
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import actions, window
+
+    # root/A/B/c.txt: open A, then open B, then position c inside B.
+    root = tmp_path / "root"
+    (root / "A" / "B").mkdir(parents=True)
+    (root / "A" / "B" / "c.txt").write_text("x")
+
+    canvas = Canvas.build(root, canvas_id=str(uuid.uuid4()))
+    a = canvas.element("A")
+    a.presentation.x, a.presentation.y = 100.0, 100.0
+    actions.open_box(canvas, a.id)
+
+    b = next(
+        element
+        for child in canvas.loaded.values()
+        for element in child.elements.values()
+        if element.uri == "B"
+    )
+    b.presentation.x, b.presentation.y = 10.0, 10.0
+    actions.open_box(canvas, b.id)
+
+    c = next(
+        element for element in canvas.visible().values() if element.uri == "c.txt"
+    )
+    expected = (
+        a.presentation.x + b.presentation.x + c.presentation.x,
+        a.presentation.y + b.presentation.y + c.presentation.y,
+    )
+    assert window._absolute_draw_pos(c, canvas) == expected
