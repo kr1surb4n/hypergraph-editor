@@ -4,7 +4,7 @@ High-level progress. Updated after every logical change.
 
 ## Phase
 
-**Editor polish on `m2-editor-polish`.** `m2-canvas` is frozen for the user's manual Gherkin pass and fast-forwarded into `main` at `46c9108` (72 tests green). Active work continues on `m2-editor-polish`, branched from `main`: Add Box, box open/close, editable notes, keyboard shortcuts, toolbar. **USER REVIEW: Core features broken — toolbar missing, Add Box crashes, resize broken, note width not fixed, container approach needs rethink.** After basics work: wire `apply(op)` into canvas writes (M3).
+**M2 editor polish merged to `main` (2026-11-06, `c478ef8`).** 83 tests green; headless startup exits 0. Box-tab creation, draw-resource reuse, nested container offsets and tab-close state reconciliation are in. Step-by-step review: `CODE_REVIEW_2026-11-06.md`. **Open decision: tabs vs inline containers — every tab currently shows the root canvas. P0 follow-up: reopening a box whose tab still exists raises `No container to pop` and duplicates the tab.** After that: wire `apply(op)` into canvas writes (M3).
 
 ## Progress
 
@@ -46,14 +46,20 @@ High-level progress. Updated after every logical change.
 - [x] Tab handlers updated to use active tab state: `_redraw()`, `_on_mouse_release()`, `_on_add_note()`, `_on_add_box()`, `_handle_global_double_click()`, `_on_note_edit()`, `_bind_resize_handler()`
 - [x] Tab bar positioned below toolbar
 - [x] Tab close callback API fix (2026-11-05): Removed non-existent `set_tab_close_callback()` API call; tab closing now handled natively via dearpygui's `closable` flag
+- [x] Box tab creation fix (2026-11-06): tab attached with `parent="tab_bar"`, per-tab node tags (`ab902a5`)
+- [x] Draw-resource leak fixed: shared themes and one resize registry (`6c416c1`)
+- [x] Nested open-box offsets accumulate the full container chain (`6c416c1`)
+- [x] Tab-close reconciliation: closed tabs drop state and close their boxes (`6fa100a`)
+- [x] Merged `m2-editor-polish` into `main`; step-by-step review written (`c478ef8`, `CODE_REVIEW_2026-11-06.md`)
 
-## Branches (sync point 2026-11-03)
+## Branches (2026-11-06)
 
-| Branch | Owner | Purpose | Head at split |
-|--------|-------|---------|---------------|
-| `main` | shared | integration | `46c9108` |
-| `m2-canvas` | user (their copy) | manual Gherkin pass | `46c9108` |
-| `m2-editor-polish` | agent | GUI fixes listed in `NEXT_STEPS.md` | branched from `46c9108` |
+| Branch | Owner | Purpose | Head |
+|--------|-------|---------|------|
+| `main` | shared | integration; all M2 editor fixes + review | `c478ef8` |
+| `m2-canvas` | user (their copy) | frozen for the manual Gherkin pass | `46c9108` |
+| `m1-model` | agent worktree | model worktree | `ce879a5` |
+| `m2-editor-polish` | — | merged into `main`, deleted locally 2026-11-06 | — |
 
 ## Decided
 
@@ -86,13 +92,16 @@ High-level progress. Updated after every logical change.
 | `is_symlink` field kept on `Entry` for future portal nodes | 2026-10-30 | user |
 | **Keep `m2-canvas` as-is (option 3)** | 2026-10-30 | user choice |
 
-## Open
+## Open (2026-11-06)
 
-- Test rework strategy: requirements-first rewrite, repair-and-extend, or plan-as-written (2026-11-02).
-- Fixture is broken: non-UUID `canvas_id`s make `load()` raise `ValueError`; no `test_fixture.py` was committed.
-- `merge.py` now implements clock-ordered `apply`/`merge` with tombstones, but `apply()` is still not wired into canvas writes (next M3 task).
-- Storage format and the "several programs, one object" problem (M3).
-- M2 plan (canvas + DearPyGUI) — new task, to be written with `writing-plans`.
+- **Architecture decision:** tabs vs inline containers. Every tab currently shows the root canvas, so a box tab is a duplicate view.
+- **P0:** reopening a box whose tab still exists raises `No container to pop` and duplicates the tab; closing a box does not close its tab.
+- **Group boxes are not containers yet:** `make_box()` leaves members visible and `open` creates no `containers` entry (M2 container work).
+- **Add Box inside an open child box** uses absolute coords; `canvas.loaded` is keyed by `canvas_id`, not box id.
+- `merge.apply()` is still not wired into canvas writes; no conflict detection (M3).
+- CLI `--frames N` can be mistaken for the folder; paths are not validated.
+- Test hygiene: orphan `editor/tests` smoke tests, one placeholder test, tautological/source-grep tests.
+- Docs: `MANUAL_TESTS.md` still describes inline expansion; no README; scratch files at repo root.
 
 ## Analysis & Optimization (2026-11-04)
 
