@@ -2,7 +2,7 @@
 
 Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
-## Completed — Tab Architecture (2026-11-04)
+## Completed — Tab Architecture & API Fix (2026-11-04 to 2026-11-05)
 
 - ✅ Tab bar positioned below toolbar
 - ✅ Root tab (non-closable) always present
@@ -10,6 +10,7 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - ✅ Tab switching works
 - ✅ Tab closing saves state and switches to another tab
 - ✅ All canvas handlers updated to use active tab state
+- ✅ Tab close callback API fix: removed non-existent `set_tab_close_callback()` API call; tab closing now handled natively via dearpygui's `closable` flag
 
 ## Now — Tab Verification
 

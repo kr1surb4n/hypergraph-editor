@@ -45,6 +45,7 @@ High-level progress. Updated after every logical change.
 - [x] Tab lifecycle functions: `_open_box_tab()`, `_close_box_tab()`, `_switch_to_tab()`, `_dispatch_tab_event()`
 - [x] Tab handlers updated to use active tab state: `_redraw()`, `_on_mouse_release()`, `_on_add_note()`, `_on_add_box()`, `_handle_global_double_click()`, `_on_note_edit()`, `_bind_resize_handler()`
 - [x] Tab bar positioned below toolbar
+- [x] Tab close callback API fix (2026-11-05): Removed non-existent `set_tab_close_callback()` API call; tab closing now handled natively via dearpygui's `closable` flag
 
 ## Branches (sync point 2026-11-03)
 
