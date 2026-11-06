@@ -72,6 +72,28 @@
       "box": null,
       "data": {},
       "hidden": false,
+      "id": "1af0b514-93a8-5a32-8b1a-ce83bb3ebfca",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "2026-11-05_00-tab-close-api-fix.md"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
       "id": "239368df-2dcb-5000-9afe-f48160c6d95f",
       "kind": "file",
       "members": [],
@@ -204,6 +226,28 @@
       "box": null,
       "data": {},
       "hidden": false,
+      "id": "5165cd28-8c4c-5b70-a950-e75934a75896",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 270.0,
+        "y": 350.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "2026-11-04_04-31_fix-tab-architecture.md"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
       "id": "558da17b-6eea-5fa3-8d0e-6b11903a9d9a",
       "kind": "file",
       "members": [],
@@ -226,6 +270,28 @@
       "box": null,
       "data": {},
       "hidden": false,
+      "id": "58769ec9-c226-5073-9640-c3174ece607b",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "2026-11-04_19-35_superpowers-analysis.md"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
       "id": "6bdfc16b-a285-5a4c-96b3-66c04934771d",
       "kind": "file",
       "members": [],
@@ -242,6 +308,28 @@
       "target_canvas": null,
       "target_id": null,
       "uri": "2026-11-02_21-10_task-7-default-layout.md"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
+      "id": "7339aef9-3d43-5e54-8a16-fc7804a5ab2d",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "2026-11-04_tabs-architecture.md"
     },
     {
       "behaviour": null,
@@ -402,6 +490,28 @@
       "box": null,
       "data": {},
       "hidden": false,
+      "id": "bd2e28ef-40ad-5aae-888e-576341ab8892",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "2026-11-03_23-50_box-container-fixes.md"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
       "id": "bd46882f-907d-5695-9bf6-994c77a07a11",
       "kind": "file",
       "members": [],
@@ -462,6 +572,28 @@
       "target_canvas": null,
       "target_id": null,
       "uri": "2026-11-02_20-55_task-4-tier-split.md"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
+      "id": "ff28b0c4-662d-5518-8570-a3f8fde82c36",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 419.0,
+        "y": 298.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "2026-11-04_00-00_grouping-in-child-box.md"
     }
   ],
   "settings": {},

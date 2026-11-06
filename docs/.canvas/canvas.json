@@ -6,6 +6,28 @@
       "box": null,
       "data": {},
       "hidden": false,
+      "id": "02a5d3c6-e25a-5b66-9bd7-daff39b08d6e",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "superpowers-analysis.md"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
       "id": "3d3b152b-2b4b-552d-ab3a-15f2affc7bc2",
       "kind": "file",
       "members": [],
@@ -44,6 +66,28 @@
       "target_canvas": null,
       "target_id": null,
       "uri": "current-results.txt"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
+      "id": "7c0d0e5f-33a0-5e1b-a521-1aa153b26856",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "AGENTS.md.backup"
     },
     {
       "behaviour": null,
