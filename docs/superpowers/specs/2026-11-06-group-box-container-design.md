@@ -1,7 +1,7 @@
 # Group-Element & Container Architecture — Design
 
 **Date:** 2026-11-06  
-**Status:** draft — awaiting approval (Task 1–2 model/actions implemented 2026-11-06 under review 2026-11-07; deviations from this text are recorded in the plan's Task 2 section)  
+**Status:** draft — awaiting approval. Task 1–2 (model, actions) plus the window group-label fix are **implemented** (2026-11-07, commits `cfe8844`, `f4b0fda`, `f6a744a`); deviations from this text are recorded in §10 and the plan's Task 2 section.  
 **Repo:** `/home/kris/00___Castle/07__WorkShops/hypergraph`
 
 ---
@@ -91,19 +91,24 @@ Nodes are DPG nodes dragged via existing mouse handlers; connections are virtual
 
 ## 6. Model changes
 
-### 6.1 `Element.box` / `Element.data` additions
+### 6.1 `Element.box` / `Element.data` additions (implemented, `cfe8844`/`f4b0fda`)
 New optional keys on a `box` element:
 - `box["group_mode"]`: `"frame"` (default, normal box) or `"group"` (group-box hide/show mode).
-- `data["group_id"]`: id of the group-box this element belongs to, when it is contained by a group-box on the real canvas.
+- `data["group_id"]`: id of the group-box this element belongs to, when it is contained by a group-box on the real canvas. The group-box element itself also carries its own id here (and in `box["group_id"]`), which is redundant with `element.id` but convenient for "am I in my own group?" checks; predicate code uses `data.group_id == element_id != group_box_id` style checks — **open decision: keep or drop the self-stamp** (review Minor).
+
+Membership truth: `group_members()` derives membership from `data.group_id`, so the group box's `members` list and the stamps must never diverge. `make_group_box()` enforces this: it validates every member lives on the same canvas up-front, and cleans the old group's `members` list when a member is stolen.
 
 New optional keys for container views:
 - `box["canvas_id"]`: id of the child canvas this box points to (promoted box/folder). Already partially present via store sidecars; formalised here.
-- `data["container_tag"]`: tag of the `child_window` hosting this box's container view, when open.
+- `data["container_tag"]`: tag of the `child_window` hosting this box's container view, when open. **Not yet used** — the GUI never sets it (Task 5).
+- `data["bridges"]` (implemented, `f4b0fda`): list of `{"container": box_id, "direction": "out" | "in"}` entries. `take_out` records `direction="out"` (real element inside a container, virtual node appears outside it); `put` records `direction="in"` (real element on the main canvas, virtual node inside the container view). Entries are idempotent; the container argument is validated to resolve to a box with a child canvas. Task 6 renders one virtual node per entry.
 
-### 6.2 `Canvas` API additions
-- `Canvas.group_members(group_box_id) -> list[Element]` — returns elements whose `data.group_id` == group_box_id.
+### 6.2 `Canvas` API additions (implemented, `cfe8844`)
+- `Canvas.group_members(group_box_id) -> list[Element]` — elements whose `data.group_id == group_box_id`; `[]` for unknown ids or non-group boxes. Excludes the group box itself.
 - `Canvas.is_group_box(element_id) -> bool` — true if element is a box with `box.group_mode == "group"`.
-- `Canvas.container_canvas(box_id) -> Canvas | None` — returns the child canvas a box/folder points to (reuses `_child_canvas`; public).
+- `Canvas.container_canvas(box_id) -> Canvas | None` — the child canvas a box/folder points to. Currently a public alias of `child_canvas`: returns `None` for a hand-made/group box, raises `KeyError` for an unknown id — **open decision: make it the quiet `None`-returning face the name implies** (review Minor; siblings return `None`/`[]`).
+
+Persistence: `Element.to_dict/from_dict` carries `data`/`box` wholesale and preserves unknown keys, so all of the above round-trip through the `.canvas/` sidecars with no store changes needed (verified).
 
 ---
 
@@ -111,12 +116,15 @@ New optional keys for container views:
 
 ### 7.1 group-box on the real canvas
 - Drawn as a normal node (themeable, resizable) when closed.
+- Labelling (implemented, `f6a744a`): `_draw_node` matches `group_mode == "group"` **before** the plain `free:` uri check (group uris are `free:<id>`, so order matters), and the label reads `group: <name> (N members)` — count, never raw member ids.
 - When open:
   - Draws its member elements (found via `group_members`) visually inside its bounding rect.
   - Drag motion is clamped to the group-box's rect while the element is inside.
   - Dragging out snaps the element back to main-canvas coordinates and clears `data.group_id`.
+- **Dragging the frame (open bug):** dragging a group-box currently moves only the box (`_on_mouse_release` drags the box element); its members stay behind. Task 3 must make members follow the frame — treated as a bug, since the working tree already made group frames draggable.
 - Closing the group-box hides its member elements; reopening restores visibility.
-- The group-box never creates a `child_window` or child canvas.
+- The group-box never creates a `child_window` or child canvas; `open_container` on a group-box must be rejected once hide/show semantics land (Task 3 remainder).
+- `ungroup_group()` (implemented, `f4b0fda`) dissolves only group-boxes (`is_group_box` guard) and clears each member's `data.group_id`; folder and hand-made boxes are untouchable.
 
 ### 7.2 container view (child_window + node_editor)
 - Container views are **child windows** hosting a `node_editor`; they never contain tabs — no DPG `node_editor` is nested inside a child window, and no tab is created inside such a child window. Opening a container shows its contents as virtual elements inside the child window; closing the child window destroys the view; the original box node on the main canvas is restored to its closed (`▼`) form. Tabs remain for showing a box's child canvas as a full-canvas view, but they are now triggered only via the "Open in tab" context-menu action.
@@ -131,6 +139,7 @@ New optional keys for container views:
 - `take-out`: create a virtual node on the main canvas whose `user_data` points at an element inside a container. This node can be linked to other main-canvas nodes.
 - `put`: create a virtual node inside the target container view whose `user_data` points at a main-canvas element.
 - Relations are stored as `relation` elements in the canvas document; virtual nodes are purely visual bridges.
+- Model state (implemented, `f4b0fda`): `actions.take_out(canvas, element_id, container_box_id)` and `actions.put(canvas, element_id, container_box_id)` record the bridge on the real element (`data["bridges"]`) and never move it. The two share one `_bridge` helper; direction distinguishes them (they are semantic opposites, not duplicates). Task 6 turns each entry into a real/virtual DPG node; the validation contract (`container_canvas` must resolve) is already enforced.
 
 ### 7.4 Context menus
 - Canvas background right-click → "Add Note" menu.
@@ -139,20 +148,46 @@ New optional keys for container views:
 ---
 
 ## 8. Build order (implementation steps)
-
-1. Add model fields (`group_mode`, `group_id`, `canvas_id`) to `Element.box` / `Element.data`.
-2. Add `Canvas.group_members`, `Canvas.is_group_box`, `Canvas.container_canvas`.
-3. Extend `_draw_node` / `_redraw` to support `include_children=False` already done; add group-box member rendering.
-4. Add drag clamping to group-box rect in `_on_mouse_release` / `_on_node_resize`.
-5. Add group-box context menu (Open/Close/Take Out/Put).
-6. Add `child_window` + `node_editor` container view for opening boxes/folders.
-7. Add virtual-node create/destroy (`take-out`, `put`).
-8. Tests: group-box hide/show, drag clamp, drag out, container view open/close, virtual node take/put.
-9. Run `./tasks.sh test`; green before commit.
+1. ✅ Add model fields (`group_mode`, `group_id`, `canvas_id`) to `Element.box` / `Element.data`.
+2. ✅ Add `Canvas.group_members`, `Canvas.is_group_box`, `Canvas.container_canvas`.
+3. ◑ Extend `editor/actions.py` with `make_group_box` / `ungroup_group` / `take_out` / `put` / `open_container` / `close_container` with guards and directional bridges.
+4. ✅ `_draw_node` group-branch ordering and member-count labelling (`f6a744a`).
+5. ▢ Group-box member rendering inside the frame; **members follow the dragged frame** (open bug).
+6. ▢ Add drag clamping to group-box rect in `_on_mouse_release` / `_on_node_resize`.
+7. ▢ Add group-box context menu (Open/Close/Take Out/Put).
+8. ▢ Add `child_window` + `node_editor` container view for opening boxes/folders.
+9. ▢ Add virtual-node create/destroy (`take-out`, `put` from `data["bridges"]`).
+10. ▢ Run `./tasks.sh test`; green before commit.
 
 ---
 
-## 9. What's left to the builder
+## 9. Implementation status (2026-11-07)
+
+| Piece | State | Evidence |
+|-------|-------|----------|
+| Canvas helpers (`is_group_box`, `group_members`, `container_canvas`) | done | `cfe8844`, 5 unit tests |
+| Group actions with guards + directional bridges | done | `f4b0fda`, 7 unit tests |
+| Window group label/data-node fix | done | `f6a744a`, 1 unit test |
+| Bridge round-trip through the store | done | `data` carries through `to_dict/from_dict` (no model change needed) |
+| Members follow dragged frame | **open bug** | plan Task 3, review issue 7 |
+| Member drag clamping / drag-out clear | not started | plan Task 3 |
+| Context menus (open in tab / open container / take/put) | not started | plan Task 4 |
+| Container view (`child_window` + `node_editor`) | not started | plan Task 5 |
+| Virtual-node rendering from bridges | not started | plan Task 6 |
+
+Suite: **100 passed**; every commit snapshot re-verified green in isolation (90/99/100/100).
+
+---
+
+## 10. Ratified deviations from the original text (2026-11-07)
+
+Recorded after the second code review; these are deliberate, not drift:
+
+1. `take_out` takes `(canvas, element_id, container_box_id)` — the original `(canvas, element_id)` could not say which container to bridge towards.
+2. `close_container` closes by `box_id`, not by `container_tag` — box ids are the persisted identity; the GUI resolves its own window tag separately (`data["container_tag"]` remains available for it).
+3. Bridges are `{"container", "direction"}` dicts, not a bare container-id list — take-out and put are semantic opposites and Task 6 needs the direction to place the virtual node.
+
+## 11. What's left to the builder
 
 - Exact theme/styling for group-box border and interior.
 - Exact positioning of the child_window (centered vs. near box).
@@ -161,4 +196,4 @@ New optional keys for container views:
 
 ---
 
-**Approval requested:** Reply with approval, corrections, or objections. Once approved, I will write the implementation plan (`writing-plans`) and then implement step by step with tests green at each step.
+**Approval requested:** Reply with approval, corrections, or objections. Tasks 1–2 are already implemented with the deviations in §10 ratified; anything not listed there may still change this document before build-out of Tasks 3–6.
