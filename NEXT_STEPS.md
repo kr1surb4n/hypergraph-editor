@@ -18,21 +18,28 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - ✅ 83 tests green on `main`; headless startup exits 0
 - ✅ Step-by-step review written: `CODE_REVIEW_2026-11-06.md`
 
-## Now — Review Follow-ups
+## Completed — Group-element Task 1/2 + Review Fixes (2026-11-07)
 
-1. ✅ **P0: fix duplicate-tab reopen** — `_open_box_tab` switches to an existing `tab-<box_id>`; verified by `test_reopening_existing_box_tab_switches_without_duplicate` and mutation.
-2. ✅ **Tab-close lifecycle** — `_close_tab()` plus `_reconcile_tabs(owner_canvas, box_id)` close the tab's box; verified by `test_close_tab_helper_returns_to_root_and_closes_box` and mutation.
-3. ✅ **Tabs show child canvases** — each folder box tab renders its own `child_canvas` via `_render_canvas(canvas, include_children=False)`; `visible(include_children=False)` added to `canvas.py`.
-4. ~~**Decide container architecture** — tabs vs inline expansion~~ — **tabs done; inline deferred pending a brainstorm.**
-5. ~~**Fix Add Box inside a child box**~~ — removed the broken child-canvas offset loop; `_on_add_box` now groups on the active tab's canvas only. Full inline grouping is part of the deferred inline version.
-6. **CLI parsing** — consume `--frames N` with its value; reject a missing/non-folder path.
-7. **Test hygiene** — move or delete `editor/tests/test_editor_smoke.py`; replace the placeholder and tautological tests.
-8. **M3** — wire `apply(op)` into canvas writes, or mark it explicitly unstarted.
-9. **Docs** — refresh `MANUAL_TESTS.md` for tabs; decide on root scratch files; add a README.
+- ✅ Second review executed on the tab-first commit plus uncommitted group work; verdict "with fixes" (report archived in `~/.config/opencode/answers.md`)
+- ✅ Working tree split into per-task commits: `cfe8844` (canvas helpers), `f4b0fda` (guarded actions), `f6a744a` (window fix), `a66dd37` (docs)
+- ✅ All eight Important review findings fixed TDD-style; 100 tests green; every commit snapshot verified isolated
+- ✅ Plan deviations ratified in the plan doc (take_out / close_container signatures, directional bridge format)
+- ✅ Task 3 review expectations recorded in the plan: dragged frame must carry members; clamping; `open_container` rejecting groups
+
+## Now — Group-element Task 3 remainder
+
+1. **Members follow the dragged group frame** — `_on_mouse_release` currently moves only the box.
+2. **Member drag clamping** inside the group rect (`test_drag_inside_group_box_clamps`).
+3. **`open_container` rejects group-boxes** once hide/show semantics exist.
+4. **CLI parsing** — consume `--frames N` with its value; reject a missing/non-folder path.
+5. **Test hygiene** — move or delete `editor/tests/test_editor_smoke.py`; replace the placeholder and tautological tests.
+6. **M3** — wire `apply(op)` into canvas writes, or mark it explicitly unstarted.
+7. **Docs** — refresh `MANUAL_TESTS.md` for tabs; decide on root scratch files; add a README.
 
 ## Later
 
-- Group boxes as containers (M2 container feature).
+- Group-box element cross-container relations via virtual nodes (plan Task 6).
+- Container views: `child_window` + `node_editor` (plan Task 5).
 - Zoom / infinite pane (I6), property inspector (I4).
 - Inline containers: render `_render_canvas(child_canvas, container_parent, state, offset=box_pos)` inside a box node, flip `INLINE_CONTAINERS = True`, re-enable container clamping on resize/drag. **Requires a brainstorm before starting.**
 
@@ -47,4 +54,4 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
 ## Blocked
 
-- Container architecture decision (tabs vs inline) blocks the tab lifecycle fixes and the group-box work.
+- Spec approval for `2026-11-06-group-box-container-design.md` is pending; Tasks 1–2 are implemented with deviations recorded in the plan doc.

@@ -6,6 +6,8 @@ High-level progress. Updated after every logical change.
 
 **Tab-first implementation complete (2026-11-06).** 88 tests green; headless startup exits 0. Each folder box now opens in its own tab showing its **child canvas**; the tab renderer and `visible(include_children=...)` are reusable building blocks for the later inline-container version. P0 duplicate-tab crash fixed; tab-close lifecycle reconciled via `owner_canvas`/`box_id`. Step-by-step review: `CODE_REVIEW_2026-11-06.md`. **Open decision: inline containers — deferred pending a brainstorm.** After that: wire `apply(op)` into canvas writes (M3).
 
+**Group-element Task 1/2 complete (2026-11-07).** A second review of the tab-first commit plus the then-uncommitted group work returned "with fixes"; all eight Important findings are fixed and the tree is split into per-task commits (`cfe8844`, `f4b0fda`, `f6a744a`, `a66dd37`). Group-box model helpers, guarded group actions with directional `{"container", "direction"}` bridges, and the window group-branch fix are in. 100 tests green; every commit snapshot re-verified isolated. Task 3 remainder (members follow dragged frame, clamping, `open_container` rejecting groups) is queued in the plan's Task 3 notes.
+
 ## Progress
 
 - [x] Handoff material read (`docs/colibri-chat.json`, `current-results.txt`, `my-last-question.md`)
@@ -51,12 +53,16 @@ High-level progress. Updated after every logical change.
 - [x] Nested open-box offsets accumulate the full container chain (`6c416c1`)
 - [x] Tab-close reconciliation: closed tabs drop state and close their boxes (`6fa100a`)
 - [x] Merged `m2-editor-polish` into `main`; step-by-step review written (`c478ef8`, `CODE_REVIEW_2026-11-06.md`)
+- [x] Group-element Task 1 done (2026-11-07): `is_group_box`, `group_members`, `container_canvas` helpers (`cfe8844`)
+- [x] Group-element Task 2 done (2026-11-07): guarded group actions with directional bridges (`f4b0fda`)
+- [x] Window group-branch fix + duplicate-test removal (2026-11-07, `f6a744a`)
+- [x] Review-fix round: all eight Important review findings fixed; deviations ratified in the plan doc (`a66dd37`)
 
 ## Branches (2026-11-06)
 
 | Branch | Owner | Purpose | Head |
 |--------|-------|---------|------|
-| `main` | shared | integration; all M2 editor fixes + review | `c478ef8` |
+| `main` | shared | integration; M2 editor fixes, review, group-element Task 1/2 | `a66dd37` |
 | `m2-canvas` | user (their copy) | frozen for the manual Gherkin pass | `46c9108` |
 | `m1-model` | agent worktree | model worktree | `ce879a5` |
 | `m2-editor-polish` | — | merged into `main`, deleted locally 2026-11-06 | — |
@@ -92,12 +98,11 @@ High-level progress. Updated after every logical change.
 | `is_symlink` field kept on `Entry` for future portal nodes | 2026-10-30 | user |
 | **Keep `m2-canvas` as-is (option 3)** | 2026-10-30 | user choice |
 
-## Open (2026-11-06)
+## Open (2026-11-07)
 
-- **Architecture decision:** tabs vs inline containers. Every tab currently shows the root canvas, so a box tab is a duplicate view.
-- **P0:** reopening a box whose tab still exists raises `No container to pop` and duplicates the tab; closing a box does not close its tab.
-- **Group boxes are not containers yet:** `make_box()` leaves members visible and `open` creates no `containers` entry (M2 container work).
-- **Add Box inside an open child box** uses absolute coords; `canvas.loaded` is keyed by `canvas_id`, not box id.
+- **Task 3 remainder (group-box editor UX):** dragging a group frame must carry its members; member drag clamping; `open_container` must reject group-boxes once hide/show semantics land.
+- **Spec approval:** `2026-11-06-group-box-container-design.md` is still draft; implementation proceeds with deviations recorded in the plan's Task 2 section.
+- **Tasks 4–7 not started:** context menus (open in tab / open container / take out / put), container views (`child_window` + `node_editor`), virtual-node rendering from directional bridges.
 - `merge.apply()` is still not wired into canvas writes; no conflict detection (M3).
 - CLI `--frames N` can be mistaken for the folder; paths are not validated.
 - Test hygiene: orphan `editor/tests` smoke tests, one placeholder test, tautological/source-grep tests.
