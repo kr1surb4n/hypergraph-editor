@@ -30,3 +30,11 @@ Task 3 (group-box rendering and drag behaviour). Ledger:
 - `./tasks.sh test`: **107 passed** on the final tree; committed snapshots
   verified isolated (`c110d29` 105, `8678a22` 107).
 - Ledger carries all rulings; deferred minors listed in the final message.
+
+## Follow-up: drag-out settled (2026-11-07, later)
+
+User chose "Explicit leave action": the clamp stays absolute; leaving a group
+is `actions.leave_group(canvas, element_id)` (unstamps one member, drops it
+from the group's members, keeps the group), with its context-menu item
+committed into Task 4's scope. Spec carries it as ratified deviation 4.
+Committed `25a2de9`; suite **108 passed**; ledger ruling updated to RATIFIED.

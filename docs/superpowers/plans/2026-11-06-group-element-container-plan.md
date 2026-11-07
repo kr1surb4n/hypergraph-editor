@@ -140,6 +140,10 @@ def test_take_out_does_not_move_real_element_but_creates_bridge(tmp_path): ...
 
 ### Task 4: Context menus with Open in tab / Open container / Close / Take Out / Put / Close Container
 
+> **From the 2026-11-07 group-exit decision:** the element menu must also carry
+> **Leave Group** for members (`actions.leave_group`), because drag-out is
+> clamp-only by ratified deviation 4 and `take_out` cannot exit a group.
+
 **Files:**
 - Modify: `editor/window.py` (`_handle_global_double_click` replaced by context menu callbacks, or new `_handle_element_context_menu`).
 

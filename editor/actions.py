@@ -189,3 +189,21 @@ def open_container(canvas: Canvas, box_id: str) -> None:
 # marks the box closed on its owner canvas.
 def close_container(canvas: Canvas, box_id: str) -> None:
     canvas.close(box_id)
+
+
+# Leave: one member exits its group and the group survives. The drag clamp is
+# absolute (user decision 2026-11-07), so leaving a group is only ever this
+# explicit action, today reached from the Task 4 context menu.
+def leave_group(canvas: Canvas, element_id: str) -> None:
+    owner = canvas.owner_of(element_id)
+    if owner is None:
+        raise KeyError(element_id)
+    element = owner.elements[element_id]
+    group_box_id = element.data.get("group_id")
+    if group_box_id is None:
+        raise ValueError(f"{element_id} is not a group member")
+    # Unstamp the leaver and drop it from the group's members list.
+    element.data.pop("group_id", None)
+    group = owner.elements.get(group_box_id)
+    if group is not None and element_id in group.members:
+        group.members.remove(element_id)

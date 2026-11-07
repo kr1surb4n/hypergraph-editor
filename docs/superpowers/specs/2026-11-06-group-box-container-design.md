@@ -119,8 +119,9 @@ Persistence: `Element.to_dict/from_dict` carries `data`/`box` wholesale and pres
 - Labelling (implemented, `f6a744a`): `_draw_node` matches `group_mode == "group"` **before** the plain `free:` uri check (group uris are `free:<id>`, so order matters), and the label reads `group: <name> (N members)` — count, never raw member ids.
 - When open:
   - Draws its member elements (found via `group_members`) visually inside its bounding rect.
-  - Drag motion is clamped to the group-box's rect while the element is inside.
-  - Dragging out snaps the element back to main-canvas coordinates and clears `data.group_id`.
+  - **Drag-out (ratified 2026-11-07, deviation 4):** member drags are clamped absolutely — a clamp a drag can defeat is not a clamp, so dragging out does NOT clear `data.group_id`. Leaving a group is the explicit `actions.leave_group(canvas, element_id)` (unstamps one member, drops it from the group's `members`, keeps the group), reached from the Task 4 context menu. A member always keeps main-canvas
+coordinates, so "snaps back to main-canvas coordinates" is trivially true.
+  - Drag motion is clamped to the group-box's rect; membership beats open-box/bare drag behaviour in `_on_mouse_release`.
 - **Dragging the frame (open bug):** dragging a group-box currently moves only the box (`_on_mouse_release` drags the box element); its members stay behind. Task 3 must make members follow the frame — treated as a bug, since the working tree already made group frames draggable.
 - Closing the group-box hides its member elements; reopening restores visibility.
 - The group-box never creates a `child_window` or child canvas; `open_container` on a group-box must be rejected once hide/show semantics land (Task 3 remainder).
@@ -186,6 +187,7 @@ Recorded after the second code review; these are deliberate, not drift:
 1. `take_out` takes `(canvas, element_id, container_box_id)` — the original `(canvas, element_id)` could not say which container to bridge towards.
 2. `close_container` closes by `box_id`, not by `container_tag` — box ids are the persisted identity; the GUI resolves its own window tag separately (`data["container_tag"]` remains available for it).
 3. Bridges are `{"container", "direction"}` dicts, not a bare container-id list — take-out and put are semantic opposites and Task 6 needs the direction to place the virtual node.
+4. Drag-out is **clamp-only**; leaving a group is the explicit `leave_group` action plus its context-menu item (user decision 2026-11-07, "Explicit leave action"). This supersedes §3's "dragging out returns it to the main canvas" and §7.1's original drag-out sentence — the second review showed the two could not coexist with an enforceable clamp, and `take_out` requires a real container so it cannot exit a group.
 
 ## 11. What's left to the builder
 

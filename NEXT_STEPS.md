@@ -26,18 +26,13 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - ✅ Plan deviations ratified in the plan doc (take_out / close_container signatures, directional bridge format)
 - ✅ Task 3 review expectations recorded in the plan: dragged frame must carry members; clamping; `open_container` rejecting groups
 
-## Now — Task 4 (context menus), one decision first
+## Now — Task 4 (context menus), drag-out settled
 
-0. **User decision needed: drag-out semantics.** The executor clamped member
-   drags to the group rect (a clamp a drag can defeat is not a clamp), but the
-   approved spec also says "dragging out ... clears data.group_id". And no
-   single-member exit exists: `take_out` requires a real container, so it
-   cannot exit a group. Choose: (a) keep clamp-only and add an explicit
-   `leave_group` action + context menu item, or (b) make an escape drag clear
-   membership, or (c) keep the clamp and only ever dissolve whole groups.
+Drag-out is clamp-only (user decision): `leave_group` action exists; its Leave
+Group context-menu item is part of Task 4 below.
+
 1. **Context menus** (plan Task 4): element menu = Open in tab / Open container /
-   Close / Take Out / Put; canvas menu = Add Note; group menu may need the
-   exit action from the decision above.
+   Close / Leave Group / Take Out / Put; canvas menu = Add Note.
 2. Hide/show semantics for groups (close hides members) land with the context
    menu work (declined-item ruling).
 3. **CLI parsing** — consume `--frames N` with its value; reject a missing/non-folder path.

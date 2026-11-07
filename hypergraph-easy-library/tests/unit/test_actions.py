@@ -362,8 +362,7 @@ def test_drag_group_moves_the_frame_and_its_members(tmp_path):
 
 
 # A group-box is not a container: open_container must refuse it, because
-# groups have no child canvas to host a container view for.
-def test_open_container_rejects_a_group_box(tmp_path):
+# groups have no child canvas to host a container view for.def test_open_container_rejects_a_group_box(tmp_path):
     c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
     note_a = c.add_note("a", 0, 0)
     note_b = c.add_note("b", 0, 0)
@@ -373,3 +372,34 @@ def test_open_container_rejects_a_group_box(tmp_path):
         actions.open_container(c, group_id)
     # The group is untouched by the refusal.
     assert c.elements[group_id].box.get("representation") == "closed"
+
+
+# Leave: one member exits the group, the group survives. The clamp stays
+# absolute; leaving is only ever an explicit action (user decision 2026-11-07).
+def test_leave_group_removes_one_member_and_keeps_the_group(tmp_path):
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = c.add_note("a", 0, 0)
+    note_b = c.add_note("b", 0, 0)
+    group_id = actions.make_group_box(c, [note_a.id, note_b.id], "team", 0.0, 0.0)
+
+    actions.leave_group(c, note_a.id)
+
+    # Only the leaver is unstamped; the group stays whole.
+    assert "group_id" not in note_a.data
+    assert note_b.data["group_id"] == group_id
+    assert c.group_members(group_id) == [note_b]
+    assert group_id in c.elements
+    assert c.elements[group_id].members == [note_b.id]
+
+
+# Leave must refuse an element that is not a group member: an unknown id has
+# nothing to leave, and so does a member after an explicit ungroup.
+def test_leave_group_rejects_an_element_not_in_a_group(tmp_path):
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = c.add_note("a", 0, 0)
+    note_b = c.add_note("b", 0, 0)
+    note_c = c.add_note("c", 0, 0)
+    actions.make_group_box(c, [note_a.id, note_b.id], "team", 0.0, 0.0)
+
+    with pytest.raises(ValueError):
+        actions.leave_group(c, note_c.id)
