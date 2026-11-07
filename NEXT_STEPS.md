@@ -46,12 +46,19 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - ✅ `_take_out` / `_put` create the bridge's virtual node and record the bridge
 - ✅ Task 6 complete: `./tasks.sh test` → 119 passed (commit `84bdad6`)
 
-## Now — Task 7 (full suite green and final verification)
+## Completed — Group-element Task 7 (full suite green and final verification) (2026-11-07)
 
-1. **Full suite green**: run `./tasks.sh test` end to end; confirm no regressions.
-2. **Final verification**: review the whole branch diff against the plan's
-   remaining tasks; update MANUAL_TESTS.md for the new context-menu behaviour;
-   decide on root scratch files; add a README (docs queue).
+- ✅ `./tasks.sh test` → **119 passed** end to end; no regressions.
+- ✅ Plan tasks 1–7 all complete; group-element work queue drained to the docs backlog.
+
+## Backlog (post-group-element)
+
+- **Docs**: update `MANUAL_TESTS.md` for the new context-menu behaviour; decide on root scratch files; add a README.
+- **CLI parsing**: consume `--frames N` with its value; reject a missing/non-folder path.
+- **Test hygiene**: move or delete `editor/tests/test_editor_smoke.py`; replace the placeholder and tautological tests.
+- **M3**: wire `apply(op)` into canvas writes, or mark it explicitly unstarted.
+- **Zoom / infinite pane** (I6), **property inspector** (I4).
+- **Inline containers**: render `_render_canvas(child_canvas, container_parent, state, offset=box_pos)` inside a box node, flip `INLINE_CONTAINERS = True`, re-enable container clamping on resize/drag. **Requires a brainstorm before starting.**
 
 ## Later
 
