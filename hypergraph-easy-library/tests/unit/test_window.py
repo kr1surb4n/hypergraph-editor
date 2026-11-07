@@ -968,3 +968,39 @@ def test_destroy_virtual_node_removes_it(tmp_path):
         dpg.destroy_context()
         window._STATE.clear()
         window._STATE.update(saved_state)
+
+
+# Selecting two notes and running the toolbar Add Box must create a real
+# group-box (group_mode + group_id stamps), not a plain hand-made box.
+def test_add_box_creates_a_group_box_for_two_selected_notes(tmp_path, monkeypatch):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import actions, window
+
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = canvas.add_note("a", 10.0, 20.0)
+    note_b = canvas.add_note("b", 60.0, 80.0)
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        tab_state = window._STATE["tabs"]["root"]
+        note_tags = sorted(t for t in tab_state["nodes"] if t.startswith("node-"))
+        assert len(note_tags) == 2, "the two notes should be drawn"
+        real_get_alias = dpg.get_item_alias
+        monkeypatch.setattr(dpg, "get_selected_nodes", lambda editor: list(note_tags))
+        monkeypatch.setattr(dpg, "get_item_alias", lambda item: item if isinstance(item, str) else real_get_alias(item))
+        window._on_add_box()
+        group_id = note_a.data["group_id"]
+        assert group_id is not None, "Add Box must create a group-box for two notes"
+        group = canvas.elements[group_id]
+        assert group.box["group_mode"] == "group"
+        assert sorted(group.members) == sorted([note_a.id, note_b.id])
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)

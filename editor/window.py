@@ -799,8 +799,8 @@ def _on_add_box() -> None:
     places = [tab_state["drawn"][_node_tag(tab_state, element_id)] for element_id in ids]
     x = sum(place[0] for place in places) / len(places)
     y = sum(place[1] for place in places) / len(places)
-    # A hand-made box has no child canvas, so it stays a single node for now.
-    actions.make_box(canvas, ids, "group", x, y)
+    # A toolbar box is a group-box: it names the members and stamps them.
+    actions.make_group_box(canvas, ids, "group", x, y)
     _redraw()
     actions.save_canvas(canvas)
 
