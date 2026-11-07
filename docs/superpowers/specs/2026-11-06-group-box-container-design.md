@@ -1,7 +1,7 @@
 # Group-Element & Container Architecture — Design
 
 **Date:** 2026-11-06  
-**Status:** **approved 2026-11-07** (user). Task 1–2 (model, actions) plus the window group-label fix are implemented (`cfe8844`, `f4b0fda`, `f6a744a`); the three §10 deviations and the two §6 open decisions were ratified at approval time.
+**Status:** **approved 2026-11-07** (user). Tasks 1–7 are implemented (model/actions `cfe8844`+`f4b0fda`, window fixes `f6a744a`/`c110d29`+`8678a22`, context menus `f02525a`, container views `d62a574`, virtual nodes `84bdad6`, final suite `4ebd947`); the three §10 deviations and the two §6 open decisions were ratified at approval time.
 **Repo:** `/home/kris/00___Castle/07__WorkShops/hypergraph`
 
 ---
@@ -122,7 +122,7 @@ Persistence: `Element.to_dict/from_dict` carries `data`/`box` wholesale and pres
   - **Drag-out (ratified 2026-11-07, deviation 4):** member drags are clamped absolutely — a clamp a drag can defeat is not a clamp, so dragging out does NOT clear `data.group_id`. Leaving a group is the explicit `actions.leave_group(canvas, element_id)` (unstamps one member, drops it from the group's `members`, keeps the group), reached from the Task 4 context menu. A member always keeps main-canvas
 coordinates, so "snaps back to main-canvas coordinates" is trivially true.
   - Drag motion is clamped to the group-box's rect; membership beats open-box/bare drag behaviour in `_on_mouse_release`.
-- **Dragging the frame (open bug):** dragging a group-box currently moves only the box (`_on_mouse_release` drags the box element); its members stay behind. Task 3 must make members follow the frame — treated as a bug, since the working tree already made group frames draggable.
+- **Dragging the frame (fixed in Task 3):** dragging a group-box now moves the frame and its members together via `actions.drag_group` (`_on_mouse_release` routes group-box drags there); members follow the frame.
 - Closing the group-box hides its member elements; reopening restores visibility.
 - The group-box never creates a `child_window` or child canvas; `open_container` on a group-box must be rejected once hide/show semantics land (Task 3 remainder).
 - `ungroup_group()` (implemented, `f4b0fda`) dissolves only group-boxes (`is_group_box` guard) and clears each member's `data.group_id`; folder and hand-made boxes are untouchable.
@@ -151,14 +151,14 @@ coordinates, so "snaps back to main-canvas coordinates" is trivially true.
 ## 8. Build order (implementation steps)
 1. ✅ Add model fields (`group_mode`, `group_id`, `canvas_id`) to `Element.box` / `Element.data`.
 2. ✅ Add `Canvas.group_members`, `Canvas.is_group_box`, `Canvas.container_canvas`.
-3. ◑ Extend `editor/actions.py` with `make_group_box` / `ungroup_group` / `take_out` / `put` / `open_container` / `close_container` with guards and directional bridges.
+3. ✅ Extend `editor/actions.py` with `make_group_box` / `ungroup_group` / `take_out` / `put` / `open_container` / `close_container` with guards and directional bridges (`f4b0fda`).
 4. ✅ `_draw_node` group-branch ordering and member-count labelling (`f6a744a`).
-5. ▢ Group-box member rendering inside the frame; **members follow the dragged frame** (open bug).
-6. ▢ Add drag clamping to group-box rect in `_on_mouse_release` / `_on_node_resize`.
-7. ▢ Add group-box context menu (Open/Close/Take Out/Put).
-8. ▢ Add `child_window` + `node_editor` container view for opening boxes/folders.
-9. ▢ Add virtual-node create/destroy (`take-out`, `put` from `data["bridges"]`).
-10. ▢ Run `./tasks.sh test`; green before commit.
+5. ✅ Group-box member rendering inside the frame; **members follow the dragged frame** (Task 3, `c110d29`).
+6. ✅ Add drag clamping to group-box rect in `_on_mouse_release` / `_on_node_resize` (Task 3, `_drag_group_member_with_clamp`).
+7. ✅ Add group-box context menu (Open/Close/Take Out/Put → Close Group / Ungroup / Open Group / Leave Group; Open in Tab / Open Container) (Task 4, `f02525a`).
+8. ✅ Add `child_window` + `node_editor` container view for opening boxes/folders (Task 5, `d62a574`).
+9. ✅ Add virtual-node create/destroy (`take-out`, `put` from `data["bridges"]`) (Task 6, `84bdad6`).
+10. ✅ Run `./tasks.sh test`; green before commit (final: **120 passed**, 2026-11-07).
 
 ---
 
@@ -170,13 +170,14 @@ coordinates, so "snaps back to main-canvas coordinates" is trivially true.
 | Group actions with guards + directional bridges | done | `f4b0fda`, 7 unit tests |
 | Window group label/data-node fix | done | `f6a744a`, 1 unit test |
 | Bridge round-trip through the store | done | `data` carries through `to_dict/from_dict` (no model change needed) |
-| Members follow dragged frame | **open bug** | plan Task 3, review issue 7 |
-| Member drag clamping / drag-out clear | not started | plan Task 3 |
-| Context menus (open in tab / open container / take/put) | not started | plan Task 4 |
-| Container view (`child_window` + `node_editor`) | not started | plan Task 5 |
-| Virtual-node rendering from bridges | not started | plan Task 6 |
+| Members follow dragged frame | done | Task 3, `c110d29` + review fix `8678a22`; `test_dragging_the_group_frame_carries_its_members` |
+| Member drag clamping / clamp-only drag-out | done | Task 3, `_drag_group_member_with_clamp`; drag-out ruling (user, 2026-11-07) = clamp-only + explicit `leave_group` (spec deviation 4) |
+| Context menus (close/open group, leave, open in tab / open container) | done | Task 4, `f02525a`; suite 114 |
+| Container view (`child_window` + `node_editor`) | done | Task 5, `d62a574`; suite 116 |
+| Virtual-node rendering from bridges | done | Task 6, `84bdad6`; suite 119 |
+| Toolbar add-box creates a group-box | done (2026-11-07, review fix) | `fix(editor): toolbar add-box creates a group-box` (`4ebd947`), RED→GREEN test `test_add_box_creates_a_group_box_for_two_selected_notes` |
 
-Suite: **100 passed**; every commit snapshot re-verified green in isolation (90/99/100/100).
+Suite: **120 passed** (`./tasks.sh test`, final tree of the group-element arc); every commit snapshot was re-verified green in isolation (90/99/100/100 across Tasks 1–2, then 105/107 Task 3, 114 Task 4, 116 Task 5, 119 Task 6, 120 Task 7).
 
 ---
 

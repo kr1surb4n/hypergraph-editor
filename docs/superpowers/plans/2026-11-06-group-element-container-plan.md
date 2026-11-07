@@ -76,7 +76,7 @@ git commit -m "feat(canvas): add group-box and container helpers"
 
 **Interfaces:**
 - Consumes: `Canvas.group_members`, `Canvas.is_group_box`, `Canvas.container_canvas`, `Element.box/data`.
-- Produces: `actions.make_group_box(canvas, member_ids, name, x, y) -> str`, `actions.ungroup_group(canvas, group_box_id) -> None`, `actions.take_out(canvas, element_id) -> None`, `actions.put(canvas, element_id, container_box_id) -> None`, `actions.open_container(canvas, box_id) -> None`, `actions.close_container(canvas, container_tag) -> None`.
+- Produces: `actions.make_group_box(canvas, member_ids, name, x, y) -> str`, `actions.ungroup_group(canvas, group_box_id) -> None`, `actions.take_out(canvas, element_id, container_box_id) -> None`, `actions.put(canvas, element_id, container_box_id) -> None`, `actions.open_container(canvas, box_id) -> None`, `actions.close_container(canvas, box_id) -> None`. (Signatures ratified 2026-11-07 after the code review: `take_out` gained the validated `container_box_id`, `close_container` keys on the persisted box id.)
 
 - [x] **Step 1: Write the failing tests.**
 
@@ -219,7 +219,7 @@ def test_close_container_removes_container_view(tmp_path): ...
 
 ### Task 7: Full suite green and final verification
 
-- [ ] Run `./tasks.sh test` and confirm all green.
+- [x] Run `./tasks.sh test` and confirm all green. (Final state of the arc: **120 passed**; the toolbar add-box group fix `4ebd947` was re-verified green.)
 
 ---
 

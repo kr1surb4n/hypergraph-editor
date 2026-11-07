@@ -48,7 +48,7 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
 ## Completed — Group-element Task 7 (full suite green and final verification) (2026-11-07)
 
-- ✅ `./tasks.sh test` → **119 passed** end to end; no regressions.
+- ✅ `./tasks.sh test` → **120 passed** end to end; no regressions (after the toolbar add-box group fix `4ebd947`).
 - ✅ Plan tasks 1–7 all complete; group-element work queue drained to the docs backlog.
 
 ## Backlog (post-group-element)
@@ -78,4 +78,4 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
 ## Blocked
 
-- Nothing. The group-element design was approved 2026-11-07; Tasks 3–6 proceed per the plan.
+- Nothing. The group-element design was approved 2026-11-07; Tasks 3–7 completed and the group-element queue drained.

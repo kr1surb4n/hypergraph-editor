@@ -2,7 +2,7 @@
 
 These need a real window and a human; the automated suite does not replace them, so tick each scenario as you run it.
 
-The fixture's saved canvas gives its nodes rea
+The fixture's saved canvas gives its nodes real positions.
 
 
 ## How to run
@@ -149,14 +149,24 @@ cp -a hypergraph-easy-library/tests/fixture_folder /tmp/opencode/manual-fixture
 
 - Checked on: ____________  result: ____
 
-### Scenario: Right-click a folder box opens it in a tab
+### Scenario: Right-click a folder box opens it in a container view
+
+- **Given** the editor is open on fixture_folder
+- **And** a folder box (e.g. "sub_a") is closed
+- **When** I right-click the folder box
+- **And** I select "Open Container"
+- **Then** a child window hosting a node editor opens showing the folder's child canvas
+- **And** no tab is created
+
+- Checked on: ____________  result: ____
+
+### Scenario: Right-click a folder box opens its child canvas in a tab
 
 - **Given** the editor is open on fixture_folder
 - **And** a folder box (e.g. "sub_a") is closed
 - **When** I right-click the folder box
 - **And** I select "Open in Tab"
 - **Then** a new tab opens showing the folder's child canvas
-- **And** the tab is a container view (child window + node editor), never a nested tab
 
 - Checked on: ____________  result: ____
 
