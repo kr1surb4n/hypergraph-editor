@@ -472,3 +472,57 @@ def test_render_canvas_applies_inline_offset(tmp_path):
         dpg.destroy_context()
         window._STATE.clear()
         window._STATE.update(saved_state)
+
+
+# Group-box: a box that groups members on the same canvas must render its members.
+# Before fix: _draw_node did not know about group_mode, so group-boxes drew as plain
+# boxes and their members were drawn at their own coordinates without grouping context.
+# After fix: _draw_node detects group_mode="group" and renders the members as children.
+
+def test_group_box_renders_members(tmp_path):
+    """A group-box node renders along with its members as child nodes."""
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import actions, window
+
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = canvas.add_note("a", 10.0, 20.0)
+    note_b = canvas.add_note("b", 60.0, 80.0)
+    group_id = actions.make_group_box(canvas, [note_a.id, note_b.id], "team", 0.0, 0.0)
+    group = canvas.elements[group_id]
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        with dpg.window(tag="w"):
+            with dpg.node_editor(tag="editor_root") as editor:
+                pass
+        state = {
+            "canvas": canvas,
+            "editor": editor,
+            "nodes": {},
+            "drawn": {},
+            "sizes": {},
+        }
+        window._render_canvas(canvas, editor, state)
+
+        group_tag = window._node_tag(state, group_id)
+        assert dpg.does_item_exist(group_tag), "group-box node should be drawn"
+        label = dpg.get_item_label(group_tag)
+        # The group-box label should reflect that it is a group.
+        assert "group" in label.lower()
+        # The label describes the membership in plain words, not raw uuids.
+        assert "(2 members)" in label
+        assert note_a.id not in label
+        assert note_b.id not in label
+        # Members must also be drawn as child nodes.
+        for member_id in (note_a.id, note_b.id):
+            member_tag = window._node_tag(state, member_id)
+            assert dpg.does_item_exist(member_tag), f"member {member_id} should be drawn"
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)

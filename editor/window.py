@@ -202,6 +202,11 @@ def _draw_node(element, parent, tab_state: dict, offset: tuple[float, float] = (
     # A note shows its own text; a hand-made box shows its name; others show their path.
     if element.kind == "note":
         text = element.data.get("text", "")
+    elif element.kind == "box" and element.box and element.box.get("group_mode") == "group":
+        # Group-boxes must match before the plain `free:` check: their uri also
+        # starts with `free:`, and their label names the member count instead.
+        members = tab_state["canvas"].group_members(element.id)
+        text = f"{_box_text(element)} ({len(members)} members)"
     elif element.kind == "box" and element.uri.startswith("free:"):
         text = _box_text(element)
     else:
@@ -213,6 +218,8 @@ def _draw_node(element, parent, tab_state: dict, offset: tuple[float, float] = (
         w = element.presentation.w
         h = element.presentation.h
         label = f"▼ {element.kind}: {text} ({int(w)}×{int(h)})"
+    elif element.kind == "box" and element.box and element.box.get("group_mode") == "group":
+        label = f"group: {text}"
     else:
         label = f"{element.kind}: {text}"
     # Use a node with a single static attribute (no connection dots).
@@ -474,7 +481,8 @@ def _on_mouse_release() -> None:
         owner = canvas.owner_of(element_id)
         if owner is not None:
             element = owner.elements[element_id]
-            if element.kind == "box" and element.box and element.box.get("representation") == "open":
+            if (element.kind == "box" and element.box and element.box.get("representation") == "open" or
+                    element.kind == "box" and element.box and element.box.get("group_mode") == "group"):
                 # Drag the box itself.
                 actions.drag(canvas, element_id, dx, dy)
                 tab_state["drawn"][tag] = (x, y)
