@@ -743,7 +743,7 @@ def test_element_menu_items_map_by_element_type(tmp_path):
     assert labels == ["Leave Group"]
 
     labels = [label for label, _ in window._element_menu_items(state, folder_box)]
-    assert labels == ["Open in Tab"]
+    assert labels == ["Open in Tab", "Open Container"]
 
     # A plain hand-made box has no menu: the canvas menu answers instead.
     plain = canvas.elements[hand_box]
@@ -781,6 +781,45 @@ def test_element_context_menu_opens_in_tab(tmp_path):
 
         assert tab_tag in window._STATE["tabs"]
         assert window._STATE["active_tab"] == tab_tag
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+# The menu's Open Container callback opens the folder as a container view
+# (child window + node editor), not a tab.
+def test_element_context_menu_opens_container_view(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+
+        window._show_element_menu(folder_box.id, (10.0, 10.0))
+        assert window._STATE.get("menu_element_id") == folder_box.id
+        for label, callback in window._element_menu_items(
+            window._STATE["tabs"]["root"], folder_box
+        ):
+            if label == "Open Container":
+                callback()
+
+        container_window_tag = f"container-{folder_box.id}"
+        assert dpg.does_item_exist(container_window_tag), "Open Container must create the child window"
+        assert dpg.does_item_exist(f"editor-container-{folder_box.id}"), "Open Container must host a node editor"
+        assert f"tab-{folder_box.id}" not in window._STATE["tabs"], "Open Container must not create a tab"
     finally:
         dpg.destroy_context()
         window._STATE.clear()

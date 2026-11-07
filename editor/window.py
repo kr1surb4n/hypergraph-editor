@@ -862,9 +862,10 @@ def _element_menu_items(state, element) -> list[tuple[str, object]]:
     if element.data and element.data.get("group_id") is not None:
         menu_items.append(("Leave Group", lambda: _leave_group(canvas, element.id)))
         return menu_items
-    # A folder box opens its child canvas in its own tab.
+    # A folder box opens its child canvas as a container view, or in a tab.
     if element.kind == "box" and element.box and canvas.child_canvas(element.id) is not None:
         menu_items.append(("Open in Tab", lambda: _open_box_tab(element.id)))
+        menu_items.append(("Open Container", lambda: _open_container(canvas, element.id)))
         return menu_items
     # Elements without group or container behaviour have no element menu.
     return menu_items
