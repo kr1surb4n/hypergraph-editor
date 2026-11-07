@@ -349,6 +349,7 @@ def _build_root_tab_window(canvas):
         }
     }
     window._STATE["active_tab"] = "root"
+    window._STATE["window_tag"] = "w"
     window._redraw()
     return editor
 
@@ -814,3 +815,64 @@ def test_element_context_menu_leaves_group(tmp_path):
     assert "group_id" not in note_a.data
     assert note_b.data["group_id"] == group_id
     assert group_id in canvas.elements
+
+
+# Opening a container creates a child window + node editor hosting the child canvas.
+def test_open_container_creates_child_window_with_node_editor(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        result = window._open_container(canvas, folder_box.id)
+        assert result is not None, "opening a container must create a view"
+        container_window_tag = f"container-{folder_box.id}"
+        assert dpg.does_item_exist(container_window_tag), "the container view must be a child window"
+        container_editor_tag = f"editor-container-{folder_box.id}"
+        assert dpg.does_item_exist(container_editor_tag), "the container view must host a node editor"
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+# Closing the container destroys the child window + node editor view.
+def test_close_container_removes_container_view(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        assert window._open_container(canvas, folder_box.id) is not None
+        container_window_tag = f"container-{folder_box.id}"
+        assert dpg.does_item_exist(container_window_tag)
+        window._close_container(canvas, folder_box.id)
+        assert not dpg.does_item_exist(container_window_tag), "closing must destroy the view"
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)

@@ -11,7 +11,7 @@ from editor import actions
 
 # Per-tab state: tab_tag -> {canvas, editor, nodes, drawn, sizes, box_id, owner_canvas, parent_tab}.
 # canvas is what the tab shows; owner_canvas holds box_id (box tabs only).
-_STATE = {"tabs": {}, "active_tab": None}
+_STATE = {"tabs": {}, "active_tab": None, "window_tag": None}
 
 # Inline containers are the next step; tabs keep open boxes as single nodes for now.
 INLINE_CONTAINERS = False
@@ -137,6 +137,71 @@ def _close_tab(tab_tag: str) -> None:
 # Build a short label for a box, using its name when it has one.
 def _box_text(box) -> str:
     return box.data.get("name") or box.uri
+
+
+# Container views: box_id -> {window_tag, editor, canvas}.
+# A container view is a child window hosting a box's child canvas; it is not a tab.
+_CONTAINER_VIEWS: dict[str, dict] = {}
+
+
+# Open a container view: a child window + node editor hosting the box's child canvas.
+def _open_container(canvas: Canvas, box_id: str) -> str | None:
+    # A container is a real folder box; groups and unknown ids have no child canvas.
+    child_canvas = canvas.container_canvas(box_id)
+    if child_canvas is None:
+        # Not a container: there is nothing to host a view for.
+        return None
+    tab_state = _get_active_tab_state()
+    if tab_state is None:
+        return None
+    window_tag = f"container-{box_id}"
+    if dpg.does_item_exist(window_tag):
+        # The view already exists; refresh it through the stored state.
+        view = _CONTAINER_VIEWS.get(box_id)
+        if view is not None:
+            _render_container(view)
+            return window_tag
+    parent_tag = _STATE.get("window_tag")
+    with dpg.child_window(parent=parent_tag, tag=window_tag) as container_parent:
+        with dpg.node_editor(tag=f"editor-container-{box_id}") as container_editor:
+            container_state = {
+                "canvas": child_canvas,
+                "editor": container_editor,
+                "nodes": {},
+                "drawn": {},
+                "sizes": {},
+            }
+            _render_container(container_state)
+    _CONTAINER_VIEWS[box_id] = {
+        "window_tag": window_tag,
+        "editor": container_editor,
+        "canvas": child_canvas,
+    }
+    # Mark the box open on the canvas that owns it, then persist the change.
+    actions.open_container(canvas, box_id)
+    actions.save_canvas(canvas)
+    return window_tag
+
+
+# Render one container's child canvas into the container's node editor.
+def _render_container(container_state: dict) -> None:
+    # Redraw the hosted child canvas into the container editor.
+    editor = container_state["editor"]
+    canvas = container_state["canvas"]
+    container_state["nodes"].clear()
+    container_state["drawn"].clear()
+    container_state["sizes"].clear()
+    _render_canvas(canvas, editor, container_state)
+
+
+# Close a container view: destroy the child window, then mark the box closed.
+def _close_container(canvas: Canvas, box_id: str) -> None:
+    # Destroy the hosted view when one is open, then mark the box closed.
+    view = _CONTAINER_VIEWS.pop(box_id, None)
+    if view is not None and dpg.does_item_exist(view["window_tag"]):
+        dpg.delete_item(view["window_tag"])
+    actions.close_container(canvas, box_id)
+    actions.save_canvas(canvas)
 
 
 # Open a box in a tab that shows the box's own child canvas.
@@ -863,6 +928,8 @@ def open_canvas(folder: Path) -> str:
                 # Tabs close natively; _reconcile_tabs() cleans state on the
                 # next interaction (DearPyGUI 2.x has no close callback).
     dpg.set_primary_window(window_tag, True)
+    # Remember the primary window tag so container views can host inside it.
+    _STATE["window_tag"] = window_tag
     # Right-clicking the canvas offers the same action as the toolbar button.
     _build_context_menus()
     # Global handlers live in one registry: right-click opens the menu, a release ends a drag.
