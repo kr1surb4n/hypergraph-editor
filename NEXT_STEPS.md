@@ -32,11 +32,17 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - ✅ Hide/show landed with the context menu work: new groups start open; closing a group hides its members via `Canvas.visible`
 - ✅ Task 4 complete: `./tasks.sh test` → 114 passed (commits `09ae821..f02525a`)
 
-## Now — Task 5 (container views: child_window + node_editor)
+## Completed — Group-element Task 5 (container views), no tabs in child windows (2026-11-07)
 
-1. **Container views** (plan Task 5): open folder boxes render their child
-   canvas inline (`_render_canvas(child_canvas, container_parent, state,
-   offset=box_pos)`) or in a tab (`_open_box_tab`); flip `INLINE_CONTAINERS`.
+- ✅ `_open_container` creates a child window + node editor hosting the box's child canvas
+- ✅ `_render_container` redraws a hosted child canvas into the container editor
+- ✅ `_close_container` destroys the view and marks the box closed
+- ✅ Task 5 complete: `./tasks.sh test` → 116 passed (commit `d62a574`)
+
+## Now — Task 6 (virtual nodes: take-out / put)
+
+1. **Virtual nodes** (plan Task 6): `_take_out` / `_put` create/destroy virtual
+   nodes that bridge a real element to a container without moving it.
 2. **CLI parsing** — consume `--frames N` with its value; reject a missing/non-folder path.
 3. **Test hygiene** — move or delete `editor/tests/test_editor_smoke.py`; replace the placeholder and tautological tests.
 4. **M3** — wire `apply(op)` into canvas writes, or mark it explicitly unstarted.

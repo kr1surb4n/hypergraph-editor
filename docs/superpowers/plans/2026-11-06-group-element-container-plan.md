@@ -178,7 +178,7 @@ def test_element_context_menu_opens_container(tmp_path): ...
 - Consumes: `_render_canvas`, `Canvas.container_canvas`, `actions.open_container`, `actions.close_container`.
 - Produces: `child_window` + `node_editor` container view; open/close.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
 ```python
 # hypergraph-easy-library/tests/unit/test_window.py
@@ -186,13 +186,13 @@ def test_open_container_creates_child_window_with_node_editor(tmp_path): ...
 def test_close_container_removes_container_view(tmp_path): ...
 ```
 
-- [ ] **Step 2: Run test to verify it fails.**
+- [x] **Step 2: Run test to verify it fails.**
 
-- [ ] **Step 3: Implement container open/close.**
+- [x] **Step 3: Implement container open/close.** (`_open_container` child window + `_render_container` node editor; `_close_container` destroys view)
 
-- [ ] **Step 4: Run tests to make them pass.**
+- [x] **Step 4: Run tests to make them pass.** (116 passed)
 
-- [ ] **Step 5: Commit.**
+- [x] **Step 5: Commit.** — `d62a574` `feat(editor): container view as child window with node editor`
 
 ---
 
