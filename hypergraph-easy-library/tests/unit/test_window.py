@@ -526,3 +526,81 @@ def test_group_box_renders_members(tmp_path):
         dpg.destroy_context()
         window._STATE.clear()
         window._STATE.update(saved_state)
+
+
+# Dragging a group frame on the root tab must carry its members with it.
+def test_dragging_the_group_frame_carries_its_members(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import actions, window
+
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = canvas.add_note("a", 10.0, 20.0)
+    note_b = canvas.add_note("b", 60.0, 80.0)
+    group_id = actions.make_group_box(canvas, [note_a.id, note_b.id], "team", 0.0, 0.0)
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        tab_state = window._STATE["tabs"]["root"]
+        group_tag = window._node_tag(tab_state, group_id)
+        assert dpg.does_item_exist(group_tag)
+
+        # Simulate the drag: the node editor moved the frame 30 right, 40 down.
+        dpg.set_item_pos(group_tag, [30.0, 40.0])
+
+        window._on_mouse_release()
+
+        assert canvas.elements[group_id].presentation.x == 30.0
+        assert canvas.elements[group_id].presentation.y == 40.0
+        assert canvas.elements[note_a.id].presentation.x == 40.0
+        assert canvas.elements[note_a.id].presentation.y == 60.0
+        assert canvas.elements[note_b.id].presentation.x == 90.0
+        assert canvas.elements[note_b.id].presentation.y == 120.0
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+# A member dragged past the group rect must stay inside the group rect.
+def test_drag_inside_group_box_clamps(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import actions, window
+    from hypergraph_easy.model import Presentation
+
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = canvas.add_note("a", 10.0, 20.0)
+    note_b = canvas.add_note("b", 60.0, 80.0)
+    group_id = actions.make_group_box(canvas, [note_a.id, note_b.id], "team", 0.0, 0.0)
+    group = canvas.elements[group_id]
+    note_a.presentation = Presentation(x=10.0, y=20.0, w=60.0, h=40.0)
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        tab_state = window._STATE["tabs"]["root"]
+        note_tag = window._node_tag(tab_state, note_a.id)
+        assert tab_state["nodes"][note_tag] == note_a.id
+
+        # Simulate a drag far beyond the group's right border.
+        dpg.set_item_pos(note_tag, [500.0, 200.0])
+
+        window._on_mouse_release()
+
+        # The member is clamped inside the group's rect.
+        assert 0.0 <= note_a.presentation.x <= group.presentation.w - note_a.presentation.w
+        assert 0.0 <= note_a.presentation.y <= group.presentation.h - note_a.presentation.h
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)

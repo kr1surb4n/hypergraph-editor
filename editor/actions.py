@@ -163,9 +163,25 @@ def put(canvas: Canvas, element_id: str, container_box_id: str) -> None:
     _bridge(canvas, element_id, container_box_id, "in")
 
 
+# Drag a group-box as one unit: the frame and all its members move by the
+# same delta, because members do not store an offset inside the frame.
+def drag_group(canvas: Canvas, group_box_id: str, dx: float, dy: float) -> None:
+    owner = canvas.owner_of(group_box_id)
+    if owner is None:
+        raise KeyError(group_box_id)
+    drag(canvas, group_box_id, dx, dy)
+    # Members live on the same canvas (make_group_box enforces this), so the
+    # same delta is right for every one of them.
+    for member in canvas.group_members(group_box_id):
+        drag(canvas, member.id, dx, dy)
+
+
 # Open a container view: the GUI creates a child_window + node_editor for the
 # box's child canvas. This action only marks the box open on its owner canvas.
+# A group-box is not a container: it has no child canvas to host a view for.
 def open_container(canvas: Canvas, box_id: str) -> None:
+    if canvas.is_group_box(box_id):
+        raise ValueError(f"{box_id} is not a container")
     canvas.open(box_id)
 
 

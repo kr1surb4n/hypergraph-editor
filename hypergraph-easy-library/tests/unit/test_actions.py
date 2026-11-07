@@ -343,3 +343,33 @@ def test_make_group_box_rejects_members_from_another_canvas(tmp_path):
     # Nothing was created and no member was stamped.
     main_note = c.element(main_note.id)
     assert "group_id" not in main_note.data
+
+# A group-box must be dragged as one unit: frame and members move together.
+def test_drag_group_moves_the_frame_and_its_members(tmp_path):
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = c.add_note("a", 10.0, 20.0)
+    note_b = c.add_note("b", 60.0, 80.0)
+    group_id = actions.make_group_box(c, [note_a.id, note_b.id], "team", 0.0, 0.0)
+
+    actions.drag_group(c, group_id, 30.0, 40.0)
+
+    assert c.elements[group_id].presentation.x == 30.0
+    assert c.elements[group_id].presentation.y == 40.0
+    assert note_a.presentation.x == 40.0
+    assert note_a.presentation.y == 60.0
+    assert note_b.presentation.x == 90.0
+    assert note_b.presentation.y == 120.0
+
+
+# A group-box is not a container: open_container must refuse it, because
+# groups have no child canvas to host a container view for.
+def test_open_container_rejects_a_group_box(tmp_path):
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = c.add_note("a", 0, 0)
+    note_b = c.add_note("b", 0, 0)
+    group_id = actions.make_group_box(c, [note_a.id, note_b.id], "team", 0.0, 0.0)
+
+    with pytest.raises(ValueError):
+        actions.open_container(c, group_id)
+    # The group is untouched by the refusal.
+    assert c.elements[group_id].box.get("representation") == "closed"

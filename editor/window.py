@@ -483,10 +483,27 @@ def _on_mouse_release() -> None:
             element = owner.elements[element_id]
             if (element.kind == "box" and element.box and element.box.get("representation") == "open" or
                     element.kind == "box" and element.box and element.box.get("group_mode") == "group"):
-                # Drag the box itself.
-                actions.drag(canvas, element_id, dx, dy)
+                # A group-box is one unit: the frame carries its members.
+                if element.box.get("group_mode") == "group":
+                    actions.drag_group(canvas, element_id, dx, dy)
+                else:
+                    actions.drag(canvas, element_id, dx, dy)
                 tab_state["drawn"][tag] = (x, y)
                 _redraw()
+                actions.save_canvas(canvas)
+                continue
+            # A member of a group-box stays inside the group rect on release.
+            group_id = element.data.get("group_id") if element.data else None
+            group = owner.elements.get(group_id) if group_id else None
+            if group is not None and group.kind == "box" and group.box:
+                # A snapped-back release must repaint the node inside the rect.
+                escaped = _drag_group_member_with_clamp(canvas, element, group, dx, dy)
+                tab_state["drawn"][tag] = (
+                    element.presentation.x,
+                    element.presentation.y,
+                )
+                if escaped:
+                    _redraw()
                 actions.save_canvas(canvas)
                 continue
             # In inline mode, keep a child inside the box that draws it.
@@ -502,6 +519,32 @@ def _on_mouse_release() -> None:
         actions.drag(canvas, element_id, dx, dy)
         tab_state["drawn"][tag] = (x, y)
         actions.save_canvas(canvas)
+
+
+# Drag a member of a group-box, clamping its final position to the group's
+# rect. Group members keep absolute canvas coordinates, so the clamp works
+# in the same coordinate space. Returns True when the clamp changed the
+# dragged position (a snapped-back release needs a redraw).
+def _drag_group_member_with_clamp(canvas, element, group, dx, dy) -> bool:
+    # Proposed new position from the raw drag delta.
+    new_x = element.presentation.x + dx
+    new_y = element.presentation.y + dy
+    # Group interior, leaving room for the member's own size.
+    gw, gh = group.presentation.w, group.presentation.h
+    ew, eh = element.presentation.w, element.presentation.h
+    min_x, max_x = group.presentation.x, group.presentation.x + gw - ew
+    min_y, max_y = group.presentation.y, group.presentation.y + gh - eh
+    # A member bigger than the group centers itself on the group.
+    if max_x < min_x:
+        max_x = min_x = group.presentation.x + (gw - ew) / 2
+    if max_y < min_y:
+        max_y = min_y = group.presentation.y + (gh - eh) / 2
+    # Clamp the proposal into the interior and apply the clamped delta.
+    clamped_x = max(min_x, min(new_x, max_x))
+    clamped_y = max(min_y, min(new_y, max_y))
+    actions.drag(canvas, element.id, clamped_x - element.presentation.x, clamped_y - element.presentation.y)
+    # Only a release the clamp snapped back needs the view redrawn.
+    return (clamped_x, clamped_y) != (new_x, new_y)
 
 
 def _find_container_box(canvas: Canvas, element_id: str) -> str | None:
