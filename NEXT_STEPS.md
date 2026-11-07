@@ -26,15 +26,24 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - ✅ Plan deviations ratified in the plan doc (take_out / close_container signatures, directional bridge format)
 - ✅ Task 3 review expectations recorded in the plan: dragged frame must carry members; clamping; `open_container` rejecting groups
 
-## Now — Group-element Task 3 remainder
+## Now — Task 4 (context menus), one decision first
 
-1. **Members follow the dragged group frame** — `_on_mouse_release` currently moves only the box.
-2. **Member drag clamping** inside the group rect (`test_drag_inside_group_box_clamps`).
-3. **`open_container` rejects group-boxes** once hide/show semantics exist.
-4. **CLI parsing** — consume `--frames N` with its value; reject a missing/non-folder path.
-5. **Test hygiene** — move or delete `editor/tests/test_editor_smoke.py`; replace the placeholder and tautological tests.
-6. **M3** — wire `apply(op)` into canvas writes, or mark it explicitly unstarted.
-7. **Docs** — refresh `MANUAL_TESTS.md` for tabs; decide on root scratch files; add a README.
+0. **User decision needed: drag-out semantics.** The executor clamped member
+   drags to the group rect (a clamp a drag can defeat is not a clamp), but the
+   approved spec also says "dragging out ... clears data.group_id". And no
+   single-member exit exists: `take_out` requires a real container, so it
+   cannot exit a group. Choose: (a) keep clamp-only and add an explicit
+   `leave_group` action + context menu item, or (b) make an escape drag clear
+   membership, or (c) keep the clamp and only ever dissolve whole groups.
+1. **Context menus** (plan Task 4): element menu = Open in tab / Open container /
+   Close / Take Out / Put; canvas menu = Add Note; group menu may need the
+   exit action from the decision above.
+2. Hide/show semantics for groups (close hides members) land with the context
+   menu work (declined-item ruling).
+3. **CLI parsing** — consume `--frames N` with its value; reject a missing/non-folder path.
+4. **Test hygiene** — move or delete `editor/tests/test_editor_smoke.py`; replace the placeholder and tautological tests.
+5. **M3** — wire `apply(op)` into canvas writes, or mark it explicitly unstarted.
+6. **Docs** — refresh `MANUAL_TESTS.md` for tabs; decide on root scratch files; add a README.
 
 ## Later
 

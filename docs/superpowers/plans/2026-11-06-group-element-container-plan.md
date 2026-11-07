@@ -126,21 +126,15 @@ def test_take_out_does_not_move_real_element_but_creates_bridge(tmp_path): ...
 - Consumes: `Canvas.group_members`, `Canvas.is_group_box`, `_render_canvas`, `_draw_node`, `_on_mouse_release`, `_on_node_resize`.
 - Produces: group-box member rendering, drag clamp, drag out.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.** (`test_group_box_draws_members` landed earlier as `test_group_box_renders_members`; `test_drag_inside_group_box_clamps` and frame-carry/rejection tests added 2026-11-07)
 
-```python
-# hypergraph-easy-library/tests/unit/test_window.py
-def test_group_box_draws_members(tmp_path): ...
-def test_drag_inside_group_box_clamps(tmp_path): ...
-```
+- [x] **Step 2: Run test to verify it fails.** (4 failed / 101 passed before implementation; 2 follow-up tests failed again before `8678a22`)
 
-- [ ] **Step 2: Run test to verify it fails.**
+- [x] **Step 3: Implement drawing + clamping.** (`drag_group`, window routes, `_drag_group_member_with_clamp`, `open_container` rejection; review fix: membership beats the open-box branch)
 
-- [ ] **Step 3: Implement drawing + clamping.**
+- [x] **Step 4: Run tests to make them pass.** (105 → 107 green after review fixes)
 
-- [ ] **Step 4: Run tests to make them pass.**
-
-- [ ] **Step 5: Commit.**
+- [x] **Step 5: Commit.** — `c110d29` + review-fix `8678a22`; ledger carries the clamp-only drag-out ruling pending a user decision before Task 4.
 
 ---
 

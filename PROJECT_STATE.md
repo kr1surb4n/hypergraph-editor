@@ -8,6 +8,8 @@ High-level progress. Updated after every logical change.
 
 **Group-element Task 1/2 complete (2026-11-07).** A second review of the tab-first commit plus the then-uncommitted group work returned "with fixes"; all eight Important findings are fixed and the tree is split into per-task commits (`cfe8844`, `f4b0fda`, `f6a744a`, `a66dd37`). Group-box model helpers, guarded group actions with directional `{"container", "direction"}` bridges, and the window group-branch fix are in. 100 tests green; every commit snapshot re-verified isolated. Task 3 remainder (members follow dragged frame, clamping, `open_container` rejecting groups) is queued in the plan's Task 3 notes.
 
+**Group-element Task 3 complete (2026-11-07, `c110d29`+`8678a22`).** Design approved (self-stamp kept; `container_canvas` quiet). Dragging a group frame now carries its members; member drags clamp to the group rect (membership beats the open-box branch after the review fix); `open_container` rejects group-boxes. 107 tests green. **Open user decision for Task 4:** drag-out semantics — the executor's clamp-only ruling vs spec §7.1's drag-out-clears-membership; single-member exit has no mechanism either way (`take_out` requires a real container).
+
 ## Progress
 
 - [x] Handoff material read (`docs/colibri-chat.json`, `current-results.txt`, `my-last-question.md`)
