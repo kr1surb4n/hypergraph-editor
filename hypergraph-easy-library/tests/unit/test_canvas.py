@@ -169,3 +169,56 @@ def test_child_canvas_returns_the_folder_canvas(tmp_path):
     )
     c.elements[free.id] = free
     assert c.child_canvas(free.id) is None
+
+
+# Group-box helpers: list the members of a group-box and detect group mode.
+def test_group_members_returns_only_members_of_group(tmp_path):
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = c.add_note("a", 0, 0)
+    note_b = c.add_note("b", 0, 0)
+    group = Element(
+        id="group-1",
+        kind="box",
+        uri="free:group-1",
+        presentation=Presentation(x=0.0, y=0.0, w=200.0, h=120.0),
+        members=[note_a.id, note_b.id],
+        box={"mode": "frame", "representation": "closed", "canvas_id": None, "group_mode": "group"},
+        data={"name": "team", "group_id": "group-1"},
+    )
+    c.elements[group.id] = group
+    note_a.data["group_id"] = "group-1"
+    note_b.data["group_id"] = "group-1"
+
+    members = c.group_members(group.id)
+    ids = {m.id for m in members}
+    assert ids == {note_a.id, note_b.id}
+    assert c.is_group_box(group.id) is True
+    assert c.is_group_box(note_a.id) is False
+    assert c.is_group_box("no-such-id") is False
+
+
+def test_container_canvas_returns_child_for_folder_box(tmp_path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "child.txt").write_text("x")
+    save(Canvas.build(sub))
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    box = c.element("sub")
+
+    child = c.container_canvas(box.id)
+
+    assert child is not None
+    assert child.folder.resolve() == sub.resolve()
+    assert child.element("child.txt").uri == "child.txt"
+
+    # A group-box has no child canvas behind it.
+    group = Element(
+        id="group-1",
+        kind="box",
+        uri="free:group-1",
+        presentation=Presentation(),
+        box={"mode": "frame", "representation": "closed", "canvas_id": None, "group_mode": "group"},
+        data={"name": "team"},
+    )
+    c.elements[group.id] = group
+    assert c.container_canvas(group.id) is None

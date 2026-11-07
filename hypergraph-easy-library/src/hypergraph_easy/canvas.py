@@ -213,6 +213,33 @@ class Canvas:
         self.loaded[child.canvas_id] = child
         return child
 
+    # Return the canvas a folder box points at; None for group-boxes.
+    def container_canvas(self, box_id: str) -> "Canvas | None":
+        return self.child_canvas(box_id)
+
+    # True when the element is a group-box (a box used only to group others).
+    def is_group_box(self, element_id: str) -> bool:
+        owner = self.owner_of(element_id)
+        if owner is None:
+            return False
+        box = owner.elements[element_id]
+        if box.kind != "box" or not box.box:
+            return False
+        return box.box.get("group_mode") == "group"
+
+    # Elements whose data.group_id points at this group-box.
+    def group_members(self, group_box_id: str) -> list[Element]:
+        if not self.is_group_box(group_box_id):
+            return []
+        owner = self.owner_of(group_box_id)
+        if owner is None:
+            return []
+        return [
+            el
+            for el in owner.elements.values()
+            if el.data.get("group_id") == group_box_id and el.id != group_box_id
+        ]
+
     # List what the user can see right now.
     # include_children=True expands open boxes inline (container view).
     # include_children=False keeps them as single nodes (tab view).
