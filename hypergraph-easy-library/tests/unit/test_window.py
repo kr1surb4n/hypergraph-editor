@@ -876,3 +876,95 @@ def test_close_container_removes_container_view(tmp_path):
         dpg.destroy_context()
         window._STATE.clear()
         window._STATE.update(saved_state)
+
+
+# Taking an element out creates a virtual node that bridges back to the real one.
+def test_take_out_creates_a_virtual_node(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import actions, window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+    actions.open_container(canvas, folder_box.id)
+    child_canvas = canvas.container_canvas(folder_box.id)
+    element = child_canvas.element("c.txt")
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        virtual_tag = window._take_out(canvas, element.id, folder_box.id)
+        assert virtual_tag is not None, "taking out must create a virtual node"
+        assert dpg.does_item_exist(virtual_tag)
+        # The bridge records the container and the direction.
+        assert element.data["bridges"] == [{"container": folder_box.id, "direction": "out"}]
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+# Putting an element into a container creates the virtual node inside its view.
+def test_put_creates_a_virtual_node_in_the_container_view(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import actions, window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note = canvas.add_note("a", 0, 0)
+    folder_box = canvas.element("sub")
+    actions.open_container(canvas, folder_box.id)
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        window._open_container(canvas, folder_box.id)
+        virtual_tag = window._put(canvas, note.id, folder_box.id)
+        assert virtual_tag is not None, "putting must create a virtual node in the view"
+        assert dpg.does_item_exist(virtual_tag)
+        # The virtual node points at the real element it bridges to.
+        assert virtual_tag == f"virtual-{note.id}"
+        assert note.data["bridges"] == [{"container": folder_box.id, "direction": "in"}]
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+# Destroying a virtual node removes it from the canvas.
+def test_destroy_virtual_node_removes_it(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        virtual_tag = window._create_virtual_node("editor_root", "elem-1")
+        assert dpg.does_item_exist(virtual_tag)
+        window._destroy_virtual_node(virtual_tag)
+        assert not dpg.does_item_exist(virtual_tag)
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)

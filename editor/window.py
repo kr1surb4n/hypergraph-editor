@@ -204,6 +204,43 @@ def _close_container(canvas: Canvas, box_id: str) -> None:
     actions.save_canvas(canvas)
 
 
+# Create a virtual node: a DPG node whose user_data points at a real element.
+def _create_virtual_node(editor_tag: str, element_id: str, label: str | None = None) -> str:
+    # Build the DPG node that visually bridges to the real element.
+    tag = f"virtual-{element_id}"
+    with dpg.node(parent=editor_tag, tag=tag, user_data=element_id, label=label or f"virtual: {element_id}") as node:
+        pass
+    return tag
+
+
+# Destroy a virtual node: remove the DPG node that bridged a real element.
+def _destroy_virtual_node(tag: str) -> None:
+    # Remove the virtual node and forget its visual.
+    dpg.delete_item(tag)
+
+
+# Take out: create the virtual node that shows a real element outside its container.
+def _take_out(canvas: Canvas, element_id: str, container_box_id: str) -> str | None:
+    # Create the bridge's virtual node on the main canvas, then record the bridge.
+    tab_state = _get_active_tab_state()
+    virtual_tag = None
+    if tab_state is not None:
+        virtual_tag = _create_virtual_node(tab_state["editor"], element_id)
+    actions.take_out(canvas, element_id, container_box_id)
+    return virtual_tag
+
+
+# Put: create the virtual node inside a container view for a real element.
+def _put(canvas: Canvas, element_id: str, container_box_id: str) -> str | None:
+    # Create the bridge's virtual node inside the container view, then record it.
+    view = _CONTAINER_VIEWS.get(container_box_id)
+    virtual_tag = None
+    if view is not None:
+        virtual_tag = _create_virtual_node(view["editor"], element_id, label=f"virtual: {element_id}")
+    actions.put(canvas, element_id, container_box_id)
+    return virtual_tag
+
+
 # Open a box in a tab that shows the box's own child canvas.
 # Reopening an existing tab switches to it instead of creating a duplicate.
 def _open_box_tab(box_id: str) -> str | None:
