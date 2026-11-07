@@ -528,6 +528,97 @@ def test_group_box_renders_members(tmp_path):
         window._STATE.update(saved_state)
 
 
+# A member that is itself an open box still belongs to the group and must
+# be clamped — membership beats the open-box drag behaviour.
+def test_drag_inside_group_box_clamps_an_open_box_member(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import actions, window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+    actions.open_box(canvas, folder_box.id)
+    note_a = canvas.add_note("a", 10.0, 20.0)
+    group_id = actions.make_group_box(canvas, [folder_box.id, note_a.id], "team", 0.0, 0.0)
+    group = canvas.elements[group_id]
+    folder_box.presentation.w, folder_box.presentation.h = 60.0, 40.0
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        tab_state = window._STATE["tabs"]["root"]
+        box_tag = window._node_tag(tab_state, folder_box.id)
+        assert tab_state["nodes"][box_tag] == folder_box.id
+
+        # Simulate a drag far beyond the group's borders.
+        dpg.set_item_pos(box_tag, [500.0, 200.0])
+
+        window._on_mouse_release()
+
+        # The open box member is clamped inside the group's rect.
+        assert 0.0 <= folder_box.presentation.x <= group.presentation.w - folder_box.presentation.w
+        assert 0.0 <= folder_box.presentation.y <= group.presentation.h - folder_box.presentation.h
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+# A stale cross-canvas group_id must not clamp: the member's own canvas has
+# no group with that id, so it drags freely.
+def test_member_with_cross_canvas_group_id_is_not_clamped(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import actions, window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    # A well-formed group on the first canvas, then a fake stamp on the child.
+    fake_group_id = str(uuid.uuid4())
+    note_a = canvas.add_note("a", 0, 0)
+    note_b = canvas.add_note("b", 0, 0)
+    actions.make_group_box(canvas, [note_a.id, note_b.id], "team", 0.0, 0.0)
+    child_box = canvas.element("sub")
+    actions.open_box(canvas, child_box.id)
+    child = canvas.container_canvas(child_box.id)
+    child_note = child.element("c.txt")
+    child_note.presentation.w, child_note.presentation.h = 60.0, 40.0
+    child_note.data["group_id"] = fake_group_id
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        window._open_box_tab(child_box.id)
+        tab_state = window._STATE["tabs"][f"tab-{child_box.id}"]
+        note_tag = window._node_tag(tab_state, child_note.id)
+        assert tab_state["nodes"][note_tag] == child_note.id
+
+        # Drag the child note far beyond any plausible rect.
+        dpg.set_item_pos(note_tag, [800.0, 600.0])
+
+        window._on_mouse_release()
+
+        # No group with that id on the child canvas: free drag, no clamp.
+        assert child_note.presentation.x == 800.0
+        assert child_note.presentation.y == 600.0
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
 # Dragging a group frame on the root tab must carry its members with it.
 def test_dragging_the_group_frame_carries_its_members(tmp_path):
     import uuid

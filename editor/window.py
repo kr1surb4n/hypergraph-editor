@@ -481,21 +481,17 @@ def _on_mouse_release() -> None:
         owner = canvas.owner_of(element_id)
         if owner is not None:
             element = owner.elements[element_id]
-            if (element.kind == "box" and element.box and element.box.get("representation") == "open" or
-                    element.kind == "box" and element.box and element.box.get("group_mode") == "group"):
+            if element.kind == "box" and element.box and element.box.get("group_mode") == "group":
                 # A group-box is one unit: the frame carries its members.
-                if element.box.get("group_mode") == "group":
-                    actions.drag_group(canvas, element_id, dx, dy)
-                else:
-                    actions.drag(canvas, element_id, dx, dy)
-                tab_state["drawn"][tag] = (x, y)
+                actions.drag_group(canvas, element_id, dx, dy)
                 _redraw()
                 actions.save_canvas(canvas)
                 continue
-            # A member of a group-box stays inside the group rect on release.
+            # Membership beats box-ness: any member of a group-box — folder,
+            # hand-made box or note — stays inside the group rect on release.
             group_id = element.data.get("group_id") if element.data else None
             group = owner.elements.get(group_id) if group_id else None
-            if group is not None and group.kind == "box" and group.box:
+            if group is not None and canvas.is_group_box(group.id):
                 # A snapped-back release must repaint the node inside the rect.
                 escaped = _drag_group_member_with_clamp(canvas, element, group, dx, dy)
                 tab_state["drawn"][tag] = (
@@ -504,6 +500,12 @@ def _on_mouse_release() -> None:
                 )
                 if escaped:
                     _redraw()
+                actions.save_canvas(canvas)
+                continue
+            if element.kind == "box" and element.box and element.box.get("representation") == "open":
+                # Drag the open box itself.
+                actions.drag(canvas, element_id, dx, dy)
+                _redraw()
                 actions.save_canvas(canvas)
                 continue
             # In inline mode, keep a child inside the box that draws it.
