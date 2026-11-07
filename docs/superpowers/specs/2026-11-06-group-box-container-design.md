@@ -1,7 +1,7 @@
 # Group-Element & Container Architecture — Design
 
 **Date:** 2026-11-06  
-**Status:** draft — awaiting approval. Task 1–2 (model, actions) plus the window group-label fix are **implemented** (2026-11-07, commits `cfe8844`, `f4b0fda`, `f6a744a`); deviations from this text are recorded in §10 and the plan's Task 2 section.  
+**Status:** **approved 2026-11-07** (user). Task 1–2 (model, actions) plus the window group-label fix are implemented (`cfe8844`, `f4b0fda`, `f6a744a`); the three §10 deviations and the two §6 open decisions were ratified at approval time.
 **Repo:** `/home/kris/00___Castle/07__WorkShops/hypergraph`
 
 ---
@@ -94,7 +94,7 @@ Nodes are DPG nodes dragged via existing mouse handlers; connections are virtual
 ### 6.1 `Element.box` / `Element.data` additions (implemented, `cfe8844`/`f4b0fda`)
 New optional keys on a `box` element:
 - `box["group_mode"]`: `"frame"` (default, normal box) or `"group"` (group-box hide/show mode).
-- `data["group_id"]`: id of the group-box this element belongs to, when it is contained by a group-box on the real canvas. The group-box element itself also carries its own id here (and in `box["group_id"]`), which is redundant with `element.id` but convenient for "am I in my own group?" checks; predicate code uses `data.group_id == element_id != group_box_id` style checks — **open decision: keep or drop the self-stamp** (review Minor).
+- `data["group_id"]`: id of the group-box this element belongs to, when it is contained by a group-box on the real canvas. The group-box element itself also carries its own id here (and in `box["group_id"]`), which is redundant with `element.id` but convenient for "am I in my own group?" checks; predicate code uses `data.group_id == element_id != group_box_id` style checks. **Decided 2026-11-07: keep the self-stamp.**
 
 Membership truth: `group_members()` derives membership from `data.group_id`, so the group box's `members` list and the stamps must never diverge. `make_group_box()` enforces this: it validates every member lives on the same canvas up-front, and cleans the old group's `members` list when a member is stolen.
 
@@ -106,7 +106,7 @@ New optional keys for container views:
 ### 6.2 `Canvas` API additions (implemented, `cfe8844`)
 - `Canvas.group_members(group_box_id) -> list[Element]` — elements whose `data.group_id == group_box_id`; `[]` for unknown ids or non-group boxes. Excludes the group box itself.
 - `Canvas.is_group_box(element_id) -> bool` — true if element is a box with `box.group_mode == "group"`.
-- `Canvas.container_canvas(box_id) -> Canvas | None` — the child canvas a box/folder points to. Currently a public alias of `child_canvas`: returns `None` for a hand-made/group box, raises `KeyError` for an unknown id — **open decision: make it the quiet `None`-returning face the name implies** (review Minor; siblings return `None`/`[]`).
+- `Canvas.container_canvas(box_id) -> Canvas | None` — the child canvas a box/folder points to. **Quiet face (decided 2026-11-07, `11294c3`):** returns `None` for unknown ids, non-box elements, and hand-made/group boxes; the strict `child_canvas` remains internal. Siblings already returned `None`/`[]`.
 
 Persistence: `Element.to_dict/from_dict` carries `data`/`box` wholesale and preserves unknown keys, so all of the above round-trip through the `.canvas/` sidecars with no store changes needed (verified).
 
@@ -196,4 +196,4 @@ Recorded after the second code review; these are deliberate, not drift:
 
 ---
 
-**Approval requested:** Reply with approval, corrections, or objections. Tasks 1–2 are already implemented with the deviations in §10 ratified; anything not listed there may still change this document before build-out of Tasks 3–6.
+**Approved 2026-11-07** (user): "1. keep the self-stamp 2. do the None. 3. approved." Implementation of Tasks 3–6 may proceed step by step with the suite green at each step.

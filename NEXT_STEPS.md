@@ -54,4 +54,4 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
 ## Blocked
 
-- Spec approval for `2026-11-06-group-box-container-design.md` is pending; Tasks 1–2 are implemented with deviations recorded in the plan doc.
+- Nothing. The group-element design was approved 2026-11-07; Tasks 3–6 proceed per the plan.

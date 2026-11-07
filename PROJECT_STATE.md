@@ -96,12 +96,15 @@ High-level progress. Updated after every logical change.
 | `canvas_id` is a UUID; unsaved folders use `uuid5(CANVAS_NAMESPACE, absolute path)` | 2026-10-30 | our call |
 | Only folder boxes expand in M1; hand-made boxes stay one node until M2 | 2026-10-30 | our call |
 | `is_symlink` field kept on `Entry` for future portal nodes | 2026-10-30 | user |
-| **Keep `m2-canvas` as-is (option 3)** | 2026-10-30 | user choice |
+| Keep `m2-canvas` as-is (option 3) | 2026-10-30 | user choice |
+| Group-box self-stamp (`box["group_id"]` = own id) is kept | 2026-11-07 | user (spec approval) |
+| `container_canvas` is the quiet face: unknown ids and non-boxes return `None`; `child_canvas` stays strict | 2026-11-07 | user (spec approval) |
+| Group-element & container design (`2026-11-06-group-box-container-design.md`) **approved**; Tasks 3–6 may proceed | 2026-11-07 | user |
 
 ## Open (2026-11-07)
 
+- **Spec approval:** `2026-11-06-group-box-container-design.md` **approved 2026-11-07** (self-stamp kept; `container_canvas` quiet; document approved). Unblocked: Tasks 3–6.
 - **Task 3 remainder (group-box editor UX):** dragging a group frame must carry its members; member drag clamping; `open_container` must reject group-boxes once hide/show semantics land.
-- **Spec approval:** `2026-11-06-group-box-container-design.md` is still draft; implementation proceeds with deviations recorded in the plan's Task 2 section.
 - **Tasks 4–7 not started:** context menus (open in tab / open container / take out / put), container views (`child_window` + `node_editor`), virtual-node rendering from directional bridges.
 - `merge.apply()` is still not wired into canvas writes; no conflict detection (M3).
 - CLI `--frames N` can be mistaken for the folder; paths are not validated.

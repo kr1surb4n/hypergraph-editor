@@ -49,3 +49,16 @@ minimal fix, suite green):
 - Minor review items (label helpers, `container_canvas` KeyError vs None).
 - Plan deviations ratified in the plan doc: `take_out` signature,
   `close_container(canvas, box_id)`, directional bridge format.
+
+## Follow-up: user decisions (2026-11-07, later same day)
+
+The design draft was updated with the implemented state and shown. The user
+ruled on the open items: **keep the group-box self-stamp**, make
+`container_canvas` **quiet** (unknown ids return `None`), and **approved** the
+design. Applied:
+
+- TDD round: `test_container_canvas_returns_none_for_an_unknown_id` failed with
+  KeyError first, then `container_canvas` gained owner/box-kind checks; suite
+  green (101 passed); committed `11294c3` (snapshot verified isolated).
+- Spec marked approved; §6 decisions recorded; build order remains §8.
+- PROJECT_STATE decided table grew by three rows; NEXT_STEPS unblocked.
