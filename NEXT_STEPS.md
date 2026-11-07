@@ -26,24 +26,25 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - ✅ Plan deviations ratified in the plan doc (take_out / close_container signatures, directional bridge format)
 - ✅ Task 3 review expectations recorded in the plan: dragged frame must carry members; clamping; `open_container` rejecting groups
 
-## Now — Task 4 (context menus), drag-out settled
+## Completed — Group-element Task 4 (context menus), drag-out settled (2026-11-07)
 
-Drag-out is clamp-only (user decision): `leave_group` action exists; its Leave
-Group context-menu item is part of Task 4 below.
+- ✅ Context menus landed: element menu (Close Group / Ungroup / Open Group, Leave Group, Open in Tab, none for plain boxes), canvas menu (Add Note), right-click hit routing (`_on_right_click` → `_show_element_menu`)
+- ✅ Hide/show landed with the context menu work: new groups start open; closing a group hides its members via `Canvas.visible`
+- ✅ Task 4 complete: `./tasks.sh test` → 114 passed (commits `09ae821..f02525a`)
 
-1. **Context menus** (plan Task 4): element menu = Open in tab / Open container /
-   Close / Leave Group / Take Out / Put; canvas menu = Add Note.
-2. Hide/show semantics for groups (close hides members) land with the context
-   menu work (declined-item ruling).
-3. **CLI parsing** — consume `--frames N` with its value; reject a missing/non-folder path.
-4. **Test hygiene** — move or delete `editor/tests/test_editor_smoke.py`; replace the placeholder and tautological tests.
-5. **M3** — wire `apply(op)` into canvas writes, or mark it explicitly unstarted.
-6. **Docs** — refresh `MANUAL_TESTS.md` for tabs; decide on root scratch files; add a README.
+## Now — Task 5 (container views: child_window + node_editor)
+
+1. **Container views** (plan Task 5): open folder boxes render their child
+   canvas inline (`_render_canvas(child_canvas, container_parent, state,
+   offset=box_pos)`) or in a tab (`_open_box_tab`); flip `INLINE_CONTAINERS`.
+2. **CLI parsing** — consume `--frames N` with its value; reject a missing/non-folder path.
+3. **Test hygiene** — move or delete `editor/tests/test_editor_smoke.py`; replace the placeholder and tautological tests.
+4. **M3** — wire `apply(op)` into canvas writes, or mark it explicitly unstarted.
+5. **Docs** — refresh `MANUAL_TESTS.md` for tabs; decide on root scratch files; add a README.
 
 ## Later
 
 - Group-box element cross-container relations via virtual nodes (plan Task 6).
-- Container views: `child_window` + `node_editor` (plan Task 5).
 - Zoom / infinite pane (I6), property inspector (I4).
 - Inline containers: render `_render_canvas(child_canvas, container_parent, state, offset=box_pos)` inside a box node, flip `INLINE_CONTAINERS = True`, re-enable container clamping on resize/drag. **Requires a brainstorm before starting.**
 

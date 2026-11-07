@@ -151,7 +151,7 @@ def test_take_out_does_not_move_real_element_but_creates_bridge(tmp_path): ...
 - Consumes: `_open_box_tab`, `_open_container`, `_close_container`, `_take_out`, `_put`, `_close_group_box`.
 - Produces: context menu wiring.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
 ```python
 # editor tests: context menu opens tab vs container
@@ -159,13 +159,13 @@ def test_element_context_menu_opens_in_tab(tmp_path): ...
 def test_element_context_menu_opens_container(tmp_path): ...
 ```
 
-- [ ] **Step 2: Run test to verify it fails.**
+- [x] **Step 2: Run test to verify it fails.**
 
-- [ ] **Step 3: Implement context menu callbacks.**
+- [x] **Step 3: Implement context menu callbacks.** (`_on_right_click` hit routing, `_element_menu_items`, `_show_element_menu`, group open/close/leave/ungroup wrappers)
 
-- [ ] **Step 4: Run tests to make them pass.**
+- [x] **Step 4: Run tests to make them pass.** (114 passed)
 
-- [ ] **Step 5: Commit.**
+- [x] **Step 5: Commit.** — `f02525a` `feat(editor): context menus with group open/close and leave group`
 
 ---
 
