@@ -229,3 +229,14 @@ def test_close_container_removes_container_view(tmp_path): ...
 - Group-box drag clamp + drag out semantics.
 - Container view never creates tabs.
 - Virtual nodes bridge real elements without moving them.
+
+## Issues (later, post-plan)
+
+- **Closing a box tab by double-click repositions an unrelated node.**
+  Double-click on a box opens/closes its tab (OK); closing makes the tab's box
+  become blue (closed) again. But closing causes *another* node to move under
+  the box — to the box's position or the pointer's position. Possibly unrelated
+  to the close itself.
+  - **Status:** recorded for later; not fixed yet.
+  - **Next step:** when this issue is taken up, ask the user to write the
+    proper regression test describing the observed behaviour before fixing.

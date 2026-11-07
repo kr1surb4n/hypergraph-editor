@@ -59,6 +59,7 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - **M3**: wire `apply(op)` into canvas writes, or mark it explicitly unstarted.
 - **Zoom / infinite pane** (I6), **property inspector** (I4).
 - **Inline containers**: render `_render_canvas(child_canvas, container_parent, state, offset=box_pos)` inside a box node, flip `INLINE_CONTAINERS = True`, re-enable container clamping on resize/drag. **Requires a brainstorm before starting.**
+- **Issue (later)**: closing a box tab by double-click makes an unrelated node move under the box (to the box's position or the pointer's position). Take up with a proper regression test written from the user's observation first; then fix.
 
 ## Later
 
