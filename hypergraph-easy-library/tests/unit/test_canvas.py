@@ -222,3 +222,11 @@ def test_container_canvas_returns_child_for_folder_box(tmp_path):
     )
     c.elements[group.id] = group
     assert c.container_canvas(group.id) is None
+
+
+# An unknown id must not raise: container_canvas is the quiet face; callers
+# get None and decide, unlike the strict internal child_canvas.
+def test_container_canvas_returns_none_for_an_unknown_id(tmp_path):
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+
+    assert c.container_canvas("not-an-element") is None

@@ -213,8 +213,16 @@ class Canvas:
         self.loaded[child.canvas_id] = child
         return child
 
-    # Return the canvas a folder box points at; None for group-boxes.
+    # Return the canvas a folder box points at; None for group-boxes or
+    # anything unknown. Quiet face: callers get None and decide, unlike the
+    # strict internal child_canvas.
     def container_canvas(self, box_id: str) -> "Canvas | None":
+        owner = self.owner_of(box_id)
+        if owner is None:
+            return None
+        box = owner.elements[box_id]
+        if box.kind != "box" or not box.box:
+            return None
         return self.child_canvas(box_id)
 
     # True when the element is a group-box (a box used only to group others).
