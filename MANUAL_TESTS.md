@@ -115,6 +115,51 @@ cp -a hypergraph-easy-library/tests/fixture_folder /tmp/opencode/manual-fixture
 
 - Checked on: ____________  result: ____
 
+## Feature: Context Menus (group-element)
+
+### Scenario: Right-click a group-box and close it
+
+- **Given** the editor is open on fixture_folder
+- **And** I created a group-box around two visible nodes
+- **When** I right-click the group-box
+- **And** I select "Close Group"
+- **Then** the group-box becomes closed (blue)
+- **And** its member nodes are hidden from the view
+- **And** the group-box itself stays visible
+
+- Checked on: ____________  result: ____
+
+### Scenario: Right-click a closed group-box and open it
+
+- **Given** I closed a group-box with "Close Group"
+- **When** I right-click the closed group-box
+- **And** I select "Open Group"
+- **Then** the group-box becomes open again and its members return to the view
+
+- Checked on: ____________  result: ____
+
+### Scenario: Right-click a group member and leave the group
+
+- **Given** I created a group-box around two nodes
+- **When** I right-click one member node
+- **And** I select "Leave Group"
+- **Then** that member is unstamped from the group
+- **And** the group keeps its other members
+- **And** a re-right-click on the same member offers no "Leave Group" anymore
+
+- Checked on: ____________  result: ____
+
+### Scenario: Right-click a folder box opens it in a tab
+
+- **Given** the editor is open on fixture_folder
+- **And** a folder box (e.g. "sub_a") is closed
+- **When** I right-click the folder box
+- **And** I select "Open in Tab"
+- **Then** a new tab opens showing the folder's child canvas
+- **And** the tab is a container view (child window + node editor), never a nested tab
+
+- Checked on: ____________  result: ____
+
 ## Feature: Save/Load Persistence
 
 ### Scenario: Positions saved to .canvas/canvas.json
