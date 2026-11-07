@@ -205,15 +205,15 @@ def test_close_container_removes_container_view(tmp_path): ...
 - Consumes: `_take_out`, `_put`, `_render_canvas`, `_draw_node`.
 - Produces: virtual node creation/destruction.
 
-- [ ] **Step 1: Write the failing tests.**
+- [x] **Step 1: Write the failing tests.**
 
-- [ ] **Step 2: Run test to verify it fails.**
+- [x] **Step 2: Run test to verify it fails.**
 
-- [ ] **Step 3: Implement.**
+- [x] **Step 3: Implement.** (`_create_virtual_node`, `_destroy_virtual_node`, `_take_out`, `_put`)
 
-- [ ] **Step 4: Run tests to make them pass.**
+- [x] **Step 4: Run tests to make them pass.** (119 passed)
 
-- [ ] **Step 5: Commit.**
+- [x] **Step 5: Commit.** — `84bdad6` `feat(editor): virtual nodes bridge real elements across containers`
 
 ---
 

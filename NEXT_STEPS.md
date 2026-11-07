@@ -39,14 +39,19 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - ✅ `_close_container` destroys the view and marks the box closed
 - ✅ Task 5 complete: `./tasks.sh test` → 116 passed (commit `d62a574`)
 
-## Now — Task 6 (virtual nodes: take-out / put)
+## Completed — Group-element Task 6 (virtual nodes), take-out / put (2026-11-07)
 
-1. **Virtual nodes** (plan Task 6): `_take_out` / `_put` create/destroy virtual
-   nodes that bridge a real element to a container without moving it.
-2. **CLI parsing** — consume `--frames N` with its value; reject a missing/non-folder path.
-3. **Test hygiene** — move or delete `editor/tests/test_editor_smoke.py`; replace the placeholder and tautological tests.
-4. **M3** — wire `apply(op)` into canvas writes, or mark it explicitly unstarted.
-5. **Docs** — refresh `MANUAL_TESTS.md` for tabs; decide on root scratch files; add a README.
+- ✅ `_create_virtual_node` / `_destroy_virtual_node` build/destroy the DPG
+  virtual node (`user_data` → real element id)
+- ✅ `_take_out` / `_put` create the bridge's virtual node and record the bridge
+- ✅ Task 6 complete: `./tasks.sh test` → 119 passed (commit `84bdad6`)
+
+## Now — Task 7 (full suite green and final verification)
+
+1. **Full suite green**: run `./tasks.sh test` end to end; confirm no regressions.
+2. **Final verification**: review the whole branch diff against the plan's
+   remaining tasks; update MANUAL_TESTS.md for the new context-menu behaviour;
+   decide on root scratch files; add a README (docs queue).
 
 ## Later
 
