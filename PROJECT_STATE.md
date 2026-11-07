@@ -112,7 +112,7 @@ High-level progress. Updated after every logical change.
 - `merge.apply()` is still not wired into canvas writes; no conflict detection (M3).
 - CLI `--frames N` can be mistaken for the folder; paths are not validated.
 - Test hygiene: orphan `editor/tests` smoke tests, one placeholder test, tautological/source-grep tests.
-- Docs: `MANUAL_TESTS.md` still describes inline expansion; no README; scratch files at repo root.
+- Docs: `MANUAL_TESTS.md` gained context-menu Gherkin scenarios this arc (unchecked until run by a human); no README; scratch files at repo root.
 
 ## Analysis & Optimization (2026-11-04)
 

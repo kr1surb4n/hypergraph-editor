@@ -28,7 +28,7 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
 ## Completed — Group-element Task 4 (context menus), drag-out settled (2026-11-07)
 
-- ✅ Context menus landed: element menu (Close Group / Ungroup / Open Group, Leave Group, Open in Tab, none for plain boxes), canvas menu (Add Note), right-click hit routing (`_on_right_click` → `_show_element_menu`)
+- ✅ Context menus landed: element menu (Close Group / Ungroup / Open Group, Leave Group, Open in Tab / Open Container, none for plain boxes), canvas menu (Add Note), right-click hit routing (`_on_right_click` → `_show_element_menu`)
 - ✅ Hide/show landed with the context menu work: new groups start open; closing a group hides its members via `Canvas.visible`
 - ✅ Task 4 complete: `./tasks.sh test` → 114 passed (commits `09ae821..f02525a`)
 
