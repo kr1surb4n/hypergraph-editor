@@ -273,6 +273,19 @@ class Canvas:
         for element in canvas.elements.values():
             if element.hidden:
                 continue
+            # A member of a closed group-box stays out of the view until the
+            # group is opened again; the group's own self-stamp hides nothing.
+            group_id = element.data.get("group_id") if element.data else None
+            if group_id and element.id != group_id:
+                group = canvas.elements.get(group_id)
+                if (
+                    group is not None
+                    and group.kind == "box"
+                    and group.box
+                    and group.box.get("group_mode") == "group"
+                    and group.box.get("representation") == "closed"
+                ):
+                    continue
             child = None
             if (
                 include_children

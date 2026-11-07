@@ -94,7 +94,9 @@ def make_group_box(canvas: Canvas, member_ids: list[str], name: str, x: float, y
         members=list(member_ids),
         box={
             "mode": "frame",
-            "representation": "closed",
+            # A new group starts open: it must not swallow its members on
+            # creation; the context menu closes it to hide them.
+            "representation": "open",
             "canvas_id": None,
             "group_mode": "group",
             "group_id": box_id,

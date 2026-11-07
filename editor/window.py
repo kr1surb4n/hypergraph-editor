@@ -16,8 +16,11 @@ _STATE = {"tabs": {}, "active_tab": None}
 # Inline containers are the next step; tabs keep open boxes as single nodes for now.
 INLINE_CONTAINERS = False
 
-# The right-click menu lives at a fixed tag, so the click handler can find it.
+# The right-click menus live at fixed tags, so the click handler can find them.
 CANVAS_MENU = "canvas-menu"
+ELEMENT_MENU = "element_menu"
+ELEMENT_MENU_BAR = "element_menu_bar"
+MENU_ELEMENT_KEY = "menu_element_id"
 
 # Shared DPG items: repeated redraws reuse these instead of leaking new ones.
 THEME_OPEN_BOX = "theme-open-box"
@@ -700,9 +703,124 @@ def _on_add_box() -> None:
     actions.save_canvas(canvas)
 
 
-# Show the canvas menu where the cursor is.
+# Build the context menu popups if they are not on the canvas yet.
+def _build_context_menus() -> None:
+    # A popup cannot bind its click handler to a container, so we open it ourselves.
+    if not dpg.does_item_exist(CANVAS_MENU):
+        with dpg.window(popup=True, show=False, tag=CANVAS_MENU):
+            dpg.add_menu_item(label="Add Note", callback=_on_add_note)
+
+
+# Close a group-box through the context menu: closing hides its members.
+def _close_group(canvas: Canvas, group_box_id: str) -> None:
+    # Close the group-box; its members step out of the view until it reopens.
+    actions.close_box(canvas, group_box_id)
+    _redraw()
+    actions.save_canvas(canvas)
+
+
+# Open a closed group-box through the context menu: members come back.
+def _open_group(canvas: Canvas, group_box_id: str) -> None:
+    # Open the group-box; its members return to the view.
+    actions.open_box(canvas, group_box_id)
+    _redraw()
+    actions.save_canvas(canvas)
+
+
+# Leave a group through the context menu: one member exits, the group survives.
+def _leave_group(canvas: Canvas, element_id: str) -> None:
+    # Leaving is an explicit action; drag-out stays clamped-only.
+    actions.leave_group(canvas, element_id)
+    actions.save_canvas(canvas)
+
+
+# Dissolve a group-box through the context menu: the group and its members go.
+def _ungroup_group(canvas: Canvas, group_box_id: str) -> None:
+    # Dissolve the group-box; every member leaves the group.
+    actions.ungroup_group(canvas, group_box_id)
+    _redraw()
+    actions.save_canvas(canvas)
+
+
+# Context menu entries for one element, in display order, as (label, callback).
+def _element_menu_items(state, element) -> list[tuple[str, object]]:
+    # Build the right-click menu for one element from its current shape.
+    menu_items = []
+    canvas = state["canvas"]
+    if element.kind == "box" and element.box and element.box.get("group_mode") == "group":
+        # A group-box owns its members; the menu opens or closes the group.
+        if element.box.get("representation") == "open":
+            menu_items.append(("Close Group", lambda: _close_group(canvas, element.id)))
+            menu_items.append(("Ungroup", lambda: _ungroup_group(canvas, element.id)))
+        else:
+            menu_items.append(("Open Group", lambda: _open_group(canvas, element.id)))
+            menu_items.append(("Ungroup", lambda: _ungroup_group(canvas, element.id)))
+        return menu_items
+    # A member of a group-box leaves only through the explicit leave action.
+    if element.data and element.data.get("group_id") is not None:
+        menu_items.append(("Leave Group", lambda: _leave_group(canvas, element.id)))
+        return menu_items
+    # A folder box opens its child canvas in its own tab.
+    if element.kind == "box" and element.box and canvas.child_canvas(element.id) is not None:
+        menu_items.append(("Open in Tab", lambda: _open_box_tab(element.id)))
+        return menu_items
+    # Elements without group or container behaviour have no element menu.
+    return menu_items
+
+
+# Collect the context menu entries for one element id on the active canvas.
+def _element_menu_entries(element_id: str) -> list[tuple[str, object]]:
+    # Resolve the element and hand its shape to the menu builder.
+    tab_state = _get_active_tab_state()
+    canvas = tab_state["canvas"] if tab_state is not None else None
+    element = None
+    if canvas is not None and element_id in canvas.elements:
+        element = canvas.elements[element_id]
+    if element is None:
+        # An unknown element has no menu of its own.
+        return []
+    return _element_menu_items({"canvas": canvas}, element)
+
+
+# Show the element context menu at the cursor for the element just hit.
+def _show_element_menu(element_id: str, mouse_pos: tuple[float, float]) -> None:
+    # Remember the hit element so the menu and its callbacks stay in step.
+    _STATE[MENU_ELEMENT_KEY] = element_id
+    entries = _element_menu_entries(element_id)
+    # The menu popup cannot bind its click handler to a container, so we open it ourselves.
+    if dpg.does_item_exist(ELEMENT_MENU):
+        # Drop the previous entries before adding the hit element's fresh ones.
+        dpg.delete_item(ELEMENT_MENU)
+    with dpg.window(popup=True, show=False, tag=ELEMENT_MENU):
+        with dpg.menu(tag=ELEMENT_MENU_BAR):
+            for label, callback in entries:
+                dpg.add_menu_item(label=label, callback=callback)
+    dpg.set_item_pos(ELEMENT_MENU, mouse_pos)
+    dpg.configure_item(ELEMENT_MENU, show=True)
+
+
+# Show the context menu for the element under the cursor, or the canvas menu.
 def _on_right_click(sender, app_data) -> None:
-    dpg.set_item_pos(CANVAS_MENU, dpg.get_mouse_pos(local=False))
+    # Hit-test all drawn nodes against the current mouse position.
+    mx, my = dpg.get_mouse_pos(local=False)
+    tab_state = _get_active_tab_state()
+    hit_element_id = None
+    if tab_state is not None:
+        canvas = tab_state["canvas"]
+        for tag, element_id in tab_state["nodes"].items():
+            try:
+                rx, ry = dpg.get_item_rect_min(tag)
+                rw, rh = dpg.get_item_rect_size(tag)
+            except Exception:
+                continue  # skip nodes not yet laid out
+            if rx <= mx < rx + rw and ry <= my < ry + rh:
+                hit_element_id = element_id
+                break
+    if hit_element_id is not None:
+        _show_element_menu(hit_element_id, (mx, my))
+        return
+    # No element was hit: the canvas menu answers the right-click.
+    dpg.set_item_pos(CANVAS_MENU, (mx, my))
     dpg.configure_item(CANVAS_MENU, show=True)
 
 
@@ -746,9 +864,7 @@ def open_canvas(folder: Path) -> str:
                 # next interaction (DearPyGUI 2.x has no close callback).
     dpg.set_primary_window(window_tag, True)
     # Right-clicking the canvas offers the same action as the toolbar button.
-    # A popup cannot bind its click handler to a container, so we open it ourselves.
-    with dpg.window(popup=True, show=False, tag=CANVAS_MENU):
-        dpg.add_menu_item(label="Add Note", callback=_on_add_note)
+    _build_context_menus()
     # Global handlers live in one registry: right-click opens the menu, a release ends a drag.
     with dpg.handler_registry():
         dpg.add_mouse_click_handler(button=dpg.mvMouseButton_Right, callback=_on_right_click)

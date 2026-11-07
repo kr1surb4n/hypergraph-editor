@@ -230,3 +230,72 @@ def test_container_canvas_returns_none_for_an_unknown_id(tmp_path):
     c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
 
     assert c.container_canvas("not-an-element") is None
+
+
+# Closing a group-box hides its members; opening shows them again.
+def test_visible_hides_members_of_closed_groups(tmp_path):
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = c.add_note("a", 0, 0)
+    note_b = c.add_note("b", 0, 0)
+    group_id = str(uuid.uuid4())
+    group = Element(
+        id=group_id,
+        kind="box",
+        uri=f"free:{group_id}",
+        presentation=Presentation(x=0.0, y=0.0, w=200.0, h=120.0),
+        members=[note_a.id, note_b.id],
+        box={"mode": "frame", "representation": "open", "canvas_id": None, "group_mode": "group"},
+        data={"name": "team", "group_id": group_id},
+    )
+    c.elements[group_id] = group
+    note_a.data["group_id"] = group_id
+    note_b.data["group_id"] = group_id
+
+    # Open group: members are visible.
+    shown = c.visible()
+    assert note_a.id in shown and note_b.id in shown and group_id in shown
+
+    # Closed group: members step out of the view, the group stays.
+    group.box["representation"] = "closed"
+    shown = c.visible()
+    assert group_id in shown
+    assert note_a.id not in shown
+    assert note_b.id not in shown
+
+    # Opened again: the members return.
+    group.box["representation"] = "open"
+    shown = c.visible()
+    assert note_a.id in shown and note_b.id in shown
+
+
+# The group box's self-stamp must not hide the group itself.
+def test_visible_never_hides_the_group_by_its_own_stamp(tmp_path):
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = c.add_note("a", 0, 0)
+    note_b = c.add_note("b", 0, 0)
+    group_id = actions_group_id(c, [note_a.id, note_b.id])
+    group = c.elements[group_id]
+    group.box["representation"] = "closed"
+
+    assert group_id in c.visible()
+
+
+def actions_group_id(canvas, member_ids):
+    import uuid as _uuid
+
+    gid = str(_uuid.uuid4())
+    member_ids = list(member_ids)
+    notes = [canvas.elements[mid] for mid in member_ids]
+    group = Element(
+        id=gid,
+        kind="box",
+        uri=f"free:{gid}",
+        presentation=Presentation(x=0.0, y=0.0, w=200.0, h=120.0),
+        members=member_ids,
+        box={"mode": "frame", "representation": "open", "canvas_id": None, "group_mode": "group"},
+        data={"name": "team", "group_id": gid},
+    )
+    canvas.elements[gid] = group
+    for note in notes:
+        note.data["group_id"] = gid
+    return gid

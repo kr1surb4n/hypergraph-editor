@@ -362,7 +362,8 @@ def test_drag_group_moves_the_frame_and_its_members(tmp_path):
 
 
 # A group-box is not a container: open_container must refuse it, because
-# groups have no child canvas to host a container view for.def test_open_container_rejects_a_group_box(tmp_path):
+# groups have no child canvas to host a container view for.
+def test_open_container_rejects_a_group_box(tmp_path):
     c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
     note_a = c.add_note("a", 0, 0)
     note_b = c.add_note("b", 0, 0)
@@ -370,8 +371,9 @@ def test_drag_group_moves_the_frame_and_its_members(tmp_path):
 
     with pytest.raises(ValueError):
         actions.open_container(c, group_id)
-    # The group is untouched by the refusal.
-    assert c.elements[group_id].box.get("representation") == "closed"
+    # The group is untouched by the refusal (and starts open: a new group must
+    # not swallow its members on creation).
+    assert c.elements[group_id].box.get("representation") == "open"
 
 
 # Leave: one member exits the group, the group survives. The clamp stays

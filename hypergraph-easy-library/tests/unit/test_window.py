@@ -512,16 +512,24 @@ def test_group_box_renders_members(tmp_path):
         group_tag = window._node_tag(state, group_id)
         assert dpg.does_item_exist(group_tag), "group-box node should be drawn"
         label = dpg.get_item_label(group_tag)
-        # The group-box label should reflect that it is a group.
-        assert "group" in label.lower()
-        # The label describes the membership in plain words, not raw uuids.
+        # The group-box label should name the group and its membership in plain
+        # words, not raw uuids. A new group starts open, so its label is the
+        # container-style one with the member count.
         assert "(2 members)" in label
+        assert "team" in label
+        assert group_id not in label
         assert note_a.id not in label
         assert note_b.id not in label
         # Members must also be drawn as child nodes.
         for member_id in (note_a.id, note_b.id):
             member_tag = window._node_tag(state, member_id)
             assert dpg.does_item_exist(member_tag), f"member {member_id} should be drawn"
+        # A closed group keeps the plain "group:" prefix in its label.
+        group.box["representation"] = "closed"
+        dpg.delete_item(editor, children_only=True)
+        window._render_canvas(canvas, editor, state)
+        closed_label = dpg.get_item_label(window._node_tag(state, group_id))
+        assert closed_label == f"group: team (2 members)"
     finally:
         dpg.destroy_context()
         window._STATE.clear()
@@ -695,3 +703,114 @@ def test_drag_inside_group_box_clamps(tmp_path):
         dpg.destroy_context()
         window._STATE.clear()
         window._STATE.update(saved_state)
+
+
+# The element context menu maps actions by element type: groups get open/close
+# and ungroup, members get leave, folder boxes get open-in-tab, plain boxes
+# offer nothing (the canvas menu takes over).
+def test_element_menu_items_map_by_element_type(tmp_path):
+    import uuid
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import actions, window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+    note_a = canvas.add_note("a", 0, 0)
+    note_b = canvas.add_note("b", 0, 0)
+    hand_box = actions.make_box(canvas, [note_a.id, note_b.id], "hand", 0.0, 0.0)
+    group_id = actions.make_group_box(canvas, [note_a.id, note_b.id], "team", 5.0, 5.0)
+
+    state = {
+        "canvas": canvas,
+        "editor": None,
+        "nodes": {},
+        "drawn": {},
+        "sizes": {},
+    }
+
+    # A new group starts open, so its menu offers Close Group (and ungroup).
+    group = canvas.elements[group_id]
+    labels = [label for label, _ in window._element_menu_items(state, group)]
+    assert labels == ["Close Group", "Ungroup"]
+
+    member = canvas.elements[note_a.id]
+    labels = [label for label, _ in window._element_menu_items(state, member)]
+    assert labels == ["Leave Group"]
+
+    labels = [label for label, _ in window._element_menu_items(state, folder_box)]
+    assert labels == ["Open in Tab"]
+
+    # A plain hand-made box has no menu: the canvas menu answers instead.
+    plain = canvas.elements[hand_box]
+    assert window._element_menu_items(state, plain) == []
+
+
+# Invoking the menu's Open in Tab callback opens the box's tab.
+def test_element_context_menu_opens_in_tab(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+    tab_tag = f"tab-{folder_box.id}"
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+
+        window._show_element_menu(folder_box.id, (10.0, 10.0))
+        assert window._STATE.get("menu_element_id") == folder_box.id
+        for label, callback in window._element_menu_items(
+            window._STATE["tabs"]["root"], folder_box
+        ):
+            if label == "Open in Tab":
+                callback()
+
+        assert tab_tag in window._STATE["tabs"]
+        assert window._STATE["active_tab"] == tab_tag
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+# The Leave Group callback unstamps exactly one member.
+def test_element_context_menu_leaves_group(tmp_path):
+    import uuid
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import actions, window
+
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = canvas.add_note("a", 0, 0)
+    note_b = canvas.add_note("b", 0, 0)
+    group_id = actions.make_group_box(canvas, [note_a.id, note_b.id], "team", 0.0, 0.0)
+    state = {
+        "canvas": canvas,
+        "editor": None,
+        "nodes": {},
+        "drawn": {},
+        "sizes": {},
+    }
+
+    member = canvas.elements[note_a.id]
+    (label, callback) = next(
+        (l, cb) for l, cb in window._element_menu_items(state, member) if l == "Leave Group"
+    )
+    callback()
+
+    assert "group_id" not in note_a.data
+    assert note_b.data["group_id"] == group_id
+    assert group_id in canvas.elements
