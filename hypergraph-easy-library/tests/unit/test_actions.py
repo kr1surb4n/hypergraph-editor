@@ -5,8 +5,10 @@ import uuid
 import pytest
 
 from hypergraph_easy.canvas import Canvas
+from hypergraph_easy.model import Element, Presentation
 from hypergraph_easy.store import load
 
+from editor import actions
 from editor.actions import add_note, close_box, drag, edit_note, make_box, open_box, save_canvas
 
 
@@ -199,3 +201,145 @@ def test_get_selected_nodes_returns_internal_ids_and_alias_resolves_them(
     expected_tags = {"node-32", "node-37"}
     actual_tags = {dpg.get_item_alias(tag) for tag in selected}
     assert expected_tags == actual_tags, f"Expected {expected_tags}, got {actual_tags}"
+
+
+# Group-box: make_group_box creates a group-mode box holding two members.
+def test_make_group_box_creates_group_mode(tmp_path):
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = c.add_note("a", 0, 0)
+    note_b = c.add_note("b", 0, 0)
+    group_id = actions.make_group_box(c, [note_a.id, note_b.id], "team", 0.0, 0.0)
+    group = c.elements[group_id]
+    assert group.box is not None
+    assert group.box.get("group_mode") == "group"
+    assert group.box.get("group_id") == group_id
+    assert group.box.get("canvas_id") is None
+    assert group.members == [note_a.id, note_b.id]
+
+
+# Take-out bridges a real element inside a real container out to the main canvas.
+# The bridge records the container and a direction; the real element never moves.
+def test_take_out_records_outward_bridge_without_moving_the_element(tmp_path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "a.txt").write_text("x")
+    c = load(tmp_path)
+    container = c.element("sub")
+    c.open(container.id)
+    child = c.container_canvas(container.id)
+    target = child.element("a.txt")
+
+    before = (target.presentation.x, target.presentation.y)
+    actions.take_out(c, target.id, container.id)
+
+    # The real element stays put and the bridge points out of its container.
+    assert (target.presentation.x, target.presentation.y) == before
+    assert "group_id" not in target.data
+    assert target.data["bridges"] == [{"container": container.id, "direction": "out"}]
+
+
+# Put bridges a real element on the main canvas into a container view.
+def test_put_records_inward_bridge(tmp_path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "a.txt").write_text("x")
+    c = load(tmp_path)
+    container = c.element("sub")
+    note = c.add_note("n", 5.0, 7.0)
+
+    actions.put(c, note.id, container.id)
+
+    assert note.data["bridges"] == [{"container": container.id, "direction": "in"}]
+
+
+# Bridges are idempotent: repeating the same take-out adds nothing new.
+def test_take_out_twice_stores_one_bridge(tmp_path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "a.txt").write_text("x")
+    c = load(tmp_path)
+    container = c.element("sub")
+    c.open(container.id)
+    target = c.container_canvas(container.id).element("a.txt")
+
+    actions.take_out(c, target.id, container.id)
+    actions.take_out(c, target.id, container.id)
+
+    assert target.data["bridges"] == [{"container": container.id, "direction": "out"}]
+
+
+# A bridge needs a real container: a folder box with a child canvas behind it.
+def test_take_out_and_put_reject_an_unknown_or_empty_container(tmp_path):
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note = c.add_note("n", 0.0, 0.0)
+
+    with pytest.raises(ValueError):
+        actions.take_out(c, note.id, "not-an-element")
+    with pytest.raises(ValueError):
+        actions.put(c, note.id, "not-an-element")
+
+
+# Ungroup removes the group box and clears every member's group stamp.
+def test_ungroup_group_removes_the_box_and_clears_members(tmp_path):
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = c.add_note("a", 0, 0)
+    note_b = c.add_note("b", 0, 0)
+    group_id = actions.make_group_box(c, [note_a.id, note_b.id], "team", 0.0, 0.0)
+
+    actions.ungroup_group(c, group_id)
+
+    assert group_id not in c.elements
+    assert "group_id" not in note_a.data
+    assert "group_id" not in note_b.data
+
+
+# Ungroup must refuse to delete a plain or folder box: only group-boxes dissolve.
+def test_ungroup_group_rejects_a_box_that_is_not_a_group(tmp_path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "a.txt").write_text("x")
+    c = load(tmp_path)
+    folder_box = c.element("sub")
+    assert folder_box.kind == "box"
+
+    with pytest.raises(ValueError):
+        actions.ungroup_group(c, folder_box.id)
+    # The folder box and its document survive untouched.
+    assert folder_box.id in c.elements
+
+
+# Re-grouping steals a member from its previous group cleanly.
+def test_make_group_box_steals_member_from_previous_group(tmp_path):
+    c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = c.add_note("a", 0, 0)
+    note_b = c.add_note("b", 0, 0)
+    note_c = c.add_note("c", 0, 0)
+    first = actions.make_group_box(c, [note_a.id, note_b.id], "one", 0.0, 0.0)
+
+    second = actions.make_group_box(c, [note_a.id, note_c.id], "two", 5.0, 5.0)
+
+    assert note_a.data["group_id"] == second
+    assert note_c.data["group_id"] == second
+    # The old group no longer names the stolen member.
+    assert note_a.id not in c.elements[first].members
+    assert c.group_members(first) == [note_b]
+    assert c.group_members(second) == [note_a, note_c]
+
+
+# A group-box lives on exactly one canvas; members from elsewhere are rejected.
+def test_make_group_box_rejects_members_from_another_canvas(tmp_path):
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "a.txt").write_text("x")
+    c = load(tmp_path)
+    container = c.element("sub")
+    c.open(container.id)
+    child = c.container_canvas(container.id)
+    child_note = child.element("a.txt")
+    main_note = c.add_note("n", 0, 0)
+
+    with pytest.raises(ValueError):
+        actions.make_group_box(c, [child_note.id, main_note.id], "team", 0.0, 0.0)
+    # Nothing was created and no member was stamped.
+    main_note = c.element(main_note.id)
+    assert "group_id" not in main_note.data
