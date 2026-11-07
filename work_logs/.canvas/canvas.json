@@ -600,6 +600,28 @@
       "box": null,
       "data": {},
       "hidden": false,
+      "id": "d3b4ebf3-1c0d-57a1-8533-01892198444e",
+      "kind": "file",
+      "members": [],
+      "missing": false,
+      "presentation": {
+        "h": 60.0,
+        "style": {},
+        "w": 180.0,
+        "x": 0.0,
+        "y": 0.0,
+        "z": 0
+      },
+      "relation_kind": null,
+      "target_canvas": null,
+      "target_id": null,
+      "uri": "2026-11-06_17-45_tab-first-implementation.md"
+    },
+    {
+      "behaviour": null,
+      "box": null,
+      "data": {},
+      "hidden": false,
       "id": "e0749995-ba8a-5bf4-b376-31bf58e27c7e",
       "kind": "file",
       "members": [],
