@@ -24,6 +24,7 @@ MENU_ELEMENT_KEY = "menu_element_id"
 
 # Shared DPG items: repeated redraws reuse these instead of leaking new ones.
 THEME_OPEN_BOX = "theme-open-box"
+THEME_OPEN_BOX_WINDOW = "theme-open-box-window"
 THEME_DEFAULT_NODE = "theme-default-node"
 RESIZE_REGISTRY = "node-resize-registry"
 
@@ -140,8 +141,23 @@ def _box_text(box) -> str:
 
 
 # Container views: box_id -> {window_tag, editor, canvas}.
-# A container view is a child window hosting a box's child canvas; it is not a tab.
+# A container view floats next to the main window hosting a box's child canvas;
+# it is not a tab.
 _CONTAINER_VIEWS: dict[str, dict] = {}
+
+
+# The label a box shows when drawn open: groups count members, folder boxes
+# show their path, hand-made boxes show their name. Shared by node and window.
+def _open_box_label(element, canvas=None) -> str:
+    if element.box and element.box.get("group_mode") == "group" and canvas is not None:
+        text = f"{_box_text(element)} ({len(canvas.group_members(element.id))} members)"
+    elif element.uri.startswith("free:"):
+        text = _box_text(element)
+    else:
+        text = element.uri
+    w = element.presentation.w
+    h = element.presentation.h
+    return f"▼ {element.kind}: {text} ({int(w)}×{int(h)})"
 
 
 # Open a container view: a child window + node editor hosting the box's child canvas.
@@ -164,7 +180,13 @@ def _open_container(canvas: Canvas, box_id: str) -> str | None:
             dpg.set_item_pos(window_tag, [box.presentation.x, box.presentation.y])
             return window_tag
     parent_tag = _STATE.get("window_tag")
-    with dpg.child_window(parent=parent_tag, tag=window_tag) as container_parent:
+    # The container window IS the box's open representation: it starts at the
+    # box's stored position and shows the box's open-box label.
+    with dpg.window(
+        label=_open_box_label(box, canvas),
+        tag=window_tag,
+        pos=[box.presentation.x, box.presentation.y],
+    ) as container_parent:
         with dpg.node_editor(tag=f"editor-container-{box_id}") as container_editor:
             container_state = {
                 "canvas": child_canvas,
@@ -174,8 +196,8 @@ def _open_container(canvas: Canvas, box_id: str) -> str | None:
                 "sizes": {},
             }
             _render_container(container_state)
-    # Position the child window near the box it hosts, per design §7.2.
-    dpg.set_item_pos(window_tag, [box.presentation.x, box.presentation.y])
+    # The window carries the box's open-box look: a green title and border.
+    _apply_open_box_window_theme(window_tag)
     _CONTAINER_VIEWS[box_id] = {
         "window_tag": window_tag,
         "editor": container_editor,
@@ -201,6 +223,19 @@ def _render_container(container_state: dict) -> None:
     container_state["drawn"].clear()
     container_state["sizes"].clear()
     _render_canvas(canvas, editor, container_state)
+
+
+# The container window carries the box's open-box green on title and border.
+def _apply_open_box_window_theme(tag: str) -> None:
+    # Build the open-window theme once, then reuse it for every container window.
+    if not dpg.does_item_exist(THEME_OPEN_BOX_WINDOW):
+        with dpg.theme(tag=THEME_OPEN_BOX_WINDOW):
+            with dpg.theme_component(dpg.mvWindowAppItem):
+                dpg.add_theme_color(dpg.mvThemeCol_TitleBg, [50, 65, 50, 255])
+                dpg.add_theme_color(dpg.mvThemeCol_TitleBgActive, [60, 80, 60, 255])
+                dpg.add_theme_color(dpg.mvThemeCol_TitleBgCollapsed, [40, 50, 40, 255])
+                dpg.add_theme_color(dpg.mvThemeCol_Border, [100, 150, 100, 255])
+    dpg.bind_item_theme(tag, THEME_OPEN_BOX_WINDOW)
 
 
 # Close a container view: destroy the child window, then mark the box closed.
@@ -329,9 +364,7 @@ def _draw_node(element, parent, tab_state: dict, offset: tuple[float, float] = (
     is_open_box = element.kind == "box" and element.box and element.box.get("representation") == "open"
     # Open boxes show as containers with a "▼" indicator and size hint.
     if is_open_box:
-        w = element.presentation.w
-        h = element.presentation.h
-        label = f"▼ {element.kind}: {text} ({int(w)}×{int(h)})"
+        label = _open_box_label(element, tab_state["canvas"])
     elif element.kind == "box" and element.box and element.box.get("group_mode") == "group":
         label = f"group: {text}"
     else:

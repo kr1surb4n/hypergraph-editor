@@ -924,6 +924,50 @@ def test_element_context_menu_opens_container_view(tmp_path):
         window._STATE.update(saved_state)
 
 
+# An open container is a real floating window: it carries the box's open-box
+# label and look, and it is not nested inside the main window. The box changes
+# into the window; they never exist side by side as two copies.
+def test_open_container_window_takes_the_boxs_label_and_floats(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+
+        window_tag = window._open_container(canvas, folder_box.id)
+
+        assert window_tag == f"container-{folder_box.id}"
+        box = canvas.elements[folder_box.id]
+        expected = f"▼ box: sub ({int(box.presentation.w)}×{int(box.presentation.h)})"
+        assert dpg.get_item_configuration(window_tag)["label"] == expected, (
+            "the container window must carry the box's open-box label"
+        )
+        # The window floats next to the main window; it is not nested in it.
+        assert window_tag not in dpg.get_item_children(window._STATE["window_tag"], 1), (
+            "the container window must be a floating window, not a child panel"
+        )
+        # The open-box look applies to the window itself.
+        assert dpg.get_item_alias(dpg.get_item_theme(window_tag)) == "theme-open-box-window", (
+            "the container window must carry the open-box window theme"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
 # The Leave Group callback unstamps exactly one member.
 def test_element_context_menu_leaves_group(tmp_path):
     import uuid
