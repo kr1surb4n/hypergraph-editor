@@ -51,9 +51,17 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - ✅ `./tasks.sh test` → **122 passed** end to end; no regressions (after the toolbar add-box group fix `4ebd947`, context-menu wiring, hand-made box action and container positioning fixes; final tree `864904f`).
 - ✅ Plan tasks 1–7 all complete; group-element work queue drained to the docs backlog.
 
+## Completed — Post-arc follow-up wave (2026-11-08)
+
+- ✅ Hand-made box GUI entry: toolbar "Add Box (named)" creates a hand-made box via `actions.make_box`; new regression test (`c8073ba`).
+- ✅ Open Container review fixes: `_render_container` refresh no longer raises KeyError (hosted editor children cleared before re-add); the child window follows its hosting box on re-open (`cb4800c`); design/plan/state docs synced (`9c90ea4`).
+- ✅ "No ability to create group boxes" root-caused: multi-select is Ctrl+Click (Cmd+Click on macOS), not shift-click; MANUAL_TESTS, IMPLEMENTATION_PLAN and spec §7.1 corrected (`06fa301`).
+- ✅ Suite: **122 passed** verified fresh in each task.
+
 ## Backlog (post-group-element)
 
-- **Docs**: update `MANUAL_TESTS.md` for the new context-menu behaviour; decide on root scratch files; add a README.
+- **Docs**: MANUAL_TESTS context-menu scenarios still need a human run; add the missing scenarios from the 2026-11-08 review round (hand-made box, container positioning); decide on root scratch files; add a README.
+- **Minor review leftovers (2026-11-08)**: hardcoded box name in GUI add-box actions; duplicated centre computation; stale design §6/§7/§11 open questions.
 - **CLI parsing**: consume `--frames N` with its value; reject a missing/non-folder path.
 - **Test hygiene**: move or delete `editor/tests/test_editor_smoke.py`; replace the placeholder and tautological tests.
 - **M3**: wire `apply(op)` into canvas writes, or mark it explicitly unstarted.

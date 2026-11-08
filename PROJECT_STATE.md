@@ -12,6 +12,8 @@ High-level progress. Updated after every logical change.
 
 **Group-element Task 4 complete (2026-11-07, `f02525a`).** Context menus landed: `_on_right_click` hit-tests and routes to `_show_element_menu` (element menu) or the canvas menu; `_element_menu_items` maps shape to entries (Close Group/Ungroup/Open Group, Leave Group, Open in Tab, none for plain boxes). Hide/show landed with it: new groups start open, `visible()` hides closed-group members. Suite: **114 passed** (`./tasks.sh test`). **Task 5 complete (2026-11-07, `d62a574`):** container views landed as child window + node editor (`_open_container`/`_render_container`/`_close_container`), no tabs in child windows; suite: **116 passed**. **Task 6 complete (2026-11-07, `84bdad6`).** Virtual nodes landed: `_create_virtual_node`/`_destroy_virtual_node` build/destroy the DPG node bridged to a real element via `user_data`; `_take_out`/`_put` create the bridge's virtual node and record the bridge. Suite: **119 passed**. **Task 7 complete (2026-11-07):** full suite green at **120 passed** (after the toolbar add-box group fix `4ebd947`); group-element plan tasks 1–7 all complete; queue drained to the post-group docs/CLI/M3 backlog. Post-arc fix wave (context-menu wiring `802d649`, hand-made box action `c8073ba`, container positioning `814c147`) ended the arc at **122 passed** (final tree `864904f`).
 
+**Post-arc follow-up wave (2026-11-08).** Hand-made-box GUI entry landed (toolbar "Add Box (named)" via `_on_add_box_members`, `c8073ba`); a dispatched review found the container-view refresh path broken and it now re-renders without KeyError, with the child window following its hosting box on re-open (`cb4800c`, docs sync `9c90ea4`); the "no ability to create group boxes" report was root-caused to stale shift-click instructions — multi-select is Ctrl+Click / Cmd+Click, docs corrected (`06fa301`). Suite steady at **122 passed**.
+
 ## Progress
 
 - [x] Handoff material read (`docs/colibri-chat.json`, `current-results.txt`, `my-last-question.md`)
@@ -61,12 +63,15 @@ High-level progress. Updated after every logical change.
 - [x] Group-element Task 2 done (2026-11-07): guarded group actions with directional bridges (`f4b0fda`)
 - [x] Window group-branch fix + duplicate-test removal (2026-11-07, `f6a744a`)
 - [x] Review-fix round: all eight Important review findings fixed; deviations ratified in the plan doc (`a66dd37`)
+- [x] Hand-made box GUI entry done (2026-11-08): `_on_add_box_members`, toolbar "Add Box (named)" + regression test (`c8073ba`)
+- [x] Container-view refresh fix done (2026-11-08): hosted views re-render without KeyError; child window follows its box on re-open (`cb4800c`, docs sync `9c90ea4`)
+- [x] Multi-select docs corrected (2026-11-08): group creation is Ctrl+Click / Cmd+Click, not shift-click (`06fa301`)
 
-## Branches (2026-11-06)
+## Branches (2026-11-08)
 
 | Branch | Owner | Purpose | Head |
 |--------|-------|---------|------|
-| `main` | shared | integration; M2 editor fixes, review, group-element Task 1/2 | `a66dd37` |
+| `main` | shared | integration; group-element arc complete, post-arc follow-up wave | `e7eccea` |
 | `m2-canvas` | user (their copy) | frozen for the manual Gherkin pass | `46c9108` |
 | `m1-model` | agent worktree | model worktree | `ce879a5` |
 | `m2-editor-polish` | — | merged into `main`, deleted locally 2026-11-06 | — |
@@ -105,7 +110,7 @@ High-level progress. Updated after every logical change.
 | `container_canvas` is the quiet face: unknown ids and non-boxes return `None`; `child_canvas` stays strict | 2026-11-07 | user (spec approval) |
 | Group-element & container design (`2026-11-06-group-box-container-design.md`) **approved**; Tasks 3–6 may proceed | 2026-11-07 | user |
 
-## Open (2026-11-07)
+## Open (2026-11-08)
 
 - **Spec approval:** `2026-11-06-group-box-container-design.md` **approved 2026-11-07** (self-stamp kept; `container_canvas` quiet; document approved). Unblocked: Tasks 3–6.
 - **Group-element arc complete:** Tasks 1–7 all landed (Tasks 3–6 implemented per plan; Task 7 suite green at 120 passed, 2026-11-07). The second code review's Critical C1 (toolbar add-box never created a group-box) was fixed in `4ebd947` with a RED→GREEN test; Critical C2 (spec §8/§9 status drift) was synced; post-arc fixes (context-menu wiring, hand-made box action, container positioning and refresh) ended the arc at **122 passed** (`864904f`).
