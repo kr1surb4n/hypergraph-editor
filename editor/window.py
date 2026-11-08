@@ -816,6 +816,12 @@ def _handle_global_double_click(sender, app_data) -> None:
             hit_id = element_id
             break
     if hit_id is None:
+        # A double-click on an empty container frame closes it: the window
+        # folds back into its box. Hosted nodes keep answering themselves.
+        inside = _container_hit(mx, my)
+        if inside is not None and not inside[2]:
+            owner_canvas = inside[1]["owner"]
+            _close_container(owner_canvas, inside[0])
         return
     # Only boxes react to a double-click.
     owner = canvas.owner_of(hit_id)

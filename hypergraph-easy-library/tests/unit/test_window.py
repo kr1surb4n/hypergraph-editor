@@ -1199,6 +1199,63 @@ def test_right_click_on_the_container_window_frame_gets_the_element_menu(
         window._STATE.update(saved_state)
 
 
+# Double-clicking the window frame (not over a hosted node) closes it back
+# into the box on the canvas.
+def test_double_click_on_the_container_window_frame_closes_it(
+    tmp_path, monkeypatch
+):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        window._open_container(canvas, folder_box.id)
+        window._redraw()
+        node_tag = window._node_tag(window._STATE["tabs"]["root"], folder_box.id)
+        node_tags = list(window._CONTAINER_VIEWS[folder_box.id]["nodes"])
+
+        # The mouse double-clicks the frame: inside the window, off any node.
+        monkeypatch.setattr(window.dpg, "get_mouse_pos", lambda local=False: (20.0, 20.0))
+        monkeypatch.setattr(
+            window.dpg,
+            "get_item_rect_min",
+            lambda item: (100, 100) if item in node_tags else (0, 0),
+        )
+        monkeypatch.setattr(
+            window.dpg,
+            "get_item_rect_size",
+            lambda item: (50, 50) if item in node_tags else (400, 400),
+        )
+        window._handle_global_double_click(None, None)
+
+        assert folder_box.id not in window._CONTAINER_VIEWS, (
+            "the frame's double-click must close the container view"
+        )
+        assert canvas.elements[folder_box.id].box["representation"] == "closed", (
+            "the double-click must close the box as well"
+        )
+        window._redraw()
+        assert dpg.does_item_exist(node_tag), (
+            "after the close the box is a node on the canvas again"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
 # The Leave Group callback unstamps exactly one member.
 def test_element_context_menu_leaves_group(tmp_path):
     import uuid
