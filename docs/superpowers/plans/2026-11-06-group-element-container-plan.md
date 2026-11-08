@@ -219,7 +219,7 @@ def test_close_container_removes_container_view(tmp_path): ...
 
 ### Task 7: Full suite green and final verification
 
-- [x] Run `./tasks.sh test` and confirm all green. (Final state of the arc: **120 passed**; the toolbar add-box group fix `4ebd947` was re-verified green.)
+- [x] Run `./tasks.sh test` and confirm all green. (Final state of the arc: **122 passed**; the toolbar add-box group fix `4ebd947` was re-verified green, followed by the context-menu wiring, hand-made-box action and container-positioning fixes (final tree `864904f`).)
 
 ---
 

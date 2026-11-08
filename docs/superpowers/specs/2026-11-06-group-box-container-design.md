@@ -1,7 +1,7 @@
 # Group-Element & Container Architecture — Design
 
 **Date:** 2026-11-06  
-**Status:** **approved 2026-11-07** (user). Tasks 1–7 are implemented (model/actions `cfe8844`+`f4b0fda`, window fixes `f6a744a`/`c110d29`+`8678a22`, context menus `f02525a`, container views `d62a574`, virtual nodes `84bdad6`, final suite `4ebd947`); the three §10 deviations and the two §6 open decisions were ratified at approval time.
+**Status:** **approved 2026-11-07** (user). Tasks 1–7 are implemented (model/actions `cfe8844`+`f4b0fda`, window fixes `f6a744a`/`c110d29`+`8678a22`, context menus `f02525a`, container views `d62a574`, virtual nodes `84bdad6`, final suite `864904f` (122 passed)); the three §10 deviations and the two §6 open decisions were ratified at approval time.
 **Repo:** `/home/kris/00___Castle/07__WorkShops/hypergraph`
 
 ---
@@ -124,13 +124,13 @@ coordinates, so "snaps back to main-canvas coordinates" is trivially true.
   - Drag motion is clamped to the group-box's rect; membership beats open-box/bare drag behaviour in `_on_mouse_release`.
 - **Dragging the frame (fixed in Task 3):** dragging a group-box now moves the frame and its members together via `actions.drag_group` (`_on_mouse_release` routes group-box drags there); members follow the frame.
 - Closing the group-box hides its member elements; reopening restores visibility.
-- The group-box never creates a `child_window` or child canvas; `open_container` on a group-box must be rejected once hide/show semantics land (Task 3 remainder).
+- The group-box never creates a `child_window` or child canvas; `open_container` on a group-box is rejected (Task 3 remainder, implemented).
 - `ungroup_group()` (implemented, `f4b0fda`) dissolves only group-boxes (`is_group_box` guard) and clears each member's `data.group_id`; folder and hand-made boxes are untouchable.
 
 ### 7.2 container view (child_window + node_editor)
 - Container views are **child windows** hosting a `node_editor`; they never contain tabs — no DPG `node_editor` is nested inside a child window, and no tab is created inside such a child window. Opening a container shows its contents as virtual elements inside the child window; closing the child window destroys the view; the original box node on the main canvas is restored to its closed (`▼`) form. Tabs remain for showing a box's child canvas as a full-canvas view, but they are now triggered only via the "Open in tab" context-menu action.
 - Opening a box/folder that points at another location:
-  1. Create a `child_window` near the box's position (or centered).
+  1. Create a `child_window` near the box's position (implemented: positioned at the box, commit `814c147`).
   2. Host a `node_editor` inside it.
   3. Render the target canvas's elements as nodes inside that editor (virtual elements).
   4. On the main canvas, show or keep the original box node labelled as open (`▼`).
@@ -144,7 +144,7 @@ coordinates, so "snaps back to main-canvas coordinates" is trivially true.
 
 ### 7.4 Context menus
 - Canvas background right-click → "Add Note" menu.
-- Element right-click → element actions menu: Open in tab / Open container / Close / Take Out / Put / Close Container.
+- Element right-click → element actions menu: Open in tab / Open container / Close / Take Out / Put / Close Container. Delivered as the group-oriented context menu of Task 4 (`f02525a`): group boxes answer with Close Group / Ungroup / Open Group / Leave Group (the delivered forms of Close / Take Out / Put), plus Open in Tab / Open Container for folder boxes.
 
 ---
 
@@ -158,7 +158,7 @@ coordinates, so "snaps back to main-canvas coordinates" is trivially true.
 7. ✅ Add group-box context menu (Open/Close/Take Out/Put → Close Group / Ungroup / Open Group / Leave Group; Open in Tab / Open Container) (Task 4, `f02525a`).
 8. ✅ Add `child_window` + `node_editor` container view for opening boxes/folders (Task 5, `d62a574`).
 9. ✅ Add virtual-node create/destroy (`take-out`, `put` from `data["bridges"]`) (Task 6, `84bdad6`).
-10. ✅ Run `./tasks.sh test`; green before commit (final: **120 passed**, 2026-11-07).
+10. ✅ Run `./tasks.sh test`; green before commit (final: **122 passed**, final tree of the arc `864904f`).
 
 ---
 
@@ -177,7 +177,7 @@ coordinates, so "snaps back to main-canvas coordinates" is trivially true.
 | Virtual-node rendering from bridges | done | Task 6, `84bdad6`; suite 119 |
 | Toolbar add-box creates a group-box | done (2026-11-07, review fix) | `fix(editor): toolbar add-box creates a group-box` (`4ebd947`), RED→GREEN test `test_add_box_creates_a_group_box_for_two_selected_notes` |
 
-Suite: **120 passed** (`./tasks.sh test`, final tree of the group-element arc); every commit snapshot was re-verified green in isolation (90/99/100/100 across Tasks 1–2, then 105/107 Task 3, 114 Task 4, 116 Task 5, 119 Task 6, 120 Task 7).
+Suite: **122 passed** (`./tasks.sh test`, final tree of the group-element arc, `864904f`); every commit snapshot was re-verified green in isolation (90/99/100/100 across Tasks 1–2, then 105/107 Task 3, 114 Task 4, 116 Task 5, 119 Task 6, 120 Task 7).
 
 ---
 
@@ -193,7 +193,7 @@ Recorded after the second code review; these are deliberate, not drift:
 ## 11. What's left to the builder
 
 - Exact theme/styling for group-box border and interior.
-- Exact positioning of the child_window (centered vs. near box).
+- ~~Exact positioning of the child_window (centered vs. near box).~~ Resolved 2026-11-08: positioned at the box (`814c147`).
 - Whether virtual nodes are drawn as distinct visual nodes or as semi-transparent overlays.
 - Keybindings for take-out/put (context menu is the minimum viable).
 

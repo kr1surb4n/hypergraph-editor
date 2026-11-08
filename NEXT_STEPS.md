@@ -48,7 +48,7 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
 ## Completed — Group-element Task 7 (full suite green and final verification) (2026-11-07)
 
-- ✅ `./tasks.sh test` → **120 passed** end to end; no regressions (after the toolbar add-box group fix `4ebd947`).
+- ✅ `./tasks.sh test` → **122 passed** end to end; no regressions (after the toolbar add-box group fix `4ebd947`, context-menu wiring, hand-made box action and container positioning fixes; final tree `864904f`).
 - ✅ Plan tasks 1–7 all complete; group-element work queue drained to the docs backlog.
 
 ## Backlog (post-group-element)
