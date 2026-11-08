@@ -273,18 +273,11 @@ def _on_mouse_wheel(sender, app_data) -> None:
     _on_canvas_scroll(sender, app_data)
 
 
-# Re-anchor every open container window after the canvas scrolled.
+# A canvas pan must not move an open container window: the user chose to keep
+# the window where it was placed instead of following the scroll.
 def _on_canvas_scroll(sender, app_data) -> None:
-    # Each open container window follows its box along with the scroll.
-    for box_id, view in _CONTAINER_VIEWS.items():
-        # A view whose window is gone was closed; it must not be moved.
-        if not dpg.does_item_exist(view["window_tag"]):
-            continue
-        box = view["owner"].elements.get(box_id)
-        if box is None:
-            continue
-        scroll_x, scroll_y = _get_canvas_scroll()
-        dpg.set_item_pos(view["window_tag"], [box.presentation.x + scroll_x, box.presentation.y + scroll_y])
+    # Panning leaves every open container window in place.
+    return
 
 
 # A window closed with the X leaves us no callback: the reconcile finds every

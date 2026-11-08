@@ -1865,8 +1865,8 @@ def test_redraw_keeps_the_drawn_node_kind_theme(tmp_path):
 # the user pans — it stays anchored to its logical canvas position.
 
 
-def test_open_container_window_follows_a_canvas_scroll(tmp_path, monkeypatch):
-    """A canvas scroll must move an open container window along with it."""
+def test_canvas_pan_leaves_the_open_container_window_in_place(tmp_path, monkeypatch):
+    """A canvas pan must leave an open container window where it was placed."""
     import uuid
 
     import dearpygui.dearpygui as dpg
@@ -1893,12 +1893,12 @@ def test_open_container_window_follows_a_canvas_scroll(tmp_path, monkeypatch):
             "the window opens at canvas-relative pos plus the scroll"
         )
 
-        # The user pans the canvas: the scroll moves, the window must follow.
+        # The user pans the canvas: the scroll moves, but the window must not.
         monkeypatch.setattr(dpg, "get_x_scroll", lambda item: 130.0)
         monkeypatch.setattr(dpg, "get_y_scroll", lambda item: 250.0)
         window._on_canvas_scroll(None, None)
-        assert dpg.get_item_pos(window_tag) == [230.0, 450.0], (
-            "the open container window must follow its canvas when the view scrolls"
+        assert dpg.get_item_pos(window_tag) == [130.0, 250.0], (
+            "a canvas pan must leave the open container window in place"
         )
     finally:
         dpg.destroy_context()
@@ -1906,12 +1906,12 @@ def test_open_container_window_follows_a_canvas_scroll(tmp_path, monkeypatch):
         window._STATE.update(saved_state)
 
 
-# Sub-plan B follow-up: a canvas pan driven by the mouse wheel must re-anchor
-# open container windows, same as a scrollbar drag does.
+# Sub-plan B follow-up: a canvas pan driven by the mouse wheel must leave
+# open container windows in place.
 
 
-def test_canvas_pan_via_mouse_wheel_reanchors_open_container_windows(tmp_path, monkeypatch):
-    """A mouse-wheel pan over the canvas must re-anchor open container windows."""
+def test_canvas_pan_via_mouse_wheel_leaves_the_open_container_window_in_place(tmp_path, monkeypatch):
+    """A mouse-wheel pan must leave an open container window where it was placed."""
     import uuid
 
     import dearpygui.dearpygui as dpg
@@ -1938,12 +1938,12 @@ def test_canvas_pan_via_mouse_wheel_reanchors_open_container_windows(tmp_path, m
             "the window opens at canvas-relative pos plus the scroll"
         )
 
-        # The user wheels the canvas: the scroll moves, the window must follow.
+        # The user wheels the canvas: the scroll moves, but the window must not.
         monkeypatch.setattr(dpg, "get_x_scroll", lambda item: 130.0)
         monkeypatch.setattr(dpg, "get_y_scroll", lambda item: 250.0)
         window._on_mouse_wheel(None, None)
-        assert dpg.get_item_pos(window_tag) == [230.0, 450.0], (
-            "a mouse-wheel pan must re-anchor the open container window"
+        assert dpg.get_item_pos(window_tag) == [130.0, 250.0], (
+            "a mouse-wheel pan must leave the open container window in place"
         )
     finally:
         dpg.destroy_context()
