@@ -12,3 +12,5 @@ build/
 .superpowers/
 # The editor writes a sidecar when it opens the repo root; the fixture's sidecars stay tracked.
 /.canvas/
+# The work_logs sidecar is a runtime autosave from debug runs; keep it out of the repo like the root one.
+/work_logs/.canvas/
