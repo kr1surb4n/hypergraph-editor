@@ -90,7 +90,8 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - ✅ `_open_container` positions the container window at canvas-relative box pos + scroll (create + refresh branches).
 - ✅ `_sync_container_position` writes screen − scroll back as canvas-relative.
 - ✅ New tests: scroll default/zero, scroll read, window pos = canvas-relative + scroll, drag end writes canvas-relative back.
-- ✅ Suite: **140 passed**.
+- ✅ Task 5: `_on_canvas_scroll` re-anchors open container views to `box + scroll`; registered via `dpg.item_handler_registry` scroll handler in `open_canvas` — open container windows now follow the canvas while it is panned.
+- ✅ Suite: **141 passed**.
 
 ## Backlog (post-group-element)
 
