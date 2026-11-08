@@ -8,7 +8,7 @@
 | # | Sub-Plan Title | Status | Session Started | Session Completed | Artifacts |
 |---|----------------|--------|-----------------|-------------------|-----------|
 | A | Modular node properties (colors/themes) | **completed** (2026-11-08, `fix(editor): apply kind-based node themes so rendered nodes get colors`) | 2026-11-08 | 2026-11-08 | `editor/colors.py`, `editor/themes.py`, `editor/window.py` (_draw_node kind branch) |
-| B | Canvas-relative position for child window | **pending** | — | — | `editor/window.py` (_open_container, _sync_container_position, _get_canvas_scroll) |
+| B | Canvas-relative position for child window | **completed** (2026-11-08, `feat(editor): position container windows by canvas-relative offset`) | 2026-11-08 | 2026-11-08 | `editor/window.py` (_get_canvas_scroll, _host_window, _open_container, _sync_container_position) |
 | C | Entity owns canvas coordinates (canonical state) | **pending** | — | — | `hypergraph-easy-library/src/hypergraph_easy/model.py` (Presentation doc update) |
 | D | Inline container approach (`INLINE_CONTAINERS = True`) | **pending** | — | — | `canvas.py`, `window.py`, `test_canvas.py` |
 | E | Key-modifier drag-out from child window | **pending** | — | — | `editor/window.py` (drag gesture + modifier handling) |
@@ -55,6 +55,8 @@
 - In `_open_container`: read `box.presentation.x/y` as canvas-relative, convert to screen pixels (`screen = canvas_scroll + canvas_rel`), set `dpg.window pos` to screen coords.
 - In `_sync_container_position` (drag end): read screen position, subtract canvas scroll, write canvas-relative back to `box.presentation.x/y`.
 - Add `_get_canvas_scroll()` helper and update `_STATE` / `_get_active_tab_state()` to expose the canvas tag.
+
+**2026-11-08 update (implemented)**: `_get_canvas_scroll()` climbs from the active tab's canvas editor to its hosting window via `_host_window` and reads that window's scroll (`dpg.get_x_scroll` / `dpg.get_y_scroll`; node editors reject scroll queries, windows accept them). `_open_container` positions the container window at canvas-relative `box.presentation` + scroll (create and refresh branches). `_sync_container_position` writes screen − scroll back as canvas-relative. New tests: scroll default/zero, scroll read, window pos = canvas-relative + scroll, drag end writes canvas-relative back. Suite: **140 passed**.
 
 **Depends on**: Sub-plan A is independent but recommended first (colors make the window look different when it moves). Sub-plan C (entity owns canvas coordinates) enables this at the model level but is not required — the change is in the view layer.
 

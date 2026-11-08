@@ -84,6 +84,14 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - ✅ Five new behaviour tests (RED→GREEN) in `tests/unit/test_window.py` cover note/file/open-box/group kinds plus redraw re-bind.
 - ✅ Suite: **136 passed** (`./tasks.sh test`).
 
+## Completed — Sub-plan B: container window canvas-relative position (2026-11-08)
+
+- ✅ `_get_canvas_scroll()` reads the hosting window's scroll via `_host_window` (DPG scroll queries reject node editors).
+- ✅ `_open_container` positions the container window at canvas-relative box pos + scroll (create + refresh branches).
+- ✅ `_sync_container_position` writes screen − scroll back as canvas-relative.
+- ✅ New tests: scroll default/zero, scroll read, window pos = canvas-relative + scroll, drag end writes canvas-relative back.
+- ✅ Suite: **140 passed**.
+
 ## Backlog (post-group-element)
 
 - **Docs**: MANUAL_TESTS scenarios (context-menu + container-window, incl. hand-made box and container positioning runs) still need a human; decide on root scratch files; add a README.
