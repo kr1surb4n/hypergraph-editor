@@ -202,6 +202,7 @@ def _open_container(canvas: Canvas, box_id: str) -> str | None:
         "window_tag": window_tag,
         "editor": container_editor,
         "canvas": child_canvas,
+        "owner": canvas,
         "nodes": container_state["nodes"],
         "drawn": container_state["drawn"],
         "sizes": container_state["sizes"],
@@ -238,7 +239,24 @@ def _apply_open_box_window_theme(tag: str) -> None:
     dpg.bind_item_theme(tag, THEME_OPEN_BOX_WINDOW)
 
 
-# Close a container view: destroy the child window, then mark the box closed.
+# Write the container window's current position back into its box and persist.
+# Only open views are synced; an unchanged position skips the save round-trip.
+def _sync_container_position(box_id: str) -> None:
+    view = _CONTAINER_VIEWS.get(box_id)
+    if view is None:
+        return
+    # A view can outlive its window (it was closed between frames); skip it.
+    if not dpg.does_item_exist(view["window_tag"]):
+        return
+    box = view["owner"].elements.get(box_id)
+    if box is None:
+        return
+    x, y = dpg.get_item_pos(view["window_tag"])
+    # An unchanged position is not a move; skip the save round-trip.
+    if (x, y) == (box.presentation.x, box.presentation.y):
+        return
+    box.presentation.x, box.presentation.y = x, y
+    actions.save_canvas(view["owner"])
 def _close_container(canvas: Canvas, box_id: str) -> None:
     # Destroy the hosted view when one is open, then mark the box closed.
     view = _CONTAINER_VIEWS.pop(box_id, None)
@@ -614,6 +632,9 @@ def _redraw() -> None:
 # Turn a node that moved on screen into a drag on its element.
 # Uses active tab's canvas and node state.
 def _on_mouse_release() -> None:
+    # A release ends any drag: container windows write their position back.
+    for box_id in list(_CONTAINER_VIEWS):
+        _sync_container_position(box_id)
     tab_state = _get_active_tab_state()
     if tab_state is None:
         return

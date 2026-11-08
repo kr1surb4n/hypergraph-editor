@@ -1,5 +1,17 @@
-"""Unit: real window behaviours — global double-click hit-test, toolbar layout,
-and the rendered note input width."""
+"""Unit: real window behaviours — container windows, tabs and the drag seams."""
+
+import pytest
+
+from editor import window
+
+# Every test starts with no container views: module state around a test is
+# restored so one test cannot leak an open view into the next.
+@pytest.fixture(autouse=True)
+def _restore_container_views():
+    saved = dict(window._CONTAINER_VIEWS)
+    yield
+    window._CONTAINER_VIEWS.clear()
+    window._CONTAINER_VIEWS.update(saved)
 
 # The global double-click handler must hit-test the drawn node rects: only a
 # double-click inside a node reacts, and only boxes answer it.
@@ -1001,6 +1013,52 @@ def test_open_container_hides_the_box_node_until_closed(tmp_path):
         window._redraw()
         assert dpg.does_item_exist(node_tag), (
             "closing the container window returns the box to the canvas"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+# Moving the container window is moving the box: the drag's end position is
+# written back into the box's presentation and persisted to the sidecar.
+def test_moving_the_container_window_moves_the_box_and_persists(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from hypergraph_easy.store import load
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        window_tag = window._open_container(canvas, folder_box.id)
+
+        # The drag ended here: the window now sits elsewhere, and the release
+        # moves the real mouse end event through the one global handler.
+        dpg.set_item_pos(window_tag, [120.0, 80.0])
+        window._on_mouse_release()
+
+        box = canvas.elements[folder_box.id]
+        assert box.presentation.x == 120.0 and box.presentation.y == 80.0, (
+            "the window's position must be written back into the box"
+        )
+        # The write-back must survive a reload from the saved sidecar.
+        reloaded = load(tmp_path)
+        reopened = next(
+            e for e in reloaded.elements.values() if e.id == folder_box.id
+        )
+        assert reopened.presentation.x == 120.0 and reopened.presentation.y == 80.0, (
+            "the box's moved position must persist across a save/load"
         )
     finally:
         dpg.destroy_context()
