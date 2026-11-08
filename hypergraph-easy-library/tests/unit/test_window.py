@@ -1941,3 +1941,41 @@ def test_closing_the_container_restores_the_box(tmp_path):
         dpg.destroy_context()
         window._STATE.clear()
         window._STATE.update(saved_state)
+
+
+# Sub-plan B follow-up: the X-button close path (reconcile) must restore the box too.
+def test_closing_a_container_by_reconcile_restores_the_box(tmp_path):
+    """Closing a container window through reconcile must redraw the box back."""
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir(parents=True)
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        node_tag = window._node_tag(window._STATE["tabs"]["root"], folder_box.id)
+        assert dpg.does_item_exist(node_tag), "the box starts drawn"
+
+        window._open_container(canvas, folder_box.id)
+        assert not dpg.does_item_exist(node_tag), "the box must leave while open"
+
+        # The X-button close path: the window is gone, reconcile closes the box.
+        dpg.delete_item(f"container-{folder_box.id}")
+        window._reconcile_container_views()
+        assert dpg.does_item_exist(node_tag), (
+            "closing a container via reconcile must restore the box into the canvas"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)

@@ -292,6 +292,8 @@ def _reconcile_container_views() -> None:
         if owner is not None and box_id in owner.elements:
             actions.close_container(owner, box_id)
             actions.save_canvas(owner)
+        # The container window is gone, so the box must come back onto the canvas.
+        _redraw()
 def _close_container(canvas: Canvas, box_id: str) -> None:
     # Destroy the hosted view when one is open, then mark the box closed.
     view = _CONTAINER_VIEWS.pop(box_id, None)
