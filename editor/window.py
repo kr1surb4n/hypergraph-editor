@@ -162,6 +162,7 @@ def _open_container(canvas: Canvas, box_id: str) -> str | None:
             _render_container(view)
             return window_tag
     parent_tag = _STATE.get("window_tag")
+    box = canvas.elements[box_id]
     with dpg.child_window(parent=parent_tag, tag=window_tag) as container_parent:
         with dpg.node_editor(tag=f"editor-container-{box_id}") as container_editor:
             container_state = {
@@ -172,6 +173,8 @@ def _open_container(canvas: Canvas, box_id: str) -> str | None:
                 "sizes": {},
             }
             _render_container(container_state)
+    # Position the child window near the box it hosts, per design §7.2.
+    dpg.set_item_pos(window_tag, [box.presentation.x, box.presentation.y])
     _CONTAINER_VIEWS[box_id] = {
         "window_tag": window_tag,
         "editor": container_editor,

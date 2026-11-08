@@ -881,6 +881,9 @@ def test_open_container_creates_child_window_with_node_editor(tmp_path):
         assert dpg.does_item_exist(container_window_tag), "the container view must be a child window"
         container_editor_tag = f"editor-container-{folder_box.id}"
         assert dpg.does_item_exist(container_editor_tag), "the container view must host a node editor"
+        assert dpg.get_item_pos(container_window_tag) == [folder_box.presentation.x, folder_box.presentation.y], (
+            "the container child window must be positioned at the box"
+        )
     finally:
         dpg.destroy_context()
         window._STATE.clear()
