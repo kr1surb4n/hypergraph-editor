@@ -1066,6 +1066,51 @@ def test_moving_the_container_window_moves_the_box_and_persists(tmp_path):
         window._STATE.update(saved_state)
 
 
+# The X button closes the window without our code; a reconcile notices the
+# window is gone and returns the box to its canvas as a closed node.
+def test_closing_the_container_window_returns_the_box_to_the_canvas(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from hypergraph_easy.store import load
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        window_tag = window._open_container(canvas, folder_box.id)
+
+        # The user pressed the X: the window is destroyed for good.
+        dpg.delete_item(window_tag)
+        window._reconcile_container_views()
+
+        assert folder_box.id not in window._CONTAINER_VIEWS, (
+            "the reconcile must drop a view whose window is gone"
+        )
+        assert canvas.elements[folder_box.id].box["representation"] == "closed", (
+            "the reconcile must close the box the window stood for"
+        )
+        # The close must persist across a reload.
+        reloaded = load(tmp_path)
+        reopened = next(e for e in reloaded.elements.values() if e.id == folder_box.id)
+        assert reopened.box["representation"] == "closed", (
+            "the reconcile's close must survive a save/load"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
 # The Leave Group callback unstamps exactly one member.
 def test_element_context_menu_leaves_group(tmp_path):
     import uuid

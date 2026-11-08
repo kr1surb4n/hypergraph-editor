@@ -257,6 +257,21 @@ def _sync_container_position(box_id: str) -> None:
         return
     box.presentation.x, box.presentation.y = x, y
     actions.save_canvas(view["owner"])
+
+
+# A window closed with the X leaves us no callback: the reconcile finds every
+# tracked view whose window is gone and returns the box to its canvas closed.
+def _reconcile_container_views() -> None:
+    if not _CONTAINER_VIEWS:
+        return
+    for box_id, view in list(_CONTAINER_VIEWS.items()):
+        if dpg.does_item_exist(view["window_tag"]):
+            continue
+        _CONTAINER_VIEWS.pop(box_id)
+        owner = view.get("owner")
+        if owner is not None and box_id in owner.elements:
+            actions.close_container(owner, box_id)
+            actions.save_canvas(owner)
 def _close_container(canvas: Canvas, box_id: str) -> None:
     # Destroy the hosted view when one is open, then mark the box closed.
     view = _CONTAINER_VIEWS.pop(box_id, None)
@@ -635,6 +650,8 @@ def _on_mouse_release() -> None:
     # A release ends any drag: container windows write their position back.
     for box_id in list(_CONTAINER_VIEWS):
         _sync_container_position(box_id)
+    # A window the user killed with the X needs the same close our code does.
+    _reconcile_container_views()
     tab_state = _get_active_tab_state()
     if tab_state is None:
         return
