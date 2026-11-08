@@ -58,10 +58,21 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - ✅ "No ability to create group boxes" root-caused: multi-select is Ctrl+Click (Cmd+Click on macOS), not shift-click; MANUAL_TESTS, IMPLEMENTATION_PLAN and spec §7.1 corrected (`06fa301`).
 - ✅ Suite: **122 passed** verified fresh in each task.
 
+## Completed — Test hygiene (2026-11-08)
+
+- ✅ Orphan smoke tests moved into the collected tree (`tests/smoke/`, `smoke` marker); the orphan file and `editor/tests/` deleted (`872dae9`).
+- ✅ Collecting them exposed the old papered-over segfault: DPG 2.3.1 cannot render without a viewport, so `--headless` is guarded to exit 1 with an explicit error before importing DPG (user decision "Guard it"; RED `--headless exits -11` → GREEN with the guard).
+- ✅ Placeholder double-click test replaced by two real behaviour tests of `_handle_global_double_click` (folder box opens a tab; hand-made box toggles open/closed) using the fake-rect seam (DPG rects are zero-sized without a render pass, which segfaults).
+- ✅ Source-grep tests on `window.py` strings replaced by real runtime structure tests (toolbar group with three buttons; tab bar hosted in the editor child window; note input reports width=180).
+- ✅ Tautological alias-mapping test in `test_actions.py` deleted — real coverage exists in `test_add_box_creates_a_group_box_for_two_selected_notes`.
+- ✅ Suite: **124 passed**; every new test mutation-checked to fail (hit-test disabled, toggle swapped, toolbar tag renamed, width zeroed).
+
 ## Backlog (post-group-element)
 
 - **Docs**: MANUAL_TESTS context-menu scenarios still need a human run; add the missing scenarios from the 2026-11-08 review round (hand-made box, container positioning); decide on root scratch files; add a README.
 - **Minor review leftovers (2026-11-08)**: hardcoded box name in GUI add-box actions; duplicated centre computation; stale design §6/§7/§11 open questions.
+- **CLI**: `--frames` is now parsed but unused (only headless mode used it — guarded 2026-11-08); consume it with its value or drop the parsing when touching the CLI (P1-5 path validation remains open).
+- **Real rendered passes**: rect-based behaviour needs the fake-layout seam; a real render pass requires X (DPG segfaults headless) — keep using the xvfb-style probes from work_logs/2026-11-03 when real layout must be tested.
 - **CLI parsing**: consume `--frames N` with its value; reject a missing/non-folder path.
 - **Test hygiene**: move or delete `editor/tests/test_editor_smoke.py`; replace the placeholder and tautological tests.
 - **M3**: wire `apply(op)` into canvas writes, or mark it explicitly unstarted.
