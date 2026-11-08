@@ -29,6 +29,18 @@ def main() -> int:
     if len(sys.argv) > 1 and sys.argv[1] in ("--help", "-h"):
         return _print_usage()
 
+    # DearPyGUI 2.3.1 cannot render without a viewport: render_dearpygui_frame
+    # segfaults with no viewport (reproduced 2026-11-08), so --headless
+    # reports the unsupported renderer and exits 1 instead of crashing.
+    if headless:
+        print(
+            "error: --headless is not supported by DearPyGUI 2.3.1 "
+            "(render_dearpygui_frame segfaults without a viewport); "
+            "run the editor normally instead",
+            file=sys.stderr,
+        )
+        return 1
+
     # Import DearPyGUI here, so --help and the tests stay display-free.
     import dearpygui.dearpygui as dpg
 

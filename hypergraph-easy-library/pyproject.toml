@@ -21,4 +21,5 @@ pythonpath = ["src", ".."]
 markers = [
     "acceptance: ordered, weak isolation, runs against a session copy of the fixture",
     "gui: needs a display; skipped without one",
+    "smoke: subprocess runs of the real CLI; startup and exit contract",
 ]
