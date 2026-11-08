@@ -144,6 +144,49 @@ def test_open_canvas_builds_toolbar_above_the_editor_area(tmp_path):
         window._STATE.update(saved_state)
 
 
+# Sub-plan B follow-up: the canvas scroll handler must actually be wired into the
+# host window, or DPG never dispatches a pan to the follow handler.
+
+
+def test_open_canvas_binds_the_host_window_to_the_scroll_handler_registry(tmp_path):
+    """open_canvas must bind the primary window to a registry holding the scroll handler.
+
+    DearPyGUI only dispatches a scroll event to a callback when the item is bound
+    to a handler registry that has a scroll handler. Without the binding the handler
+    can be registered and still never fire.
+    """
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "a.txt").write_text("x")
+    Canvas.build(root, canvas_id=str(uuid.uuid4()))
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        window_tag = window.open_canvas(root)
+        handlers = dpg.get_item_info(window_tag).get("handlers")
+        assert handlers, (
+            "the host window must be bound to a handler registry that holds the scroll handler"
+        )
+        registry_children = dpg.get_item_children(handlers, 1)
+        assert registry_children, "the bound handler registry must contain the scroll handler"
+        child_info = dpg.get_item_info(registry_children[0])
+        assert "mvAppItemType::mvScrollHandler" in str(child_info.get("type")), (
+            "the bound handler registry must hold a scroll handler"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
 # The rendered note input must have a bounded width so a note cannot span
 # the whole canvas.
 

@@ -26,6 +26,8 @@ MENU_ELEMENT_KEY = "menu_element_id"
 # Shared DPG items: repeated redraws reuse these instead of leaking new ones.
 THEME_OPEN_BOX_WINDOW = "theme-open-box-window"
 RESIZE_REGISTRY = "node-resize-registry"
+# The registry that holds the canvas scroll handler; the host window binds to it.
+SCROLL_REGISTRY = "canvas-scroll-registry"
 
 
 def _get_active_tab_state():
@@ -1160,8 +1162,10 @@ def open_canvas(folder: Path) -> str:
         dpg.add_mouse_release_handler(callback=_on_mouse_release)
         dpg.add_mouse_double_click_handler(callback=_handle_global_double_click)
     # The main canvas scrolls; open container windows follow the pan.
-    with dpg.item_handler_registry() as scroll_registry:
+    with dpg.item_handler_registry(tag=SCROLL_REGISTRY) as scroll_registry:
         dpg.add_item_scroll_handler(parent=scroll_registry, callback=_on_canvas_scroll)
+    # A handler only fires for items bound to its registry, so bind the host window.
+    dpg.bind_item_handler_registry(window_tag, SCROLL_REGISTRY)
     # Tab bar is already drawn above; no extra redraw needed.
     return window_tag
 
