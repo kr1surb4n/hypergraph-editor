@@ -176,7 +176,7 @@ Feature: Create Box (Group)
   Scenario: Create box around two nodes
     Given the editor is open on fixture_folder
     And "readme.md" and "run.sh" are visible
-    When I select both nodes (shift-click)
+    When I select both nodes (ctrl-click, or cmd-click on macOS)
     And I click "Add Box" in toolbar
     Then a new box node appears containing both
     And the box has name "group"

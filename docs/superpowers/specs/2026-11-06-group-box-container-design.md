@@ -116,6 +116,7 @@ Persistence: `Element.to_dict/from_dict` carries `data`/`box` wholesale and pres
 
 ### 7.1 group-box on the real canvas
 - Drawn as a normal node (themeable, resizable) when closed.
+- Creating (implemented, `4ebd947`): the toolbar **Add Box** groups the current multi-selection; DearPyGui multi-select uses **Ctrl+Click** (**Cmd+Click** on macOS), and fewer than two members is not a group.
 - Labelling (implemented, `f6a744a`): `_draw_node` matches `group_mode == "group"` **before** the plain `free:` uri check (group uris are `free:<id>`, so order matters), and the label reads `group: <name> (N members)` — count, never raw member ids.
 - When open:
   - Draws its member elements (found via `group_members`) visually inside its bounding rect.
