@@ -591,6 +591,10 @@ def _on_note_edit(sender, element_id: str) -> None:
 # Open boxes stay single nodes here, so each tab shows exactly one canvas level.
 def _render_canvas(canvas: Canvas, parent, tab_state: dict, offset: tuple[float, float] = (0.0, 0.0)) -> None:
     for element in canvas.visible(include_children=False).values():
+        # A box with an open container window IS the window right now, so the
+        # canvas shows nothing where the box was.
+        if element.kind == "box" and element.id in _CONTAINER_VIEWS:
+            continue
         _draw_node(element, parent, tab_state, offset)
 
 

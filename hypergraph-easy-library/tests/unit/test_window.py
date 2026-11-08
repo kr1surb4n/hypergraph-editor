@@ -968,6 +968,46 @@ def test_open_container_window_takes_the_boxs_label_and_floats(tmp_path):
         window._STATE.update(saved_state)
 
 
+# While a container window is open the box IS the window: the owning canvas
+# shows nothing where the box was, and the node comes back on close.
+def test_open_container_hides_the_box_node_until_closed(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        node_tag = window._node_tag(window._STATE["tabs"]["root"], folder_box.id)
+        assert dpg.does_item_exist(node_tag), "the box starts as a node on its canvas"
+
+        window._open_container(canvas, folder_box.id)
+        window._redraw()
+        assert not dpg.does_item_exist(node_tag), (
+            "while the container window is open the box must leave the canvas"
+        )
+
+        window._close_container(canvas, folder_box.id)
+        window._redraw()
+        assert dpg.does_item_exist(node_tag), (
+            "closing the container window returns the box to the canvas"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
 # The Leave Group callback unstamps exactly one member.
 def test_element_context_menu_leaves_group(tmp_path):
     import uuid
