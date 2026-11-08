@@ -92,6 +92,7 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - ✅ New tests: scroll default/zero, scroll read, window pos = canvas-relative + scroll, drag end writes canvas-relative back.
 - ✅ Task 5: `_on_canvas_scroll` re-anchors open container views to `box + scroll`; registered via `dpg.item_handler_registry` scroll handler in `open_canvas` — open container windows now follow the canvas while it is panned.
 - ✅ Suite: **141 passed**.
+- ✅ Follow-up (2026-11-08): `_open_container` now redraws after the view is added, so the box leaves the canvas when the container window opens via the element menu (RED→GREEN regression test; suite **142 passed**).
 
 ## Backlog (post-group-element)
 
