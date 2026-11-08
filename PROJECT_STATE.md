@@ -14,6 +14,8 @@ High-level progress. Updated after every logical change.
 
 **Post-arc follow-up wave (2026-11-08).** Hand-made-box GUI entry landed (toolbar "Add Box (named)" via `_on_add_box_members`, `c8073ba`); a dispatched review found the container-view refresh path broken and it now re-renders without KeyError, with the child window following its hosting box on re-open (`cb4800c`, docs sync `9c90ea4`); the "no ability to create group boxes" report was root-caused to stale shift-click instructions — multi-select is Ctrl+Click / Cmd+Click, docs corrected (`06fa301`). Suite steady at **122 passed**.
 
+**Container-window arc complete (2026-11-08).** The locked `Open Container` child panel is replaced by a floating window that **IS** the box — one element, several representations ("shown as container window" is GUI state in `_CONTAINER_VIEWS`; no model change). The window carries the box's open-box label and green theme, is movable/resizable/closable, opens at the box's stored position, and its position writes back on drag end and persists. While open, the box vanishes from its canvas (no duplicate); X-close is reconciled like any close; the frame answers right-click ("Close Container") and double-click (closes into the box node). Design `docs/superpowers/specs/2026-11-08-container-window-design.md`, plan Tasks 1–7 each RED→GREEN. Suite: **131 passed**. Remaining: MANUAL_TESTS human run, whole-branch review.
+
 - **Test hygiene complete (2026-11-08).** The orphan smoke tests are gone from `editor/tests` and now live collected in `tests/smoke/` (marker registered); collecting them exposed the known-but-papered-over segfault: DearPyGUI 2.3.1 cannot render without a viewport, so `--headless --frames N` now exits 1 with an explicit error (user decision "Guard it"). The pass-only placeholder, the two source-grep tests and the tautological alias test are replaced by real behaviour tests (double-click hit-test, toolbar structure, note input width), each mutation-checked.
 
 ## Progress
@@ -69,12 +71,13 @@ High-level progress. Updated after every logical change.
 - [x] Container-view refresh fix done (2026-11-08): hosted views re-render without KeyError; child window follows its box on re-open (`cb4800c`, docs sync `9c90ea4`)
 - [x] Multi-select docs corrected (2026-11-08): group creation is Ctrl+Click / Cmd+Click, not shift-click (`06fa301`)
 - [x] Test hygiene done (2026-11-08): smoke tests collected and guarded (`872dae9`); placeholder/tautology/source-grep tests replaced with behaviour tests (`a527135`)
+- [x] Container-window arc done (2026-11-08): the container view floats as a titled, themed, movable window that IS the box (label `a5067d2`), the box leaves its canvas while open (`74264ee`), drags write the position back and persist (`b72f499`), X-close reconciles (`a33e2ab`), right-click offers Close Container (`ea5861a`), double-click closes (`7e160e9`); 131 passed
 
 ## Branches (2026-11-08)
 
 | Branch | Owner | Purpose | Head |
 |--------|-------|---------|------|
-| `main` | shared | integration; group-element arc complete, post-arc follow-up wave | `e7eccea` |
+| `main` | shared | integration; container-window arc complete | `7e160e9` |
 | `m2-canvas` | user (their copy) | frozen for the manual Gherkin pass | `46c9108` |
 | `m1-model` | agent worktree | model worktree | `ce879a5` |
 | `m2-editor-polish` | — | merged into `main`, deleted locally 2026-11-06 | — |
@@ -120,7 +123,8 @@ High-level progress. Updated after every logical change.
 - `merge.apply()` is still not wired into canvas writes; no conflict detection (M3).
 - CLI `--frames N` can be mistaken for the folder; paths are not validated.
 - Test hygiene resolved (2026-11-08): the orphan smoke test, the pass-only placeholder, the tautological alias test and the two source-grep tests are replaced or removed; the smoke tier runs collected and `--headless` fails cleanly (`872dae9`, `a527135`).
-- Docs: `MANUAL_TESTS.md` gained context-menu Gherkin scenarios this arc (unchecked until run by a human); no README; scratch files at repo root.
+- Docs: `MANUAL_TESTS.md` gained context-menu and container-window Gherkin scenarios (unchecked until run by a human; container scenarios need at least one hand-made box for the positioning scenario); no README.
+- Container-window arc complete (2026-11-08, Tasks 1–6 + docs): whole-branch review still pending.
 
 ## Analysis & Optimization (2026-11-04)
 

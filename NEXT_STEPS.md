@@ -67,14 +67,23 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - ✅ Tautological alias-mapping test in `test_actions.py` deleted — real coverage exists in `test_add_box_creates_a_group_box_for_two_selected_notes`.
 - ✅ Suite: **124 passed**; every new test mutation-checked to fail (hit-test disabled, toggle swapped, toolbar tag renamed, width zeroed).
 
+## Completed — Container-window arc (2026-11-08)
+
+- ✅ The container view floats as a real `dpg.window`, titled with the box's open-box label (`_open_box_label` shared with `_draw_node`) and themed with the open-box green (`a5067d2`).
+- ✅ While the window is open the box leaves its canvas (no duplicate); it returns on close (`74264ee`).
+- ✅ Dragging the window writes the position back into the box and persists (via the global `_on_mouse_release` basin; `b72f499`).
+- ✅ Closing with the X is reconciled like any close: view dropped, box closed, saved (`a33e2ab`).
+- ✅ Right-click on the window frame opens the box's element menu — exactly ["Close Container"] while open (`ea5861a`).
+- ✅ Double-click on the frame closes the window back into the box node (`7e160e9`).
+- ✅ Suite: **131 passed**; every task RED→GREEN, mutation-checked; MANUAL_TESTS gained six Container Windows scenarios.
+
 ## Backlog (post-group-element)
 
-- **Docs**: MANUAL_TESTS context-menu scenarios still need a human run; add the missing scenarios from the 2026-11-08 review round (hand-made box, container positioning); decide on root scratch files; add a README.
+- **Docs**: MANUAL_TESTS scenarios (context-menu + container-window, incl. hand-made box and container positioning runs) still need a human; decide on root scratch files; add a README.
+- **Container-window review leftovers**: whole-branch review of the arc (`8515993..HEAD`) pending.
 - **Minor review leftovers (2026-11-08)**: hardcoded box name in GUI add-box actions; duplicated centre computation; stale design §6/§7/§11 open questions.
 - **CLI**: `--frames` is now parsed but unused (only headless mode used it — guarded 2026-11-08); consume it with its value or drop the parsing when touching the CLI (P1-5 path validation remains open).
 - **Real rendered passes**: rect-based behaviour needs the fake-layout seam; a real render pass requires X (DPG segfaults headless) — keep using the xvfb-style probes from work_logs/2026-11-03 when real layout must be tested.
-- **CLI parsing**: consume `--frames N` with its value; reject a missing/non-folder path.
-- **Test hygiene**: move or delete `editor/tests/test_editor_smoke.py`; replace the placeholder and tautological tests.
 - **M3**: wire `apply(op)` into canvas writes, or mark it explicitly unstarted.
 - **Zoom / infinite pane** (I6), **property inspector** (I4).
 - **Inline containers**: render `_render_canvas(child_canvas, container_parent, state, offset=box_pos)` inside a box node, flip `INLINE_CONTAINERS = True`, re-enable container clamping on resize/drag. **Requires a brainstorm before starting.**

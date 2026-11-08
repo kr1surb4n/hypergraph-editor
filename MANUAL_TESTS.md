@@ -170,6 +170,65 @@ cp -a hypergraph-easy-library/tests/fixture_folder /tmp/opencode/manual-fixture
 
 - Checked on: ____________  result: ____
 
+## Feature: Container Windows
+
+### Scenario: Open a container as a floating window
+
+- **Given** the editor is open on fixture_folder
+- **When** I right-click the folder box "sub_a" and select "Open Container"
+- **Then** a separate floating window opens with the green open-box tint
+- **And** its title reads like the box's node label ("▼ box: sub_a …")
+- **And** the sub_a box node is gone from the main canvas (no duplicate)
+
+- Checked on: ____________  result: ____
+
+### Scenario: Move the container window and remember the position
+
+- **Given** a container window is open
+- **When** I drag the window somewhere else on the screen
+- **And** I close it (double-click on the frame or the X button)
+- **Then** the box node is back on the canvas
+- **When** I right-click the box and "Open Container" again
+- **Then** the window reopens where I dragged it, not at the old position
+
+- Checked on: ____________  result: ____
+
+### Scenario: Double-click the window frame closes it
+
+- **Given** a container window is open
+- **When** I double-click the window's empty frame area (not on a hosted node)
+- **Then** the window closes
+- **And** the box node reappears on the main canvas
+
+- Checked on: ____________  result: ____
+
+### Scenario: Close with the X button
+
+- **Given** a container window is open
+- **When** I press the window's X button
+- **Then** the box node comes back on the main canvas, shown as closed
+- **And** after reopening the editor the box stays closed
+
+- Checked on: ____________  result: ____
+
+### Scenario: Right-click the frame offers Close Container
+
+- **Given** a container window is open
+- **When** I right-click the window frame (not on a hosted node)
+- **Then** an element menu offers "Close Container"
+- **When** I select it
+- **Then** the window closes and the box returns to the canvas
+
+- Checked on: ____________  result: ____
+
+### Scenario: Resize the window
+
+- **Given** a container window is open
+- **When** I drag its edge to resize
+- **Then** the window resizes and its hosted canvas moves the child nodes as usual
+
+- Checked on: ____________  result: ____
+
 ## Feature: Save/Load Persistence
 
 ### Scenario: Positions saved to .canvas/canvas.json
