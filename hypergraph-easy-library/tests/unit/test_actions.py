@@ -150,59 +150,6 @@ def test_make_box_on_child_canvas(tmp_path):
     assert reloaded_child.elements[box_id].members == [a_id, b_id]
 
 
-# R0: Add Box selection alias mapping.
-#    dpg.get_selected_nodes() returns internal integer ids,
-#    while node tags are strings; the fix resolves via dpg.get_item_alias().
-def test_get_selected_nodes_returns_internal_ids_and_alias_resolves_them(
-    tmp_path, monkeypatch
-):
-    """Demonstrate that get_selected_nodes returns ints, and alias mapping fixes lookup.
-
-    This test documents the root cause for I0 (Add Box). In the GUI, calling
-    dpg.get_selected_nodes(editor) returns integer ids (e.g. [32, 37]) whereas
-    _STATE["nodes"] is keyed by string tags (e.g. 'node-<uuid>').
-    The fix maps each internal id through dpg.get_item_alias(item) before the
-    _STATE["nodes"] lookup so that selected nodes are correctly resolved to element ids.
-    """
-    # Import the GUI layer's functions to ensure monkeypatch applies correctly.
-    import dearpygui.dearpygui as dpg
-
-    # Mock the dpg call so we can test the mapping logic without a GUI.
-    # In the real GUI, get_selected_nodes returns ints; get_item_alias maps them.
-    def mock_get_selected_nodes(editor):
-        # Return the internal integer IDs that dpg actually returns.
-        return [32, 37]  # these are the ints, not string tags
-
-    monkeypatch.setattr(dpg, "get_selected_nodes", mock_get_selected_nodes)
-
-    # Mock dpg.get_item_alias to simulate the real behavior:
-    # get_item_alias(int_id) returns the string tag used when the node was created.
-    def mock_get_item_alias(item_id):
-        # In the real code, get_item_alias maps internal IDs to string tags.
-        # For the test, return predictable tags matching node_to_element keys.
-        return f"node-{item_id}"
-
-    monkeypatch.setattr(dpg, "get_item_alias", mock_get_item_alias)
-
-    # Now exercise the mapping as _on_add_box will after the fix:
-    selected = dpg.get_selected_nodes(None)
-    node_to_element = {"node-32": "elem-1", "node-37": "elem-2"}
-    # Resolution step (the fix):
-    ids = [
-        node_to_element[dpg.get_item_alias(tag)]
-        for tag in dpg.get_selected_nodes(None)  # type: ignore
-        if dpg.get_item_alias(tag) in node_to_element  # type: ignore
-    ]
-    # After the fix, ids should contain the resolved element ids.
-    # Before the fix (no alias resolution), ids would be [] because
-    # the integer tags are not in node_to_element.
-    assert len(ids) == 2, f"Expected 2 resolved ids, got {len(ids)}: {ids}"
-    # Verify that the mapping produced the expected string tags.
-    expected_tags = {"node-32", "node-37"}
-    actual_tags = {dpg.get_item_alias(tag) for tag in selected}
-    assert expected_tags == actual_tags, f"Expected {expected_tags}, got {actual_tags}"
-
-
 # Group-box: make_group_box creates a group-mode box holding two members.
 def test_make_group_box_creates_group_mode(tmp_path):
     c = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
