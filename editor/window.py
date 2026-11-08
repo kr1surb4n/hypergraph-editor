@@ -189,6 +189,7 @@ def _open_container(canvas: Canvas, box_id: str) -> str | None:
         label=_open_box_label(box, canvas),
         tag=window_tag,
         pos=[box.presentation.x + scroll_x, box.presentation.y + scroll_y],
+        horizontal_scrollbar=True,
     ) as container_parent:
         with dpg.node_editor(tag=f"editor-container-{box_id}") as container_editor:
             container_state = {
@@ -267,9 +268,9 @@ def _sync_container_position(box_id: str) -> None:
     actions.save_canvas(view["owner"])
 
 
-# A canvas pan driven by the mouse wheel re-anchors the open container windows.
+# A canvas pan driven by the mouse wheel leaves open container windows in place.
 def _on_mouse_wheel(sender, app_data) -> None:
-    # The wheel is a canvas scroll, so it follows the same code as any other pan.
+    # The wheel is a canvas pan; open container windows stay in place.
     _on_canvas_scroll(sender, app_data)
 
 
@@ -1128,7 +1129,7 @@ def open_canvas(folder: Path) -> str:
             dpg.add_button(label="Add Box (named)", callback=_on_add_box_members)
         # Tab bar below toolbar — single row of tabs.
         # Root tab is non-closable; other tabs can be closed via "X".
-        with dpg.child_window(tag="editor_child", autosize_x=True, autosize_y=True):
+        with dpg.child_window(tag="editor_child", autosize_x=True, autosize_y=True, horizontal_scrollbar=True):
             # The tab bar reports every selection, so _switch_to_tab can track it.
             with dpg.tab_bar(tag="tab_bar", callback=_switch_to_tab):
                 # Root tab: always present, can't be closed, contains main canvas.
@@ -1156,13 +1157,13 @@ def open_canvas(folder: Path) -> str:
     # Right-clicking the canvas offers the same action as the toolbar button.
     _build_context_menus()
     # Global handlers live in one registry: right-click opens the menu, a release ends a drag,
-    # and a wheel pan scrolls the canvas (open container windows follow it).
+    # and a wheel pan scrolls the canvas (open container windows stay in place).
     with dpg.handler_registry():
         dpg.add_mouse_click_handler(button=dpg.mvMouseButton_Right, callback=_on_right_click)
         dpg.add_mouse_release_handler(callback=_on_mouse_release)
         dpg.add_mouse_double_click_handler(callback=_handle_global_double_click)
         dpg.add_mouse_wheel_handler(callback=_on_mouse_wheel)
-    # The main canvas scrolls; open container windows follow the pan.
+    # The main canvas scrolls; open container windows stay in place.
     with dpg.item_handler_registry(tag=SCROLL_REGISTRY) as scroll_registry:
         dpg.add_item_scroll_handler(parent=scroll_registry, callback=_on_canvas_scroll)
     # A handler only fires for items bound to its registry, so bind the host window.
