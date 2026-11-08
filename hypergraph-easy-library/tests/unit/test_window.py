@@ -1523,3 +1523,170 @@ def test_add_box_members_creates_a_hand_made_box(tmp_path, monkeypatch):
         dpg.destroy_context()
         window._STATE.clear()
         window._STATE.update(saved_state)
+
+
+# Sub-plan A: a drawn node must carry its kind's colour theme, so the colours
+# in editor/colors.py actually reach the rendered object.
+# Before fix: _draw_node sent every regular node to the shared default theme,
+# which paints no background at all, and open boxes to a hardcoded green theme.
+# After fix: _draw_node routes each element through the kind theme builder.
+
+
+def _bound_node_theme_tag(node_tag: str) -> str:
+    """Return the theme tag the drawn node is currently bound to."""
+    import dearpygui.dearpygui as dpg
+
+    return dpg.get_item_info(node_tag)["theme"]
+
+
+def test_drawn_note_node_binds_the_note_kind_theme(tmp_path):
+    """A drawn note must be bound to a theme that paints its note colour."""
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note = canvas.add_note("hello", 0.0, 0.0)
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        state = window._STATE["tabs"]["root"]
+        node_tag = window._node_tag(state, note.id)
+        assert dpg.does_item_exist(node_tag), "the note must be drawn"
+        assert _bound_node_theme_tag(node_tag) == "theme-node-note", (
+            "the drawn note must be bound to its kind theme so the colour is applied"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+def test_drawn_file_node_binds_the_file_kind_theme(tmp_path):
+    """A drawn file must be bound to a theme that paints its file colour."""
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    root = tmp_path / "root"
+    root.mkdir()
+    (root / "a.txt").write_text("x")
+    canvas = Canvas.build(root, canvas_id=str(uuid.uuid4()))
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        state = window._STATE["tabs"]["root"]
+        node_tag = window._node_tag(state, canvas.element("a.txt").id)
+        assert dpg.does_item_exist(node_tag), "the file must be drawn"
+        assert _bound_node_theme_tag(node_tag) == "theme-node-file", (
+            "the drawn file must be bound to its kind theme so the colour is applied"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+def test_open_box_node_binds_the_open_box_kind_theme(tmp_path):
+    """An open box must be bound to the open-box container theme, not the default."""
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import actions, window
+
+    root = tmp_path / "root"
+    (root / "sub").mkdir(parents=True)
+    (root / "sub" / "inner.txt").write_text("x")
+    canvas = Canvas.build(root, canvas_id=str(uuid.uuid4()))
+    box = canvas.element("sub")
+    actions.open_box(canvas, box.id)
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        state = window._STATE["tabs"]["root"]
+        node_tag = window._node_tag(state, box.id)
+        assert dpg.does_item_exist(node_tag), "the open box must be drawn"
+        assert _bound_node_theme_tag(node_tag) == "theme-node-open-box", (
+            "the drawn open box must be bound to the open-box kind theme so its colour is applied"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+def test_group_box_node_binds_the_group_kind_theme(tmp_path):
+    """A group-box must be bound to the group kind theme, not the plain box theme."""
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import actions, window
+
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = canvas.add_note("a", 10.0, 20.0)
+    note_b = canvas.add_note("b", 60.0, 80.0)
+    group_id = actions.make_group_box(canvas, [note_a.id, note_b.id], "team", 0.0, 0.0)
+    # A closed group-box wears the group colour; a new one starts open.
+    canvas.elements[group_id].box["representation"] = "closed"
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        state = window._STATE["tabs"]["root"]
+        node_tag = window._node_tag(state, group_id)
+        assert dpg.does_item_exist(node_tag), "the group-box must be drawn"
+        assert _bound_node_theme_tag(node_tag) == "theme-node-group", (
+            "the drawn group-box must be bound to the group kind theme so its colour is applied"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+def test_redraw_keeps_the_drawn_node_kind_theme(tmp_path):
+    """A redraw must re-bind the node to its kind theme, not drop to the default."""
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note = canvas.add_note("hello", 0.0, 0.0)
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        state = window._STATE["tabs"]["root"]
+        node_tag = window._node_tag(state, note.id)
+        assert _bound_node_theme_tag(node_tag) == "theme-node-note"
+
+        # A redraw deletes and re-creates the node items, so the rebind must survive.
+        window._redraw()
+        assert _bound_node_theme_tag(node_tag) == "theme-node-note", (
+            "the redrawn node must keep its kind theme after the re-created item is re-bound"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)

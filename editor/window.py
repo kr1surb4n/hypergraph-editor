@@ -8,6 +8,7 @@ from hypergraph_easy.canvas import Canvas
 from hypergraph_easy.store import load
 
 from editor import actions
+from editor import themes
 
 # Per-tab state: tab_tag -> {canvas, editor, nodes, drawn, sizes, box_id, owner_canvas, parent_tab}.
 # canvas is what the tab shows; owner_canvas holds box_id (box tabs only).
@@ -23,9 +24,7 @@ ELEMENT_MENU_BAR = "element_menu_bar"
 MENU_ELEMENT_KEY = "menu_element_id"
 
 # Shared DPG items: repeated redraws reuse these instead of leaking new ones.
-THEME_OPEN_BOX = "theme-open-box"
 THEME_OPEN_BOX_WINDOW = "theme-open-box-window"
-THEME_DEFAULT_NODE = "theme-default-node"
 RESIZE_REGISTRY = "node-resize-registry"
 
 
@@ -428,11 +427,16 @@ def _draw_node(element, parent, tab_state: dict, offset: tuple[float, float] = (
     tab_state["sizes"][tag] = (element.presentation.w, element.presentation.h)
     tab_state["nodes"][tag] = element.id
     tab_state["drawn"][tag] = (x, y)
-    # Theme open boxes as distinct containers; hide attribute dot on all nodes.
+    # Theme the node from its kind: open boxes get the open-box look, group-boxes
+    # get the group colour, and every other element wears its own kind's colour.
     if is_open_box:
+        # Open boxes get the container green theme.
         _apply_open_box_theme(tag)
+    elif element.kind == "box" and element.box and element.box.get("group_mode") == "group":
+        # Group-boxes are one coloured frame for their members.
+        _apply_default_node_theme(tag, "group")
     else:
-        _apply_default_node_theme(tag)
+        _apply_default_node_theme(tag, element.kind)
     # Bind resize handler to save size changes back to the model.
     _bind_resize_handler(tag, element.id)
     # No per-node double-click handler; use a global one.
@@ -470,38 +474,14 @@ def _absolute_draw_pos(element, canvas: Canvas | None = None) -> tuple[float, fl
 
 
 def _apply_open_box_theme(tag: str) -> None:
-    # Build the open-box theme once, then reuse it for every open box.
-    if not dpg.does_item_exist(THEME_OPEN_BOX):
-        with dpg.theme(tag=THEME_OPEN_BOX):
-            with dpg.theme_component(dpg.mvNode):
-                dpg.add_theme_color(dpg.mvNodeCol_NodeBackground, [60, 80, 60, 255], category=dpg.mvThemeCat_Nodes)
-                dpg.add_theme_color(dpg.mvNodeCol_NodeBackgroundHovered, [70, 90, 70, 255], category=dpg.mvThemeCat_Nodes)
-                dpg.add_theme_color(dpg.mvNodeCol_NodeBackgroundSelected, [80, 100, 80, 255], category=dpg.mvThemeCat_Nodes)
-                dpg.add_theme_color(dpg.mvNodeCol_NodeOutline, [100, 150, 100, 255], category=dpg.mvThemeCat_Nodes)
-                dpg.add_theme_style(dpg.mvNodeStyleVar_NodePadding, 8, 8, category=dpg.mvThemeCat_Nodes)
-                dpg.add_theme_style(dpg.mvNodeStyleVar_NodeCornerRounding, 4, category=dpg.mvThemeCat_Nodes)
-            # Hide the static attribute (the "dot"/connection point).
-            with dpg.theme_component(dpg.mvNodeAttribute):
-                dpg.add_theme_color(dpg.mvNodeCol_NodeBackground, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
-                dpg.add_theme_color(dpg.mvNodeCol_NodeOutline, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
-                dpg.add_theme_style(dpg.mvNodeStyleVar_PinCircleRadius, 0, category=dpg.mvThemeCat_Nodes)
-    dpg.bind_item_theme(tag, THEME_OPEN_BOX)
+    # Open boxes get their container look from the kind theme builder.
+    themes.apply_node_theme("open-box", tag)
 
 
-def _apply_default_node_theme(tag: str) -> None:
-    """Apply default theme to regular nodes (hide the attribute dot)."""
-    # Build the default-node theme once, then reuse it for every regular node.
-    if not dpg.does_item_exist(THEME_DEFAULT_NODE):
-        with dpg.theme(tag=THEME_DEFAULT_NODE):
-            with dpg.theme_component(dpg.mvNode):
-                dpg.add_theme_style(dpg.mvNodeStyleVar_NodePadding, 8, 8, category=dpg.mvThemeCat_Nodes)
-                dpg.add_theme_style(dpg.mvNodeStyleVar_NodeCornerRounding, 4, category=dpg.mvThemeCat_Nodes)
-            # Hide the static attribute (the "dot"/connection point).
-            with dpg.theme_component(dpg.mvNodeAttribute):
-                dpg.add_theme_color(dpg.mvNodeCol_NodeBackground, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
-                dpg.add_theme_color(dpg.mvNodeCol_NodeOutline, [0, 0, 0, 0], category=dpg.mvThemeCat_Nodes)
-                dpg.add_theme_style(dpg.mvNodeStyleVar_PinCircleRadius, 0, category=dpg.mvThemeCat_Nodes)
-    dpg.bind_item_theme(tag, THEME_DEFAULT_NODE)
+def _apply_default_node_theme(tag: str, kind: str) -> None:
+    """Apply the kind-specific theme to a regular node, from the kind."""
+    # Regular nodes wear their own kind's colour theme.
+    themes.apply_node_theme(kind, tag)
 
 
 # Resize one node and write its new size back to the model.
