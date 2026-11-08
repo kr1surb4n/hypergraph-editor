@@ -211,6 +211,8 @@ def _open_container(canvas: Canvas, box_id: str) -> str | None:
     # Mark the box open on the canvas that owns it, then persist the change.
     actions.open_container(canvas, box_id)
     actions.save_canvas(canvas)
+    # The container window replaces the box on the canvas, so redraw to drop it.
+    _redraw()
     return window_tag
 
 

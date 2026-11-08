@@ -1861,3 +1861,47 @@ def test_open_container_window_follows_a_canvas_scroll(tmp_path, monkeypatch):
         dpg.destroy_context()
         window._STATE.clear()
         window._STATE.update(saved_state)
+
+
+# Sub-plan B follow-up: opening a container through the element menu must drop
+# the box from the canvas view while the container window stands for it.
+
+
+def test_open_container_via_menu_drops_the_box_from_the_canvas(tmp_path):
+    """The box must leave the canvas view when the container window opens."""
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir(parents=True)
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        node_tag = window._node_tag(window._STATE["tabs"]["root"], folder_box.id)
+        assert dpg.does_item_exist(node_tag), "the box starts drawn"
+
+        window._show_element_menu(folder_box.id, (10.0, 10.0))
+        entries = window._element_menu_items(
+            window._STATE["tabs"]["root"], canvas.elements[folder_box.id]
+        )
+        open_container = next(
+            callback for label, callback in entries if label == "Open Container"
+        )
+        open_container()
+
+        assert not dpg.does_item_exist(node_tag), (
+            "the box must leave the canvas while its container window is open"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
