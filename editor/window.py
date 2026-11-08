@@ -299,6 +299,8 @@ def _close_container(canvas: Canvas, box_id: str) -> None:
         dpg.delete_item(view["window_tag"])
     actions.close_container(canvas, box_id)
     actions.save_canvas(canvas)
+    # The container window is gone, so the box must come back onto the canvas.
+    _redraw()
 
 
 # Create a virtual node: a DPG node whose user_data points at a real element.

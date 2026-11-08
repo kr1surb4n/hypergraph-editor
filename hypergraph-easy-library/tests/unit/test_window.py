@@ -1905,3 +1905,39 @@ def test_open_container_via_menu_drops_the_box_from_the_canvas(tmp_path):
         dpg.destroy_context()
         window._STATE.clear()
         window._STATE.update(saved_state)
+
+
+# Sub-plan B follow-up: closing the container window must restore the box.
+def test_closing_the_container_restores_the_box(tmp_path):
+    """Closing the container window must redraw the box back into the canvas."""
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir(parents=True)
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        node_tag = window._node_tag(window._STATE["tabs"]["root"], folder_box.id)
+        assert dpg.does_item_exist(node_tag), "the box starts drawn"
+
+        window._open_container(canvas, folder_box.id)
+        assert not dpg.does_item_exist(node_tag), "the box must leave while open"
+
+        window._close_container(canvas, folder_box.id)
+        assert dpg.does_item_exist(node_tag), (
+            "closing the container window must restore the box into the canvas"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
