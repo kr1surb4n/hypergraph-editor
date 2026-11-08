@@ -1525,6 +1525,132 @@ def test_add_box_members_creates_a_hand_made_box(tmp_path, monkeypatch):
         window._STATE.update(saved_state)
 
 
+# Sub-plan B: the container window is positioned by canvas-relative coordinates,
+# so the renderer must know the scroll of the canvas it draws into.
+
+
+def test_canvas_scroll_defaults_to_zero_without_a_tab():
+    """Without an active tab there is no canvas scroll, so the offset is zero."""
+    import dearpygui.dearpygui as dpg
+
+    from editor import window
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        window._STATE["tabs"] = {}
+        window._STATE["active_tab"] = None
+        assert window._get_canvas_scroll() == (0.0, 0.0)
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+def test_open_container_window_lands_on_canvas_relative_pos_plus_scroll(tmp_path, monkeypatch):
+    """The container window opens at the box's canvas-relative pos plus the scroll."""
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir(parents=True)
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    box = canvas.element("sub")
+    box.presentation.x, box.presentation.y = 100.0, 200.0
+
+    monkeypatch.setattr(dpg, "get_x_scroll", lambda item: 30.0)
+    monkeypatch.setattr(dpg, "get_y_scroll", lambda item: 50.0)
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        window_tag = window._open_container(canvas, box.id)
+        assert window_tag is not None, "opening a container must create a window"
+        assert dpg.get_item_pos(window_tag) == [130.0, 250.0], (
+            "the window must open at canvas-relative pos + scroll, not raw canvas pos"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+def test_canvas_scroll_reads_the_active_tab_editor_scroll(tmp_path, monkeypatch):
+    """The canvas scroll is read from the active tab's node editor."""
+    import dearpygui.dearpygui as dpg
+
+    from editor import window
+
+    monkeypatch.setattr(dpg, "get_x_scroll", lambda item: 12.0)
+    monkeypatch.setattr(dpg, "get_y_scroll", lambda item: 34.0)
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        with dpg.window(tag="w"):
+            with dpg.tab_bar(tag="tab_bar"):
+                with dpg.tab(label="Root", tag="root"):
+                    with dpg.node_editor(tag="editor_root") as editor:
+                        pass
+        window._STATE["tabs"] = {
+            "root": {
+                "canvas": None,
+                "editor": editor,
+                "nodes": {},
+                "drawn": {},
+                "sizes": {},
+                "box_id": None,
+                "owner_canvas": None,
+                "parent_tab": None,
+            }
+        }
+        window._STATE["active_tab"] = "root"
+        assert window._get_canvas_scroll() == (12.0, 34.0)
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+def test_moving_container_window_writes_canvas_relative_back(tmp_path, monkeypatch):
+    """A container window drag end writes canvas-relative coords back to the box."""
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir(parents=True)
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+
+    monkeypatch.setattr(dpg, "get_x_scroll", lambda item: 30.0)
+    monkeypatch.setattr(dpg, "get_y_scroll", lambda item: 50.0)
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        window_tag = window._open_container(canvas, folder_box.id)
+        dpg.set_item_pos(window_tag, [150.0, 260.0])
+        window._on_mouse_release()
+        assert folder_box.presentation.x == 120.0, (
+            "the drag end must write screen-minus-scroll back as canvas coords"
+        )
+        assert folder_box.presentation.y == 210.0
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
 # Sub-plan A: a drawn node must carry its kind's colour theme, so the colours
 # in editor/colors.py actually reach the rendered object.
 # Before fix: _draw_node sent every regular node to the shared default theme,

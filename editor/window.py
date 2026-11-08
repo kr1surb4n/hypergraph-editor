@@ -176,15 +176,17 @@ def _open_container(canvas: Canvas, box_id: str) -> str | None:
         view = _CONTAINER_VIEWS.get(box_id)
         if view is not None:
             _render_container(view)
-            dpg.set_item_pos(window_tag, [box.presentation.x, box.presentation.y])
+            scroll_x, scroll_y = _get_canvas_scroll()
+            dpg.set_item_pos(window_tag, [box.presentation.x + scroll_x, box.presentation.y + scroll_y])
             return window_tag
     parent_tag = _STATE.get("window_tag")
     # The container window IS the box's open representation: it starts at the
-    # box's stored position and shows the box's open-box label.
+    # box's stored position plus the canvas scroll, and shows the open-box label.
+    scroll_x, scroll_y = _get_canvas_scroll()
     with dpg.window(
         label=_open_box_label(box, canvas),
         tag=window_tag,
-        pos=[box.presentation.x, box.presentation.y],
+        pos=[box.presentation.x + scroll_x, box.presentation.y + scroll_y],
     ) as container_parent:
         with dpg.node_editor(tag=f"editor-container-{box_id}") as container_editor:
             container_state = {
@@ -251,10 +253,13 @@ def _sync_container_position(box_id: str) -> None:
     if box is None:
         return
     x, y = dpg.get_item_pos(view["window_tag"])
+    scroll_x, scroll_y = _get_canvas_scroll()
+    # The window sits at screen coords; the model keeps canvas coords.
+    canvas_x, canvas_y = x - scroll_x, y - scroll_y
     # An unchanged position is not a move; skip the save round-trip.
-    if (x, y) == (box.presentation.x, box.presentation.y):
+    if (canvas_x, canvas_y) == (box.presentation.x, box.presentation.y):
         return
-    box.presentation.x, box.presentation.y = x, y
+    box.presentation.x, box.presentation.y = canvas_x, canvas_y
     actions.save_canvas(view["owner"])
 
 
@@ -441,6 +446,30 @@ def _draw_node(element, parent, tab_state: dict, offset: tuple[float, float] = (
     _bind_resize_handler(tag, element.id)
     # No per-node double-click handler; use a global one.
     # _bind_double_click(tag, element.id)  # removed
+
+
+# Read the scroll offset of the canvas the active tab draws into.
+def _get_canvas_scroll() -> tuple[float, float]:
+    # No active tab means no canvas, so there is nothing to scroll.
+    tab_state = _get_active_tab_state()
+    if tab_state is None:
+        return (0.0, 0.0)
+    host = _host_window(tab_state["editor"])
+    if host is None:
+        return (0.0, 0.0)
+    # The hosting window owns the scroll for the canvas it draws.
+    return (dpg.get_x_scroll(host), dpg.get_y_scroll(host))
+
+
+# Climb from a canvas item up to the window that hosts it.
+def _host_window(item):
+    # Windows own the scroll; an item without a parent hosts itself.
+    current = item
+    while True:
+        parent = dpg.get_item_parent(current)
+        if not parent:
+            return current
+        current = parent
 
 
 def _absolute_draw_pos(element, canvas: Canvas | None = None) -> tuple[float, float]:
