@@ -1111,6 +1111,94 @@ def test_closing_the_container_window_returns_the_box_to_the_canvas(tmp_path):
         window._STATE.update(saved_state)
 
 
+# A box whose container window is open answers its own menu with
+# Close Container: the window IS the box now.
+def test_element_menu_of_an_open_container_offers_close_container(tmp_path):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        window._open_container(canvas, folder_box.id)
+
+        state = window._STATE["tabs"]["root"]
+        items = window._element_menu_items(state, canvas.elements[folder_box.id])
+        labels = [label for label, _ in items]
+        assert labels == ["Close Container"], (
+            f"an open container's menu must offer Close Container, got {labels}"
+        )
+
+        # Invoking the menu item returns the box to the canvas.
+        items[0][1]()
+        assert folder_box.id not in window._CONTAINER_VIEWS
+        assert canvas.elements[folder_box.id].box["representation"] == "closed"
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
+# Right-clicking the window frame (not over a hosted node) opens the element
+# menu of the box the window stands for.
+def test_right_click_on_the_container_window_frame_gets_the_element_menu(
+    tmp_path, monkeypatch
+):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    sub = tmp_path / "sub"
+    sub.mkdir()
+    (sub / "c.txt").write_text("x")
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    folder_box = canvas.element("sub")
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        window._open_container(canvas, folder_box.id)
+        window._redraw()
+        node_tags = list(window._CONTAINER_VIEWS[folder_box.id]["nodes"])
+
+        # The mouse right-clicks the frame: inside the window, off any node.
+        monkeypatch.setattr(window.dpg, "get_mouse_pos", lambda local=False: (20.0, 20.0))
+        monkeypatch.setattr(
+            window.dpg,
+            "get_item_rect_min",
+            lambda item: (100, 100) if item in node_tags else (0, 0),
+        )
+        monkeypatch.setattr(
+            window.dpg,
+            "get_item_rect_size",
+            lambda item: (50, 50) if item in node_tags else (400, 400),
+        )
+        window._on_right_click(None, None)
+
+        assert window._STATE.get("menu_element_id") == folder_box.id, (
+            "the frame's right-click must open the box's element menu"
+        )
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)
+
+
 # The Leave Group callback unstamps exactly one member.
 def test_element_context_menu_leaves_group(tmp_path):
     import uuid

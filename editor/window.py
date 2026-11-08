@@ -957,6 +957,11 @@ def _element_menu_items(state, element) -> list[tuple[str, object]]:
     # Build the right-click menu for one element from its current shape.
     menu_items = []
     canvas = state["canvas"]
+    # A box currently standing as its container window answers Close Container.
+    if element.kind == "box" and element.id in _CONTAINER_VIEWS:
+        owner = _CONTAINER_VIEWS[element.id]["owner"]
+        menu_items.append(("Close Container", lambda: _close_container(owner, element.id)))
+        return menu_items
     if element.kind == "box" and element.box and element.box.get("group_mode") == "group":
         # A group-box owns its members; the menu opens or closes the group.
         if element.box.get("representation") == "open":
@@ -977,6 +982,35 @@ def _element_menu_items(state, element) -> list[tuple[str, object]]:
         return menu_items
     # Elements without group or container behaviour have no element menu.
     return menu_items
+
+
+# Find the container window under the mouse: (box_id, view, over_hosted_node)
+# or None. The window's own rect is hit first, then its hosted nodes.
+def _container_hit(mx, my):
+    for box_id, view in _CONTAINER_VIEWS.items():
+        window_tag = view["window_tag"]
+        if not dpg.does_item_exist(window_tag):
+            continue
+        try:
+            wx, wy = dpg.get_item_rect_min(window_tag)
+            ww, wh = dpg.get_item_rect_size(window_tag)
+        except Exception:
+            continue  # skip windows not yet laid out
+        if not (wx <= mx < wx + ww and wy <= my < wy + wh):
+            continue
+        # Over one of the window's hosted nodes, the node is the answer.
+        over_node = False
+        for node_tag in view["nodes"]:
+            try:
+                nx, ny = dpg.get_item_rect_min(node_tag)
+                nw, nh = dpg.get_item_rect_size(node_tag)
+            except Exception:
+                continue  # skip nodes not yet laid out
+            if nx <= mx < nx + nw and ny <= my < ny + nh:
+                over_node = True
+                break
+        return box_id, view, over_node
+    return None
 
 
 # Collect the context menu entries for one element id on the active canvas.
@@ -1015,6 +1049,12 @@ def _on_right_click(sender, app_data) -> None:
     # Hit-test all drawn nodes against the current mouse position.
     mx, my = dpg.get_mouse_pos(local=False)
     tab_state = _get_active_tab_state()
+    # A container window floats over the canvas, so it is hit-tested first:
+    # its frame answers with the box's element menu.
+    inside = _container_hit(mx, my)
+    if inside is not None and not inside[2]:
+        _show_element_menu(inside[0], (mx, my))
+        return
     hit_element_id = None
     if tab_state is not None:
         canvas = tab_state["canvas"]
