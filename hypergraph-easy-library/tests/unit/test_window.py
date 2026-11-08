@@ -884,6 +884,13 @@ def test_open_container_creates_child_window_with_node_editor(tmp_path):
         assert dpg.get_item_pos(container_window_tag) == [folder_box.presentation.x, folder_box.presentation.y], (
             "the container child window must be positioned at the box"
         )
+        # Moving the hosting box while its view is open must move the child window too.
+        folder_box.presentation.x += 40.0
+        folder_box.presentation.y += 25.0
+        assert window._open_container(canvas, folder_box.id) is not None, "re-opening must refresh the view"
+        assert dpg.get_item_pos(container_window_tag) == [folder_box.presentation.x, folder_box.presentation.y], (
+            "the container child window must follow its box when the view refreshes"
+        )
     finally:
         dpg.destroy_context()
         window._STATE.clear()

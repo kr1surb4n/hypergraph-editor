@@ -155,14 +155,15 @@ def _open_container(canvas: Canvas, box_id: str) -> str | None:
     if tab_state is None:
         return None
     window_tag = f"container-{box_id}"
+    box = canvas.elements[box_id]
     if dpg.does_item_exist(window_tag):
-        # The view already exists; refresh it through the stored state.
+        # The view already exists; refresh it through the stored state and follow the box.
         view = _CONTAINER_VIEWS.get(box_id)
         if view is not None:
             _render_container(view)
+            dpg.set_item_pos(window_tag, [box.presentation.x, box.presentation.y])
             return window_tag
     parent_tag = _STATE.get("window_tag")
-    box = canvas.elements[box_id]
     with dpg.child_window(parent=parent_tag, tag=window_tag) as container_parent:
         with dpg.node_editor(tag=f"editor-container-{box_id}") as container_editor:
             container_state = {
@@ -179,6 +180,9 @@ def _open_container(canvas: Canvas, box_id: str) -> str | None:
         "window_tag": window_tag,
         "editor": container_editor,
         "canvas": child_canvas,
+        "nodes": container_state["nodes"],
+        "drawn": container_state["drawn"],
+        "sizes": container_state["sizes"],
     }
     # Mark the box open on the canvas that owns it, then persist the change.
     actions.open_container(canvas, box_id)
@@ -191,6 +195,8 @@ def _render_container(container_state: dict) -> None:
     # Redraw the hosted child canvas into the container editor.
     editor = container_state["editor"]
     canvas = container_state["canvas"]
+    # A refreshed editor must be cleared first, or re-adding the same node tags fails.
+    dpg.delete_item(editor, children_only=True)
     container_state["nodes"].clear()
     container_state["drawn"].clear()
     container_state["sizes"].clear()
