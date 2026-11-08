@@ -122,6 +122,31 @@ def test_moving_container_window_writes_canvas_relative_back(...)
 - [ ] Update design doc status (Sub-plan B → completed), `PROJECT_STATE.md`, `NEXT_STEPS.md`, work log.
 - [ ] Commit docs/state.
 
+## Task 5: Follow open container windows when the canvas scrolls
+
+**Goal:** After Sub-plan B positioned windows at open time, the window must also move while the user pans the main canvas — it stays anchored to its logical canvas position.
+
+**Files:**
+- Modify: `editor/window.py` (`_on_canvas_scroll`, `open_canvas`)
+- Test: `hypergraph-easy-library/tests/unit/test_window.py`
+
+- [ ] **Step 1: Write the failing test**
+
+```python
+def test_open_container_window_follows_a_canvas_scroll(tmp_path, monkeypatch):
+    # open container at box (100, 200) + scroll (30, 50) -> window at (130, 250)
+    # move scroll -> call window._on_canvas_scroll(None, None)
+    # assert window now at box + new scroll
+```
+
+- [ ] **Step 2: Run test to verify it fails**
+
+- [ ] **Step 3: Implement** `_on_canvas_scroll(sender, app_data)` repositioning open container views, and register `dpg.add_item_scroll_handler(parent=..., callback=_on_canvas_scroll)` in `open_canvas`.
+
+- [ ] **Step 4: Run test to verify it passes**
+
+- [ ] **Step 5: Commit**
+
 ---
 
 ## Self-Review (writing-plans checklist)

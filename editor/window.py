@@ -263,6 +263,20 @@ def _sync_container_position(box_id: str) -> None:
     actions.save_canvas(view["owner"])
 
 
+# Re-anchor every open container window after the canvas scrolled.
+def _on_canvas_scroll(sender, app_data) -> None:
+    # Each open container window follows its box along with the scroll.
+    for box_id, view in _CONTAINER_VIEWS.items():
+        # A view whose window is gone was closed; it must not be moved.
+        if not dpg.does_item_exist(view["window_tag"]):
+            continue
+        box = view["owner"].elements.get(box_id)
+        if box is None:
+            continue
+        scroll_x, scroll_y = _get_canvas_scroll()
+        dpg.set_item_pos(view["window_tag"], [box.presentation.x + scroll_x, box.presentation.y + scroll_y])
+
+
 # A window closed with the X leaves us no callback: the reconcile finds every
 # tracked view whose window is gone and returns the box to its canvas closed.
 def _reconcile_container_views() -> None:
@@ -1139,6 +1153,9 @@ def open_canvas(folder: Path) -> str:
         dpg.add_mouse_click_handler(button=dpg.mvMouseButton_Right, callback=_on_right_click)
         dpg.add_mouse_release_handler(callback=_on_mouse_release)
         dpg.add_mouse_double_click_handler(callback=_handle_global_double_click)
+    # The main canvas scrolls; open container windows follow the pan.
+    with dpg.item_handler_registry() as scroll_registry:
+        dpg.add_item_scroll_handler(parent=scroll_registry, callback=_on_canvas_scroll)
     # Tab bar is already drawn above; no extra redraw needed.
     return window_tag
 
