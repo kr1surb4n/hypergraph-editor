@@ -1043,3 +1043,43 @@ def test_add_box_creates_a_group_box_for_two_selected_notes(tmp_path, monkeypatc
         dpg.destroy_context()
         window._STATE.clear()
         window._STATE.update(saved_state)
+
+
+# The named Add Box action creates a hand-made box that names the selected
+# members without group behaviour (no group stamp, no hide/show).
+def test_add_box_members_creates_a_hand_made_box(tmp_path, monkeypatch):
+    import uuid
+
+    import dearpygui.dearpygui as dpg
+
+    from hypergraph_easy.canvas import Canvas
+    from editor import window
+
+    canvas = Canvas.build(tmp_path, canvas_id=str(uuid.uuid4()))
+    note_a = canvas.add_note("a", 10.0, 20.0)
+    note_b = canvas.add_note("b", 60.0, 80.0)
+
+    saved_state = dict(window._STATE)
+    dpg.create_context()
+    try:
+        _build_root_tab_window(canvas)
+        tab_state = window._STATE["tabs"]["root"]
+        note_tags = sorted(t for t in tab_state["nodes"] if t.startswith("node-"))
+        assert len(note_tags) == 2, "the two notes should be drawn"
+        real_get_alias = dpg.get_item_alias
+        monkeypatch.setattr(dpg, "get_selected_nodes", lambda editor: list(note_tags))
+        monkeypatch.setattr(dpg, "get_item_alias", lambda item: item if isinstance(item, str) else real_get_alias(item))
+        window._on_add_box_members()
+        new_boxes = [e for e in canvas.elements.values() if e.kind == "box"]
+        assert len(new_boxes) == 1, "the named add-box should create exactly one box"
+        box = new_boxes[0]
+        assert sorted(box.members) == sorted([note_a.id, note_b.id])
+        assert box.data["name"] == "box"
+        assert box.box["representation"] == "closed"
+        assert box.box.get("group_mode") is None
+        assert note_a.data.get("group_id") is None, "a hand-made box must not group its members"
+        assert note_b.data.get("group_id") is None, "a hand-made box must not group its members"
+    finally:
+        dpg.destroy_context()
+        window._STATE.clear()
+        window._STATE.update(saved_state)

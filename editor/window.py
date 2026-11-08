@@ -774,24 +774,28 @@ def _on_add_note() -> None:
     actions.save_canvas(canvas)
 
 
-# Group the selected nodes into one box at their centre.
-# Fix I0: dpg.get_selected_nodes() returns internal int ids, not string tags.
-# Resolve each through dpg.get_item_alias() before looking up in tab_state["nodes"].
-# The active tab shows exactly one canvas, so every selected node lives there.
-def _on_add_box() -> None:
-    tab_state = _get_active_tab_state()
-    if tab_state is None:
-        return
-    canvas = tab_state["canvas"]
+# Resolve the selected drawn node tags into the element ids they stand for.
+def _selected_member_ids(tab_state: dict) -> list[str]:
+    # Translate DearPyGUI's selected internal ids into element ids we drew.
     editor = tab_state["editor"]
     node_to_element = tab_state["nodes"]
-    # Resolve selected internal ids to the string tags we drew.
     selected_items = dpg.get_selected_nodes(editor)
     ids = []
     for item_id in selected_items:
         tag = dpg.get_item_alias(item_id) if hasattr(dpg, "get_item_alias") else str(item_id)
         if tag in node_to_element:
             ids.append(node_to_element[tag])
+    return ids
+
+
+# Group the selected nodes into one box at their centre.
+def _on_add_box() -> None:
+    # The active tab shows exactly one canvas, so every selected node lives there.
+    tab_state = _get_active_tab_state()
+    if tab_state is None:
+        return
+    canvas = tab_state["canvas"]
+    ids = _selected_member_ids(tab_state)
     # A box around nothing or one node is not a group.
     if len(ids) < 2:
         return
@@ -801,6 +805,26 @@ def _on_add_box() -> None:
     y = sum(place[1] for place in places) / len(places)
     # A toolbar box is a group-box: it names the members and stamps them.
     actions.make_group_box(canvas, ids, "group", x, y)
+    _redraw()
+    actions.save_canvas(canvas)
+
+
+# Add a hand-made box that names the selected members, without group behaviour.
+def _on_add_box_members() -> None:
+    # A hand-made box only names its members; it does not group or hide them.
+    tab_state = _get_active_tab_state()
+    if tab_state is None:
+        return
+    canvas = tab_state["canvas"]
+    ids = _selected_member_ids(tab_state)
+    # A box around nothing or one node is not a box.
+    if len(ids) < 2:
+        return
+    # Compute the centre in the active canvas's own coordinates.
+    places = [tab_state["drawn"][_node_tag(tab_state, element_id)] for element_id in ids]
+    x = sum(place[0] for place in places) / len(places)
+    y = sum(place[1] for place in places) / len(places)
+    actions.make_box(canvas, ids, "box", x, y)
     _redraw()
     actions.save_canvas(canvas)
 
@@ -941,6 +965,7 @@ def open_canvas(folder: Path) -> str:
         with dpg.group(horizontal=True, tag="toolbar_group"):
             dpg.add_button(label="Add Note", callback=_on_add_note)
             dpg.add_button(label="Add Box", callback=_on_add_box)
+            dpg.add_button(label="Add Box (named)", callback=_on_add_box_members)
         # Tab bar below toolbar — single row of tabs.
         # Root tab is non-closable; other tabs can be closed via "X".
         with dpg.child_window(tag="editor_child", autosize_x=True, autosize_y=True):
