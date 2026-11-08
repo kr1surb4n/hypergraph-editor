@@ -267,6 +267,12 @@ def _sync_container_position(box_id: str) -> None:
     actions.save_canvas(view["owner"])
 
 
+# A canvas pan driven by the mouse wheel re-anchors the open container windows.
+def _on_mouse_wheel(sender, app_data) -> None:
+    # The wheel is a canvas scroll, so it follows the same code as any other pan.
+    _on_canvas_scroll(sender, app_data)
+
+
 # Re-anchor every open container window after the canvas scrolled.
 def _on_canvas_scroll(sender, app_data) -> None:
     # Each open container window follows its box along with the scroll.
@@ -1156,11 +1162,13 @@ def open_canvas(folder: Path) -> str:
     _STATE["window_tag"] = window_tag
     # Right-clicking the canvas offers the same action as the toolbar button.
     _build_context_menus()
-    # Global handlers live in one registry: right-click opens the menu, a release ends a drag.
+    # Global handlers live in one registry: right-click opens the menu, a release ends a drag,
+    # and a wheel pan scrolls the canvas (open container windows follow it).
     with dpg.handler_registry():
         dpg.add_mouse_click_handler(button=dpg.mvMouseButton_Right, callback=_on_right_click)
         dpg.add_mouse_release_handler(callback=_on_mouse_release)
         dpg.add_mouse_double_click_handler(callback=_handle_global_double_click)
+        dpg.add_mouse_wheel_handler(callback=_on_mouse_wheel)
     # The main canvas scrolls; open container windows follow the pan.
     with dpg.item_handler_registry(tag=SCROLL_REGISTRY) as scroll_registry:
         dpg.add_item_scroll_handler(parent=scroll_registry, callback=_on_canvas_scroll)
