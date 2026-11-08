@@ -77,6 +77,13 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 - ✅ Double-click on the frame closes the window back into the box node (`7e160e9`).
 - ✅ Suite: **131 passed**; every task RED→GREEN, mutation-checked; MANUAL_TESTS gained six Container Windows scenarios.
 
+## Completed — Sub-plan A: modular node colors/themes (2026-11-08)
+
+- ✅ `editor/themes.py` `apply_node_theme(kind, tag)` builds one theme per kind (`theme-node-<kind>`, fallback folder) and binds the node to it.
+- ✅ `editor/window.py` `_draw_node` routes open boxes (`"open-box"`), group-boxes (`"group"`) and regular kinds through the theme builder.
+- ✅ Five new behaviour tests (RED→GREEN) in `tests/unit/test_window.py` cover note/file/open-box/group kinds plus redraw re-bind.
+- ✅ Suite: **136 passed** (`./tasks.sh test`).
+
 ## Backlog (post-group-element)
 
 - **Docs**: MANUAL_TESTS scenarios (context-menu + container-window, incl. hand-made box and container positioning runs) still need a human; decide on root scratch files; add a README.
