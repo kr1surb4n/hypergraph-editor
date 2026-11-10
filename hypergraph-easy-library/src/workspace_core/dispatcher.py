@@ -7,10 +7,13 @@ from workspace_core.policies import can_apply
 
 
 class Dispatcher:
-    # Create a dispatcher that routes mutations through one state and optional history sink.
-    def __init__(self, state, history_sink=None):
+    # Create a dispatcher that routes mutations through one state and optional history recording.
+    def __init__(self, state, history_sink=None, history=None):
         self.state = state
+        self.history = history
         self.history_sink = history_sink
+        if history is not None and history_sink is None and hasattr(history, "record"):
+            self.history_sink = history.record
 
     # Validate policy, apply the command, record it, and return the result.
     def dispatch(self, command: Command, context: CommandContext | None = None) -> CommandResult:
