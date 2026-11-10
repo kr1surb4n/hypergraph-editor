@@ -8,7 +8,6 @@ from pathlib import Path
 import dearpygui.dearpygui as dpg
 
 from editor.entry import resolve_folder
-from workspace_core.commands import CommandScope
 from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
 from workspace_core.representations import ActionDescriptor
@@ -207,6 +206,12 @@ def main(cli_arg: str | None = None) -> int:
         button = app_data
         mx, my = dpg.get_drawing_mouse_pos()
         if button == 2:
+            # Middle-click pans the camera, like dragging on the empty canvas.
+            state["panning"] = True
+            state["pan_start_mouse"] = (mx, my)
+            state["pan_start_cam"] = (camera.pan_x, camera.pan_y)
+            return
+        if button == 1:
             # Right-click opens the context menu of the card under the pointer, if any.
             hit = hit_test(scene, camera, mx, my)
             select_only(scene, hit)
@@ -214,6 +219,7 @@ def main(cli_arg: str | None = None) -> int:
                 show_menu(scene.card_by_id(hit))
             return
         if button != 0:
+            # Only the left button selects, drags, or pans; other buttons are ignored.
             return
         hit = hit_test(scene, camera, mx, my)
         select_only(scene, hit)
