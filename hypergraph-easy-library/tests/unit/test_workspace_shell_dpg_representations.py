@@ -1,9 +1,34 @@
 from workspace_core.commands import Command, CommandScope
 from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
-from workspace_core.representations import set_representation_command
+from workspace_core.representations import (
+    ActionDescriptor,
+    RepresentationContext,
+    RepresentationRegistry,
+    RepresentationSpec,
+    set_representation_command,
+)
 from workspace_shell_dpg.adapter_dpg import SceneState
+from workspace_shell_dpg.menu import build_context_menu
+from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.scene import Scene, SceneCard
+
+
+# Find a top level entry of the menu by its label.
+def _find_item(model, label):
+    for item in model.items:
+        if item.label == label:
+            return item
+    raise AssertionError(f"no menu entry labelled {label!r}")
+
+
+# Find an entry inside the submenu of the named parent entry.
+def _find_subitem(model, parent_label, label):
+    parent = _find_item(model, parent_label)
+    for item in parent.items:
+        if item.label == label:
+            return item
+    raise AssertionError(f"no submenu entry labelled {label!r} under {parent_label!r}")
 
 
 # Check that the set_representation command changes the card through the dispatcher.
@@ -74,3 +99,160 @@ def test_unknown_command_is_not_handled():
 
     assert result.ok is False
     assert scene.card_by_id("p1").representation_id == "fallback"
+
+
+# Check that the context menu offers the representation switcher and the inspect action.
+def test_context_menu_lists_represent_as_and_inspect_for_card():
+    card = SceneCard("n1", 0, 0, 100, 50, label="Note", kind="note", representation_id="fallback")
+    model = build_context_menu(target=card, registry=default_registry())
+    labels = [item.label for item in model.items]
+    assert "Represent as..." in labels
+    assert "Inspect" in labels
+
+
+# Check that the submenu lists every representation that applies to the target card.
+def test_represent_as_submenu_lists_applicable_representations():
+    card = SceneCard("n1", 0, 0, 100, 50, label="Note", kind="note")
+    model = build_context_menu(target=card, registry=default_registry())
+
+    submenu = _find_item(model, "Represent as...")
+
+    assert [item.label for item in submenu.items] == ["Virtual note", "Card"]
+
+
+# Check that picking a representation builds the view-local set_representation command for the card.
+def test_represent_as_entry_builds_set_representation_command():
+    card = SceneCard("n1", 0, 0, 100, 50, label="Note", kind="note")
+    model = build_context_menu(target=card, registry=default_registry())
+
+    item = _find_subitem(model, "Represent as...", "Virtual note")
+    cmd = item.action.build_command()
+
+    assert cmd.name == "set_representation"
+    assert cmd.scope == CommandScope.VIEW_LOCAL
+    assert cmd.reversible is True
+    assert cmd.payload == {"placement_id": "n1", "representation_id": "virtual_note"}
+
+
+# Check that the submenu marks the representation the card is currently drawn with.
+def test_represent_as_submenu_marks_current_representation():
+    card = SceneCard("n1", 0, 0, 100, 50, kind="note", representation_id="virtual_note")
+    model = build_context_menu(target=card, registry=default_registry())
+
+    submenu = _find_item(model, "Represent as...")
+
+    assert [item.label for item in submenu.items if item.checked] == ["Virtual note"]
+
+
+# Check that the inspect entry builds a read-only command that names the target card.
+def test_inspect_entry_builds_read_only_inspect_command():
+    card = SceneCard("n1", 0, 0, 100, 50, label="Note", kind="note")
+    model = build_context_menu(target=card, registry=default_registry())
+
+    item = _find_item(model, "Inspect")
+    cmd = item.action.build_command()
+
+    assert cmd.name == "inspect"
+    assert cmd.scope == CommandScope.VIEW_LOCAL
+    assert cmd.reversible is False
+    assert cmd.payload == {"placement_id": "n1"}
+
+
+# Check that choosing a representation from the menu switches the card through the dispatcher.
+def test_represent_as_entry_switches_card_through_dispatcher():
+    card = SceneCard("n1", 0, 0, 100, 50, label="Note", kind="note", representation_id="fallback")
+    scene = Scene(cards=[card])
+    dispatcher = Dispatcher(SceneState(scene), history=History())
+    model = build_context_menu(target=card, registry=default_registry())
+
+    item = _find_subitem(model, "Represent as...", "Virtual note")
+    result = dispatcher.dispatch(item.action.build_command())
+
+    assert result.ok is True
+    assert scene.card_by_id("n1").representation_id == "virtual_note"
+
+
+# Check that the actions of the current representation show up with their enabled state.
+def test_context_menu_lists_representation_actions_with_enabled_state():
+    def make_action(label, allowed_kinds):
+        def build_command(**_kwargs):
+            return Command(name="rename", scope=CommandScope.VIEW_LOCAL, reversible=False, payload={})
+
+        return ActionDescriptor(
+            id="rename",
+            label=label,
+            command_factory=build_command,
+            enabled=lambda obj: getattr(obj, "kind", None) in allowed_kinds,
+        )
+
+    registry = RepresentationRegistry()
+    registry.register(
+        RepresentationSpec(
+            id="only",
+            label="Only",
+            applicable=lambda obj: True,
+            actions=(make_action("Rename", {"note"}),),
+        )
+    )
+    note = SceneCard("n1", 0, 0, 100, 50, kind="note", representation_id="only")
+    other = SceneCard("f1", 0, 0, 100, 50, kind="file", representation_id="only")
+
+    note_model = build_context_menu(target=note, registry=registry)
+    other_model = build_context_menu(target=other, registry=registry)
+
+    assert _find_item(note_model, "Rename").enabled is True
+    assert _find_item(other_model, "Rename").enabled is False
+
+
+# Check that a representation context can be targeted instead of a raw card.
+def test_context_menu_accepts_representation_context():
+    card = SceneCard("n1", 0, 0, 100, 50, kind="note")
+    context = RepresentationContext(obj=card, kind="note")
+
+    model = build_context_menu(target=context, registry=default_registry())
+
+    labels = [item.label for item in model.items]
+    assert "Represent as..." in labels
+    assert "Inspect" in labels
+
+
+# Check that a note card resolves to the virtual note representation by default.
+def test_default_registry_resolves_virtual_note_for_note_card():
+    card = SceneCard("n1", 0, 0, 100, 50, label="Note", kind="note", ephemeral=False)
+    registry = default_registry()
+
+    assert registry.resolve_default(card).id == "virtual_note"
+    assert [spec.id for spec in registry.applicable_for(card)] == ["virtual_note", "fallback"]
+
+
+# Check that a card of another kind falls back to the plain card representation.
+def test_default_registry_resolves_fallback_for_other_kinds():
+    card = SceneCard("f1", 0, 0, 100, 50, label="File", kind="file")
+
+    assert default_registry().resolve_default(card).id == "fallback"
+
+
+# Check that a throwaway helper is never treated as a durable virtual note.
+def test_default_registry_keeps_ephemeral_helpers_on_the_fallback_representation():
+    card = SceneCard("e1", 0, 0, 100, 50, label="Temp", kind="note", ephemeral=True)
+
+    assert default_registry().resolve_default(card).id == "fallback"
+
+
+# Check that the fallback representation is flagged as the last resort and fits any object.
+def test_fallback_spec_is_flagged_and_applies_to_everything():
+    registry = default_registry()
+
+    fallback = registry.get("fallback")
+
+    assert fallback.is_fallback is True
+    assert fallback.applies_to(SceneCard("f1", 0, 0, 10, 10, kind="file")) is True
+
+
+# Check that each call hands out an independent registry so callers may register freely.
+def test_default_registry_returns_independent_registries():
+    first = default_registry()
+    first.register(RepresentationSpec(id="extra", label="Extra"))
+
+    assert "extra" in [spec.id for spec in first.specs()]
+    assert "extra" not in [spec.id for spec in default_registry().specs()]
