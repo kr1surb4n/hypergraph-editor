@@ -2,14 +2,22 @@
 
 from __future__ import annotations
 
+import os
+from pathlib import Path
+
 import dearpygui.dearpygui as dpg
 
+from editor.entry import resolve_folder
 from workspace_core.commands import CommandScope
 from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
+from workspace_core.representations import ActionDescriptor
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.gestures import DragGesture
 from workspace_shell_dpg.hittest import hit_test, select_only
+from workspace_shell_dpg.menu import build_context_menu
+from workspace_shell_dpg.persistence import load_shell_canvas, save_shell_canvas
+from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.scene import Scene, SceneCard
 
 
@@ -57,6 +65,26 @@ def demo_scene() -> Scene:
     )
 
 
+# Start from the demo scene and overlay the persisted durable cards, which win by placement id.
+def initial_scene(folder: Path) -> Scene:
+    scene = demo_scene()
+    for card in load_shell_canvas(folder).cards:
+        existing = scene.find_card(card.placement_id)
+        # A persisted card replaces the demo card that shares its placement id.
+        if existing is None:
+            scene.cards.append(card)
+        else:
+            existing.x = card.x
+            existing.y = card.y
+            existing.w = card.w
+            existing.h = card.h
+            existing.label = card.label
+            existing.kind = card.kind
+            existing.representation_id = card.representation_id
+            existing.note_text = card.note_text
+    return scene
+
+
 # Redraw all scene cards onto the drawlist using the current camera transform.
 def render(scene: Scene, camera: Camera, drawlist: str) -> None:
     dpg.delete_item(drawlist, children_only=True)
@@ -71,10 +99,17 @@ def render(scene: Scene, camera: Camera, drawlist: str) -> None:
 
 
 # Create and run the DearPyGUI drawlist canvas shell.
-def main() -> int:
-    scene = demo_scene()
+def main(cli_arg: str | None = None) -> int:
+    # Resolve the canvas folder the shell reads and writes its sidecar into.
+    folder = resolve_folder(cli_arg, os.environ, Path.cwd())
+
+    # Start from the demo cards and overlay the persisted durable cards on top.
+    scene = initial_scene(folder)
+
     camera = Camera()
     history = History()
+    # Build the representation registry once for the session so menus and defaults stay stable.
+    registry = default_registry()
     dispatcher = Dispatcher(SceneState(scene), history=history)
 
     state = {
@@ -83,22 +118,78 @@ def main() -> int:
         "pan_start_mouse": (0.0, 0.0),
         "pan_start_cam": (0.0, 0.0),
         "menu_tag": "canvas_context_menu",
+        "inspect_tag": "inspect_window",
+        "folder": folder,
+        "registry": registry,
     }
 
     dpg.create_context()
 
-    # Show a minimal placeholder context menu for right-clicks.
-    def show_menu():
-        if dpg.does_item_exist(state["menu_tag"]):
-            dpg.delete_item(state["menu_tag"])
-        with dpg.window(tag=state["menu_tag"], popup=True, no_title_bar=True, autosize=True, modal=False):
-            dpg.add_text("Represent as... (placeholder)")
-            dpg.add_separator()
-            dpg.add_button(label="Inspect (placeholder)", callback=lambda: None)
-
     # Redraw the canvas contents after state or view changes.
     def redraw():
         render(scene, camera, "canvas_drawlist")
+
+    # Persist the durable scene into the canvas sidecar after a committed change.
+    def persist_now() -> None:
+        save_shell_canvas(state["folder"], scene)
+
+    # Show a read-only info window for one card, built from that card's fields.
+    def show_inspect(card: SceneCard) -> None:
+        tag = state["inspect_tag"]
+        if dpg.does_item_exist(tag):
+            dpg.delete_item(tag)
+        with dpg.window(tag=tag, label="Inspect", popup=True, no_title_bar=True, autosize=True, modal=False):
+            dpg.add_text(f"Placement: {card.placement_id}")
+            dpg.add_text(f"Kind: {card.kind or 'n/a'}")
+            dpg.add_text(f"Representation: {card.representation_id}")
+            dpg.add_text(f"Position: {card.x}, {card.y}")
+            dpg.add_text(f"Size: {card.w} x {card.h}")
+            dpg.add_text(f"Label: {card.label or 'n/a'}")
+            if card.note_text:
+                dpg.add_text(f"Note: {card.note_text}")
+
+            # Close the info window again with its own button.
+            def close_window(_sender, _app_data) -> None:
+                dpg.delete_item(tag)
+
+            dpg.add_button(label="Close", callback=close_window)
+
+    # Run one menu action through the dispatcher, then persist and redraw when it commits.
+    def run_action(action: ActionDescriptor, card: SceneCard) -> None:
+        command = action.build_command()
+        # Inspect is read-only, so the adapter shows the info popup from the card data instead of dispatching.
+        if command.name == "inspect":
+            show_inspect(card)
+            return
+        result = dispatcher.dispatch(command)
+        # Redraw and persist the scene only when the command actually committed.
+        if result.ok:
+            persist_now()
+            redraw()
+
+    # Build a click handler that runs one menu action for one card through the dispatcher.
+    def action_callback(action: ActionDescriptor, card: SceneCard):
+        def callback(_sender, _app_data) -> None:
+            run_action(action, card)
+        return callback
+
+    # Show the context menu for one card, rendered from the pure menu model.
+    def show_menu(card: SceneCard) -> None:
+        menu = build_context_menu(target=card, registry=state["registry"])
+        tag = state["menu_tag"]
+        if dpg.does_item_exist(tag):
+            dpg.delete_item(tag)
+        with dpg.window(tag=tag, label="Card actions", popup=True, no_title_bar=True, autosize=True, modal=False):
+            for section in menu.sections:
+                dpg.add_text(section.label)
+                for item in section.items:
+                    if item.items:
+                        # A submenu entry renders as its header plus one button per offered representation.
+                        dpg.add_text(item.label)
+                        for sub_item in item.items:
+                            dpg.add_button(label=sub_item.label, enabled=sub_item.enabled, callback=action_callback(sub_item.action, card))
+                    else:
+                        dpg.add_button(label=item.label, enabled=item.enabled, callback=action_callback(item.action, card))
 
     # Handle mouse wheel input to zoom the camera around the cursor.
     def on_wheel(sender, app_data):
@@ -115,13 +206,12 @@ def main() -> int:
     def on_mouse_down(sender, app_data):
         button = app_data
         mx, my = dpg.get_drawing_mouse_pos()
-        if button == 1:
-            show_menu()
-            return
         if button == 2:
-            state["panning"] = True
-            state["pan_start_mouse"] = (mx, my)
-            state["pan_start_cam"] = (camera.pan_x, camera.pan_y)
+            # Right-click opens the context menu of the card under the pointer, if any.
+            hit = hit_test(scene, camera, mx, my)
+            select_only(scene, hit)
+            if hit is not None:
+                show_menu(scene.card_by_id(hit))
             return
         if button != 0:
             return
@@ -156,7 +246,10 @@ def main() -> int:
             cmd = state["drag"].end(mx, my)
             state["drag"] = None
             if cmd is not None:
-                dispatcher.dispatch(cmd)
+                result = dispatcher.dispatch(cmd)
+                # Persist the moved card once the drag actually committed.
+                if result.ok:
+                    persist_now()
             redraw()
             return
         if app_data in (0, 2):
