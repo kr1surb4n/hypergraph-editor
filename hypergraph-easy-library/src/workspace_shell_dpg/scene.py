@@ -16,6 +16,12 @@ class SceneCard:
     label: str = ""
     kind: str = ""
     selected: bool = False
+    # Remember which representation draws this card; "fallback" is the plain generic card look.
+    representation_id: str = "fallback"
+    # Mark helper objects that are never written to disk; durable virtual notes leave this False.
+    ephemeral: bool = False
+    # Keep the note body of a virtual note; this text is saved for durable notes only.
+    note_text: str = ""
 
 
 @dataclass
@@ -41,9 +47,20 @@ class Scene:
         dx, dy = self._drag_preview.get(placement_id, (0.0, 0.0))
         return (card.x + dx, card.y + dy)
 
-    # Find and return a card by its placement id.
-    def card_by_id(self, placement_id: str) -> SceneCard:
+    # Find a card by its placement id, or return None when the placement is unknown.
+    def find_card(self, placement_id: str) -> SceneCard | None:
         for card in self.cards:
             if card.placement_id == placement_id:
                 return card
-        raise KeyError(placement_id)
+        return None
+
+    # Find and return a card by its placement id.
+    def card_by_id(self, placement_id: str) -> SceneCard:
+        card = self.find_card(placement_id)
+        if card is None:
+            raise KeyError(placement_id)
+        return card
+
+    # List the cards that may be saved to disk, leaving out ephemeral helper objects.
+    def durable_cards(self) -> list[SceneCard]:
+        return [card for card in self.cards if not card.ephemeral]

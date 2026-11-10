@@ -30,6 +30,19 @@ class SceneState:
             card.x += float(payload.get("dx", 0))
             card.y += float(payload.get("dy", 0))
             return True
+        if command.name == "set_representation":
+            payload = command.payload or {}
+            placement_id = payload.get("placement_id")
+            representation_id = payload.get("representation_id")
+            # Leave the scene untouched when the payload does not name both a card and a representation.
+            if placement_id is None or representation_id is None:
+                return False
+            card = self.scene.find_card(placement_id)
+            # Leave the scene untouched when the target placement is not on the canvas.
+            if card is None:
+                return False
+            card.representation_id = str(representation_id)
+            return True
         return False
 
 

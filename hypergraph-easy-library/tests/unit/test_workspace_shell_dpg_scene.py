@@ -1,3 +1,5 @@
+import pytest
+
 from workspace_shell_dpg.scene import Scene, SceneCard
 
 
@@ -11,3 +13,61 @@ def test_scene_holds_cards_and_preview_does_not_mutate_committed_bounds():
     assert card.x == 10 and card.y == 20
     assert scene.effective_position("p1") == (15, 27)
     assert scene.cards[0] is card
+
+
+# Check that a card remembers the representation that draws it and is durable by default.
+def test_scene_card_tracks_representation_and_ephemeral_flag():
+    card = SceneCard(placement_id="n1", x=0, y=0, w=100, h=50, label="Note", kind="note", representation_id="virtual_note")
+    assert card.representation_id == "virtual_note"
+    assert card.ephemeral is False
+
+
+# Check that a card without explicit choices falls back to the plain card representation and empty note text.
+def test_scene_card_defaults_to_fallback_representation_and_empty_note_text():
+    card = SceneCard(placement_id="p1", x=0, y=0, w=100, h=50)
+    assert card.representation_id == "fallback"
+    assert card.ephemeral is False
+    assert card.note_text == ""
+
+
+# Check that a card can carry the note body that a durable virtual note saves.
+def test_scene_card_keeps_note_text_for_virtual_notes():
+    card = SceneCard(
+        placement_id="n1",
+        x=0,
+        y=0,
+        w=100,
+        h=50,
+        label="Note",
+        kind="note",
+        representation_id="virtual_note",
+        note_text="remember this",
+    )
+    assert card.note_text == "remember this"
+
+
+# Check that only durable cards are offered for saving and ephemeral helpers are left out.
+def test_scene_durable_cards_excludes_ephemeral_objects():
+    durable = SceneCard(placement_id="n1", x=1, y=2, w=100, h=50, kind="note", representation_id="virtual_note")
+    temporary = SceneCard(placement_id="e1", x=3, y=4, w=100, h=50, kind="note", representation_id="virtual_note", ephemeral=True)
+    scene = Scene(cards=[durable, temporary])
+
+    saved = scene.durable_cards()
+
+    assert [card.placement_id for card in saved] == ["n1"]
+
+
+# Check that a missing placement can be looked up without raising an error.
+def test_scene_find_card_returns_none_for_unknown_placement():
+    scene = Scene(cards=[SceneCard(placement_id="p1", x=0, y=0, w=10, h=10)])
+
+    assert scene.find_card("p1") is not None
+    assert scene.find_card("missing") is None
+
+
+# Check that looking up a missing placement by id still reports the problem clearly.
+def test_scene_card_by_id_raises_for_unknown_placement():
+    scene = Scene(cards=[])
+
+    with pytest.raises(KeyError):
+        scene.card_by_id("missing")
