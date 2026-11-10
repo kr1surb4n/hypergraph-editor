@@ -17,3 +17,14 @@ def test_missing_target_resolution_is_safe():
     state = WorkspaceState.with_missing_proxy_target()
     value = state.resolve_proxy_data(state.missing_proxy_placement)
     assert value.unresolved is True
+
+
+# Check that dispatch applies a view-local move and records it in history.
+def test_dispatch_applies_view_local_move_and_records_history():
+    state = WorkspaceState.with_single_placement(x=0, y=0)
+    history = []
+    dispatcher = Dispatcher(state, history_sink=history.append)
+    result = dispatcher.dispatch(Command(name="move_placement", scope=CommandScope.VIEW_LOCAL, reversible=True, payload={"dx": 5, "dy": 3}))
+    assert result.ok is True
+    assert state.placement_position() == (5, 3)
+    assert history and history[-1].name == "move_placement"
