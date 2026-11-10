@@ -7,5 +7,8 @@ def test_pure_shell_modules_do_not_import_dearpygui():
     for name in ["workspace_shell_dpg", "workspace_shell_dpg.camera"]:
         if name in sys.modules:
             del sys.modules[name]
+    before = set(sys.modules)
     importlib.import_module("workspace_shell_dpg.camera")
-    assert "dearpygui" not in sys.modules
+    added = set(sys.modules) - before
+    assert "dearpygui" not in added
+    assert "workspace_shell_dpg.camera" in sys.modules
