@@ -2,6 +2,12 @@
 
 Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
+## Completed — Plan 3 Task 5 (2026-11-10)
+
+- ✅ DPG adapter menu: right-click builds and shows the model-driven context menu (Represent as... + Inspect); submenu choices dispatch set_representation via Dispatcher and persist/redraw on commit.
+- ✅ Inspect: read-only info popup rendered in the adapter from card fields.
+- ✅ Persistence wiring: startup loads persisted durable canvas (demo + persisted overlay); committed durable changes save atomically to `.canvas/shell_canvas.json`.
+
 ## Completed — Tab Architecture & API Fix (2026-11-04 to 2026-11-05)
 
 - ✅ Tab bar positioned below toolbar

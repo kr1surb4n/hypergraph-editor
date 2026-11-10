@@ -4,6 +4,8 @@ High-level progress. Updated after every logical change.
 
 ## Phase
 
+**Plan 3 Task 5 complete (2026-11-10).** The DPG adapter shell is now wired to the representation foundation: right-click opens a popup context menu rendered from the pure menu model (Represent as... submenu + Inspect), Inspect is a read-only info popup in the adapter, startup loads the persisted durable canvas via `initial_scene` (demo + persisted overlay), and committed durable changes persist via the atomic `.canvas/shell_canvas.json` save. Suite: **211 passed**. Manual smoke limited (DPG interaction not automatable here).
+
 **Tab-first implementation complete (2026-11-06).** 88 tests green; headless startup exits 0. Each folder box now opens in its own tab showing its **child canvas**; the tab renderer and `visible(include_children=...)` are reusable building blocks for the later inline-container version. P0 duplicate-tab crash fixed; tab-close lifecycle reconciled via `owner_canvas`/`box_id`. Step-by-step review: `CODE_REVIEW_2026-11-06.md`. **Open decision: inline containers — deferred pending a brainstorm.** After that: wire `apply(op)` into canvas writes (M3).
 
 **Group-element Task 1/2 complete (2026-11-07).** A second review of the tab-first commit plus the then-uncommitted group work returned "with fixes"; all eight Important findings are fixed and the tree is split into per-task commits (`cfe8844`, `f4b0fda`, `f6a744a`, `a66dd37`). Group-box model helpers, guarded group actions with directional `{"container", "direction"}` bridges, and the window group-branch fix are in. 100 tests green; every commit snapshot re-verified isolated. Task 3 remainder (members follow dragged frame, clamping, `open_container` rejecting groups) was then completed and is recorded below.
