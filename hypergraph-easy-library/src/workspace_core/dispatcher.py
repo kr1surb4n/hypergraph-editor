@@ -21,7 +21,10 @@ class Dispatcher:
         if not decision.allowed:
             return CommandResult(ok=False, reason=decision.reason)
 
-        self.state._apply_command(command)
+        applied = self.state._apply_command(command)
+        if not applied:
+            return CommandResult(ok=False, reason="Unhandled command")
+
         if self.history_sink is not None:
             self.history_sink(command)
         return CommandResult(ok=True)

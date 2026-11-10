@@ -28,3 +28,15 @@ def test_dispatch_applies_view_local_move_and_records_history():
     assert result.ok is True
     assert state.placement_position() == (5, 3)
     assert history and history[-1].name == "move_placement"
+
+
+# Check that an unhandled command is rejected instead of being reported as applied.
+def test_dispatch_rejects_unhandled_command_without_recording_history():
+    state = WorkspaceState.with_single_placement(x=0, y=0)
+    history = []
+    dispatcher = Dispatcher(state, history_sink=history.append)
+    result = dispatcher.dispatch(Command(name="unknown_action", scope=CommandScope.VIEW_LOCAL, reversible=True, payload={}))
+    assert result.ok is False
+    assert "unhandled" in (result.reason or "").lower() or "unsupported" in (result.reason or "").lower()
+    assert state.placement_position() == (0, 0)
+    assert history == []

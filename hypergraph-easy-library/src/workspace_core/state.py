@@ -71,6 +71,8 @@ class WorkspaceState:
         self._placement_y += float(data.get("dy", 0))
 
     # Apply a command's state change after policy approval (dispatcher-facing).
-    def _apply_command(self, command: Command) -> None:
+    def _apply_command(self, command: Command) -> bool:
         if command.name == "move_placement":
             self._apply_move_placement(command.payload)
+            return True
+        return False
