@@ -259,7 +259,7 @@ def main(cli_arg: str | None = None) -> int:
         tag = state["inspect_tag"]
         if dpg.does_item_exist(tag):
             dpg.delete_item(tag)
-        with dpg.window(tag=tag, label="Inspect", popup=True, no_title_bar=True, autosize=True, modal=False):
+        with dpg.window(tag=tag, label="Inspect", show=False, no_title_bar=True, autosize=True, modal=False):
             dpg.add_text(f"Placement: {card.placement_id}")
             dpg.add_text(f"Kind: {card.kind or 'n/a'}")
             # File-backed cards show their source path and name so the inspected object is unambiguous.
@@ -278,6 +278,9 @@ def main(cli_arg: str | None = None) -> int:
                 dpg.delete_item(tag)
 
             dpg.add_button(label="Close", callback=close_window)
+        # Place and show the inspect window at the cursor so it appears immediately.
+        dpg.set_item_pos(tag, dpg.get_mouse_pos(local=False))
+        dpg.configure_item(tag, show=True)
 
     # Show the note editor popup so the user can edit a note's text in place.
     def show_edit_popup(card: SceneCard) -> None:
@@ -285,7 +288,7 @@ def main(cli_arg: str | None = None) -> int:
         input_tag = f"{tag}_input"
         if dpg.does_item_exist(tag):
             dpg.delete_item(tag)
-        with dpg.window(tag=tag, label="Edit note", modal=True, width=420, height=320, no_close=True):
+        with dpg.window(tag=tag, label="Edit note", modal=True, width=420, height=320, no_close=True, show=False):
             dpg.add_input_text(tag=input_tag, default_value=card.note_text or "", multiline=True, width=-1, height=220)
 
             # Save the edited text through the dispatcher and close the popup.
@@ -306,6 +309,9 @@ def main(cli_arg: str | None = None) -> int:
             with dpg.group(horizontal=True):
                 dpg.add_button(label="Save", callback=save_edit)
                 dpg.add_button(label="Cancel", callback=cancel_edit)
+        # Place and show the editor so the user can type immediately.
+        dpg.set_item_pos(tag, dpg.get_mouse_pos(local=False))
+        dpg.configure_item(tag, show=True)
 
     # Run one menu action for a card, handling inspect and edit intents specially.
     def run_card_action(action: ActionDescriptor, card: SceneCard) -> None:
@@ -362,7 +368,7 @@ def main(cli_arg: str | None = None) -> int:
         tag = state["menu_tag"]
         if dpg.does_item_exist(tag):
             dpg.delete_item(tag)
-        with dpg.window(tag=tag, label="Card actions", popup=True, no_title_bar=True, autosize=True, modal=False):
+        with dpg.window(tag=tag, label="Card actions", show=False, no_title_bar=True, autosize=True, modal=False):
             for section in menu.sections:
                 dpg.add_text(section.label)
                 for item in section.items:
@@ -373,6 +379,9 @@ def main(cli_arg: str | None = None) -> int:
                             dpg.add_button(label=sub_item.label, enabled=sub_item.enabled, callback=action_callback(sub_item.action, card))
                     else:
                         dpg.add_button(label=item.label, enabled=item.enabled, callback=action_callback(item.action, card))
+        # Place and show the menu at the cursor so menu actions can be clicked.
+        dpg.set_item_pos(tag, dpg.get_mouse_pos(local=False))
+        dpg.configure_item(tag, show=True)
 
     # Show the empty-canvas menu so the user can create new canvas objects.
     def show_canvas_menu(world_x: float, world_y: float) -> None:
@@ -380,11 +389,14 @@ def main(cli_arg: str | None = None) -> int:
         tag = state["menu_tag"]
         if dpg.does_item_exist(tag):
             dpg.delete_item(tag)
-        with dpg.window(tag=tag, label="Canvas actions", popup=True, no_title_bar=True, autosize=True, modal=False):
+        with dpg.window(tag=tag, label="Canvas actions", show=False, no_title_bar=True, autosize=True, modal=False):
             for section in menu.sections:
                 dpg.add_text(section.label)
                 for item in section.items:
                     dpg.add_button(label=item.label, enabled=item.enabled, callback=canvas_action_callback(item.action))
+        # Place and show the canvas menu at the cursor so its actions can be clicked.
+        dpg.set_item_pos(tag, dpg.get_mouse_pos(local=False))
+        dpg.configure_item(tag, show=True)
 
     # Handle mouse wheel input to zoom the camera around the cursor.
     def on_wheel(sender, app_data):
