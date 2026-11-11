@@ -313,8 +313,16 @@ def main(cli_arg: str | None = None) -> int:
         dpg.set_item_pos(tag, dpg.get_mouse_pos(local=False))
         dpg.configure_item(tag, show=True)
 
+    # Hide the context menu window so it does not stay open after an action.
+    def close_menu() -> None:
+        tag = state["menu_tag"]
+        if dpg.does_item_exist(tag):
+            dpg.delete_item(tag)
+
     # Run one menu action for a card, handling inspect and edit intents specially.
     def run_card_action(action: ActionDescriptor, card: SceneCard) -> None:
+        # Close the menu first so the chosen action's popup or result is not covered.
+        close_menu()
         command = action.build_command()
         # Inspect shows a read-only popup from the card data instead of dispatching a mutation.
         if command.name == "inspect":
@@ -332,6 +340,8 @@ def main(cli_arg: str | None = None) -> int:
 
     # Run one canvas menu action, creating a note and opening its editor on success.
     def run_canvas_action(action: ActionDescriptor) -> None:
+        # Close the menu first so the chosen action's popup or result is not covered.
+        close_menu()
         command = action.build_command()
         result = dispatcher.dispatch(command)
         # After a committed add, select the new note and open the editor immediately.
