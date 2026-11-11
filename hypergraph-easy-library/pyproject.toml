@@ -7,7 +7,7 @@ name = "hypergraph-easy"
 version = "0.1.0"
 description = "A small library that turns a folder into a hypergraph you can draw on"
 requires-python = ">=3.13"
-dependencies = []
+dependencies = ["Pillow>=10"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
