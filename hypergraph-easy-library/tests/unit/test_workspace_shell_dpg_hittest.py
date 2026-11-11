@@ -52,16 +52,30 @@ def test_hit_test_resize_handle_returns_none_inside_body_away_from_corner():
     assert hit_test_resize_handle(scene, camera, screen_x=40, screen_y=40) is None
 
 
-# Check that the handle belongs to the topmost card when two cards overlap at a corner.
+# Check that the handle belongs to the topmost card when both handles contain the point.
 def test_hit_test_resize_handle_respects_topmost_card():
     scene = Scene(
         cards=[
             SceneCard(placement_id="bottom", x=0, y=0, w=200, h=200),
-            SceneCard(placement_id="top", x=50, y=50, w=200, h=200),
+            SceneCard(placement_id="top", x=10, y=10, w=200, h=200),
         ]
     )
     camera = Camera()
-    assert hit_test_resize_handle(scene, camera, screen_x=248, screen_y=248) == "top"
+    # Both handles span this point (bottom 184-200, top 194-210), so only topmost-first works.
+    assert hit_test_resize_handle(scene, camera, screen_x=195, screen_y=195) == "top"
+
+
+# Check that a hidden lower card's handle cannot win when a higher card body covers it.
+def test_hit_test_resize_handle_ignores_handle_of_occluded_card():
+    scene = Scene(
+        cards=[
+            SceneCard(placement_id="bottom", x=0, y=0, w=200, h=200),
+            SceneCard(placement_id="top", x=100, y=100, w=200, h=200),
+        ]
+    )
+    camera = Camera()
+    # The point is in the bottom card's handle but under the top card's body, away from its handle.
+    assert hit_test_resize_handle(scene, camera, screen_x=195, screen_y=195) is None
 
 
 # Check that the handle is measured in screen space, so zoom and pan move it with the card.
@@ -93,3 +107,14 @@ def test_hit_test_resize_handle_uses_effective_position_from_drag_preview():
 
     assert hit_test_resize_handle(scene, camera, screen_x=268, screen_y=88) == "n1"
     assert hit_test_resize_handle(scene, camera, screen_x=168, screen_y=88) is None
+
+
+# Check that at the 120x80 minimum size the corner is both a body hit and a handle hit.
+def test_minimum_card_corner_is_both_body_and_handle_hit():
+    scene = Scene(cards=[SceneCard(placement_id="n1", x=10, y=10, w=120, h=80)])
+    camera = Camera()
+
+    # Callers must check the handle first so this shared corner starts a resize, not a move.
+    assert hit_test(scene, camera, screen_x=128, screen_y=88) == "n1"
+    assert hit_test_resize_handle(scene, camera, screen_x=128, screen_y=88) == "n1"
+

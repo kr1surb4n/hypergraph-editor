@@ -35,11 +35,12 @@ def hit_test_resize_handle(
         # Convert the card's effective world bounds into its on-screen rectangle.
         left, top = camera.world_to_screen(x, y)
         right, bottom = camera.world_to_screen(x + w, y + h)
+        # Stop at the topmost card under the pointer so a hidden card can never win.
+        if not (left <= screen_x <= right and top <= screen_y <= bottom):
+            continue
         # The handle is the square of screen pixels inside the bottom-right corner.
-        inside_card = left <= screen_x <= right and top <= screen_y <= bottom
         inside_handle = right - handle_px <= screen_x and bottom - handle_px <= screen_y
-        if inside_card and inside_handle:
-            return card.placement_id
+        return card.placement_id if inside_handle else None
     return None
 
 
