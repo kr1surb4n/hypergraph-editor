@@ -423,6 +423,12 @@ def main(cli_arg: str | None = None) -> int:
     def on_mouse_down(sender, app_data):
         button = app_data
         mx, my = dpg.get_drawing_mouse_pos()
+
+        # Close an open context menu when the user clicks outside it.
+        menu_tag = state["menu_tag"]
+        if dpg.does_item_exist(menu_tag) and not dpg.is_item_hovered(menu_tag):
+            close_menu()
+
         if button == 2:
             # Middle-click pans the camera, like dragging on the empty canvas.
             state["panning"] = True
