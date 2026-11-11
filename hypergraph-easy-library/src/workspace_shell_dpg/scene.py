@@ -22,6 +22,8 @@ class SceneCard:
     ephemeral: bool = False
     # Keep the note body of a virtual note; this text is saved for durable notes only.
     note_text: str = ""
+    # Remember the file-backed source path for cards that point into the opened folder; None for virtual notes and canvas-local cards.
+    source_path: str | None = None
 
 
 @dataclass

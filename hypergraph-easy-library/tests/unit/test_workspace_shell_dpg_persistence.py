@@ -1,3 +1,4 @@
+import json
 from pathlib import Path
 
 from workspace_shell_dpg.adapter_dpg import initial_scene
@@ -106,3 +107,33 @@ def test_durable_virtual_note_keeps_note_text_and_placement(tmp_path: Path):
 def test_load_shell_canvas_returns_empty_scene_when_no_sidecar_exists(tmp_path: Path):
     loaded = load_shell_canvas(tmp_path)
     assert len(loaded.cards) == 0
+
+
+# Check that a file-backed card keeps its source path through a save and load round trip.
+def test_file_backed_card_round_trips_source_path(tmp_path: Path):
+    scene = Scene(cards=[
+        SceneCard("fs:notes.txt", 10, 20, 160, 80, label="notes.txt", kind="file", representation_id="path_name", source_path="notes.txt"),
+    ])
+    save_shell_canvas(tmp_path, scene)
+    loaded = load_shell_canvas(tmp_path)
+    c = loaded.cards[0]
+    assert c.placement_id == "fs:notes.txt" and c.source_path == "notes.txt" and c.kind == "file"
+
+
+# Check that an older version 1 virtual note sidecar still loads with no source path.
+def test_loads_version_1_virtual_note_without_source_path(tmp_path: Path):
+    sidecar = tmp_path / ".canvas"
+    sidecar.mkdir()
+    (sidecar / "shell_canvas.json").write_text(
+        '{"cards":[{"h":80,"kind":"note","label":"Note","note_text":"hi","placement_id":"n1","representation_id":"virtual_note","w":160,"x":1,"y":2}],"version":1}\n',
+        encoding="utf-8",
+    )
+    loaded = load_shell_canvas(tmp_path)
+    assert loaded.cards[0].source_path is None and loaded.cards[0].note_text == "hi"
+
+
+# Check that a saved shell canvas document writes the current version number.
+def test_saved_canvas_document_writes_current_version(tmp_path: Path):
+    save_shell_canvas(tmp_path, Scene())
+    document = json.loads((tmp_path / ".canvas" / "shell_canvas.json").read_text(encoding="utf-8"))
+    assert document["version"] == 2

@@ -57,6 +57,18 @@ def test_scene_durable_cards_excludes_ephemeral_objects():
     assert [card.placement_id for card in saved] == ["n1"]
 
 
+# Check that a file-backed card remembers the source path it points at inside the opened folder.
+def test_scene_card_tracks_source_path_for_file_backed_cards():
+    card = SceneCard("fs:notes.txt", x=0, y=0, w=100, h=50, label="notes.txt", kind="file", source_path="notes.txt")
+    assert card.source_path == "notes.txt"
+
+
+# Check that a card without a source path stays a canvas-local or virtual note card.
+def test_scene_card_defaults_source_path_to_none():
+    card = SceneCard("n1", x=0, y=0, w=100, h=50, kind="note")
+    assert card.source_path is None
+
+
 # Check that a missing placement can be looked up without raising an error.
 def test_scene_find_card_returns_none_for_unknown_placement():
     scene = Scene(cards=[SceneCard(placement_id="p1", x=0, y=0, w=10, h=10)])

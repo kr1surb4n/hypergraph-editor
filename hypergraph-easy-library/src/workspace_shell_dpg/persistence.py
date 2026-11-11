@@ -1,4 +1,4 @@
-# Pure save/load of the shell canvas sidecar that holds durable virtual notes.
+# Pure save/load of the shell canvas sidecar that holds durable scene cards and view state.
 
 from __future__ import annotations
 
@@ -13,14 +13,16 @@ from workspace_shell_dpg.scene import Scene, SceneCard
 SIDECAR_DIR = ".canvas"
 # The versioned document name for the shell canvas sidecar.
 DOC_NAME = "shell_canvas.json"
-# The document version this persistence layer understands.
-VERSION = 1
+# The document version this persistence layer writes for new shell canvas saves.
+VERSION = 2
+# Older sidecar versions this layer still reads, so saved virtual notes keep loading after an upgrade.
+SUPPORTED_VERSIONS = (1, 2)
 
 
 # Turn one durable scene card into a plain dictionary for the versioned canvas document.
 def _card_to_dict(card: SceneCard) -> dict:
     # Only durable cards arrive here, so ephemeral helpers never get a saved record.
-    return {
+    card_dict = {
         "placement_id": card.placement_id,
         "x": card.x,
         "y": card.y,
@@ -31,6 +33,10 @@ def _card_to_dict(card: SceneCard) -> dict:
         "representation_id": card.representation_id,
         "note_text": card.note_text,
     }
+    # Remember the file-backed source path when the card points at a real filesystem object.
+    if card.source_path:
+        card_dict["source_path"] = card.source_path
+    return card_dict
 
 
 # Rebuild one scene card from a saved canvas record, or None for ephemeral helpers.
@@ -38,7 +44,7 @@ def _card_from_dict(record: dict) -> SceneCard | None:
     # Throwaway helpers are marked ephemeral, and loading must never resurrect them.
     if bool(record.get("ephemeral", False)):
         return None
-    # Rebuild the card with its saved placement, view data, and durable note text.
+    # Rebuild the card with its saved placement, view data, source path, and durable note text.
     return SceneCard(
         placement_id=str(record.get("placement_id", "")),
         x=float(record.get("x", 0.0)),
@@ -49,6 +55,7 @@ def _card_from_dict(record: dict) -> SceneCard | None:
         kind=str(record.get("kind", "")),
         representation_id=str(record.get("representation_id") or "fallback"),
         note_text=str(record.get("note_text") or ""),
+        source_path=str(record.get("source_path") or "") or None,
     )
 
 
@@ -83,9 +90,10 @@ def load_shell_canvas(folder: Path) -> Scene:
     if not path.is_file():
         return Scene()
     document = json.loads(path.read_text(encoding="utf-8"))
-    # Only read documents this version of the shell understands.
-    if document.get("version") != VERSION:
-        raise ValueError(f"unsupported shell canvas version: {document.get('version')!r}")
+    # Read sidecars from older or current versions so saved virtual notes keep loading.
+    version = int(document.get("version") or 1)
+    if version not in SUPPORTED_VERSIONS:
+        raise ValueError(f"unsupported shell canvas version: {version}")
     scene = Scene()
     # Restore every saved durable card, skipping any helper the save step left out.
     for record in document.get("cards", []):
