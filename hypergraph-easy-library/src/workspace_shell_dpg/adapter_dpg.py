@@ -14,6 +14,7 @@ from workspace_core.representations import ActionDescriptor
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.gestures import DragGesture
 from workspace_shell_dpg.hittest import hit_test, select_only
+from workspace_shell_dpg.folder_scene import build_folder_scene
 from workspace_shell_dpg.menu import build_context_menu
 from workspace_shell_dpg.persistence import load_shell_canvas, save_shell_canvas
 from workspace_shell_dpg.representation_defaults import default_registry
@@ -64,24 +65,10 @@ def demo_scene() -> Scene:
     )
 
 
-# Start from the demo scene and overlay the persisted durable cards, which win by placement id.
+# Build the startup scene from the opened folder, merging its read-only listing with saved view state.
 def initial_scene(folder: Path) -> Scene:
-    scene = demo_scene()
-    for card in load_shell_canvas(folder).cards:
-        existing = scene.find_card(card.placement_id)
-        # A persisted card replaces the demo card that shares its placement id.
-        if existing is None:
-            scene.cards.append(card)
-        else:
-            existing.x = card.x
-            existing.y = card.y
-            existing.w = card.w
-            existing.h = card.h
-            existing.label = card.label
-            existing.kind = card.kind
-            existing.representation_id = card.representation_id
-            existing.note_text = card.note_text
-    return scene
+    # The folder listing supplies real file/folder cards; the saved sidecar restores view state and virtual notes.
+    return build_folder_scene(folder, load_shell_canvas(folder))
 
 
 # Redraw all scene cards onto the drawlist using the current camera transform.
@@ -140,6 +127,10 @@ def main(cli_arg: str | None = None) -> int:
         with dpg.window(tag=tag, label="Inspect", popup=True, no_title_bar=True, autosize=True, modal=False):
             dpg.add_text(f"Placement: {card.placement_id}")
             dpg.add_text(f"Kind: {card.kind or 'n/a'}")
+            # File-backed cards show their source path and name so the inspected object is unambiguous.
+            if card.source_path:
+                dpg.add_text(f"Source path: {card.source_path}")
+                dpg.add_text(f"Name: {card.label or card.source_path}")
             dpg.add_text(f"Representation: {card.representation_id}")
             dpg.add_text(f"Position: {card.x}, {card.y}")
             dpg.add_text(f"Size: {card.w} x {card.h}")

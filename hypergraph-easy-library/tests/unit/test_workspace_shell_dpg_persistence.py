@@ -12,14 +12,14 @@ def _save_note(folder: Path, placement_id: str, x: float, y: float, representati
     save_shell_canvas(folder, scene)
 
 
-# The startup scene keeps the demo cards when no persisted canvas exists.
+# The startup scene is empty when the folder has no entries and no persisted canvas.
 def test_initial_scene_keeps_demo_cards_without_persisted_canvas(tmp_path: Path):
     scene = initial_scene(tmp_path)
 
-    assert [card.placement_id for card in scene.cards] == ["p1", "p2", "p3"]
+    assert [card.placement_id for card in scene.cards] == []
 
 
-# A persisted card replaces the demo card that shares its placement id.
+# A persisted virtual note is restored into the startup scene.
 def test_initial_scene_overlays_persisted_card_onto_demo_card(tmp_path: Path):
     _save_note(tmp_path, "p1", 55.0, 66.0, representation_id="virtual_note", note_text="persisted note")
 
@@ -30,11 +30,9 @@ def test_initial_scene_overlays_persisted_card_onto_demo_card(tmp_path: Path):
     assert card.x == 55.0 and card.y == 66.0
     assert card.representation_id == "virtual_note"
     assert card.note_text == "persisted note"
-    # Demo cards that no persisted card claimed keep their demo values.
-    assert scene.find_card("p2").label == "Card B"
 
 
-# Persisted cards that the demo scene does not know are appended to the demo scene.
+# Persisted virtual notes that the folder listing does not know are preserved.
 def test_initial_scene_appends_persisted_cards_the_demo_scene_does_not_have(tmp_path: Path):
     _save_note(tmp_path, "n1", 12.0, 34.0, representation_id="virtual_note", note_text="persisted note")
 
@@ -47,13 +45,13 @@ def test_initial_scene_appends_persisted_cards_the_demo_scene_does_not_have(tmp_
     assert card.representation_id == "virtual_note"
 
 
-# A persisted sidecar that holds no cards leaves the demo scene untouched.
+# A persisted sidecar that holds no cards leaves the startup scene empty for an empty folder.
 def test_initial_scene_keeps_demo_scene_when_persisted_canvas_has_no_cards(tmp_path: Path):
     save_shell_canvas(tmp_path, Scene())
 
     scene = initial_scene(tmp_path)
 
-    assert [card.placement_id for card in scene.cards] == ["p1", "p2", "p3"]
+    assert [card.placement_id for card in scene.cards] == []
 
 
 def test_virtual_note_round_trips_through_canvas_sidecar(tmp_path: Path):

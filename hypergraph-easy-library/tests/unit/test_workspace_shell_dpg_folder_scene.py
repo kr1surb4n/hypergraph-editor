@@ -27,3 +27,10 @@ def test_build_folder_scene_omits_missing_files_keeps_virtual_notes(tmp_path: Pa
     scene = build_folder_scene(tmp_path, saved)
     ids = {c.placement_id for c in scene.cards}
     assert "fs:gone.txt" not in ids and "n1" in ids and "fs:keep.txt" in ids
+
+
+def test_build_folder_scene_sets_path_name_defaults_for_entries(tmp_path: Path):
+    (tmp_path / "a.txt").write_text("a", encoding="utf-8")
+    scene = build_folder_scene(tmp_path, Scene())
+    card = scene.card_by_id("fs:a.txt")
+    assert card.source_path == "a.txt" and card.kind == "file" and card.representation_id == "path_name"
