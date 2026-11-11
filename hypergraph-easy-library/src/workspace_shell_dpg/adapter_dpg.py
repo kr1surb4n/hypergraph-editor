@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 from pathlib import Path
 
@@ -20,6 +21,23 @@ from workspace_shell_dpg.persistence import load_shell_canvas, save_shell_canvas
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.scene import Scene, SceneCard
 
+# Smallest world-space size a card may be resized to, enforced again when the command is applied.
+MIN_CARD_W = 120.0
+MIN_CARD_H = 80.0
+
+
+# Read a numeric payload field as a finite float, or None when it is missing or malformed.
+def _payload_number(payload: dict, key: str) -> float | None:
+    raw = payload.get(key)
+    try:
+        value = float(raw)
+    except (TypeError, ValueError):
+        return None
+    # Reject NaN and infinity so a malformed size can never reach the scene.
+    if not math.isfinite(value):
+        return None
+    return value
+
 
 class SceneState:
     # Apply committed move commands to scene cards for the shell's session state.
@@ -37,6 +55,65 @@ class SceneState:
             card = self.scene.card_by_id(payload["placement_id"])
             card.x += float(payload.get("dx", 0))
             card.y += float(payload.get("dy", 0))
+            return True
+        if command.name == "add_note":
+            payload = command.payload or {}
+            placement_id = payload.get("placement_id")
+            # A new note needs a unique stable id so later edits and resizes can find it.
+            if not placement_id or self.scene.find_card(placement_id) is not None:
+                return False
+            x = _payload_number(payload, "x")
+            y = _payload_number(payload, "y")
+            w = _payload_number(payload, "w")
+            h = _payload_number(payload, "h")
+            # Validate the whole geometry before appending so a bad payload never half-creates a card.
+            if x is None or y is None or w is None or h is None:
+                return False
+            source_path = payload.get("source_path")
+            note_text = payload.get("note_text")
+            card = SceneCard(
+                placement_id=str(placement_id),
+                x=x,
+                y=y,
+                w=max(w, MIN_CARD_W),
+                h=max(h, MIN_CARD_H),
+                label=str(payload.get("label") or ""),
+                kind=str(payload.get("kind") or "note"),
+                representation_id=str(payload.get("representation_id") or "virtual_note"),
+                # Virtual notes are durable by default; only an explicit helper flag makes one ephemeral.
+                ephemeral=bool(payload.get("ephemeral", False)),
+                note_text="" if note_text is None else str(note_text),
+                source_path=None if source_path is None else str(source_path),
+            )
+            self.scene.cards.append(card)
+            return True
+        if command.name == "set_note_text":
+            payload = command.payload or {}
+            placement_id = payload.get("placement_id")
+            # Require both a target card and a note body before touching the scene.
+            if placement_id is None or "note_text" not in payload:
+                return False
+            card = self.scene.find_card(placement_id)
+            # Leave the scene untouched when the target placement is not on the canvas.
+            if card is None:
+                return False
+            note_text = payload.get("note_text")
+            card.note_text = "" if note_text is None else str(note_text)
+            return True
+        if command.name == "resize_placement":
+            payload = command.payload or {}
+            placement_id = payload.get("placement_id")
+            w = _payload_number(payload, "w")
+            h = _payload_number(payload, "h")
+            # Require a target and valid dimensions before looking the card up.
+            if placement_id is None or w is None or h is None:
+                return False
+            card = self.scene.find_card(placement_id)
+            # Leave the scene untouched when the target placement is not on the canvas.
+            if card is None:
+                return False
+            card.w = max(w, MIN_CARD_W)
+            card.h = max(h, MIN_CARD_H)
             return True
         if command.name == "set_representation":
             payload = command.payload or {}
