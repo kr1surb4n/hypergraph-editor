@@ -327,13 +327,63 @@ class SceneCard:
     note_text: str = ""
 ```
 
-`render(scene, camera, drawlist)` in `adapter_dpg.py` currently draws every card the
-same way (a rectangle plus the label text). The spec's `view_kind` and `content_hint`
-are the seam for per-representation drawing. The minimal change is to look the spec up
-and branch on `view_kind`:
+### What the shell does today
+
+`render()` in `hypergraph-easy-library/src/workspace_shell_dpg/adapter_dpg.py` draws every
+card the same way — a rectangle plus the label text. It does **not** look at the
+representation yet:
 
 ```python
-def render(scene, camera, drawlist, registry=None) -> None:
+# Redraw all scene cards onto the drawlist using the current camera transform.
+def render(scene: Scene, camera: Camera, drawlist: str) -> None:
+    ...
+```
+
+It has exactly one call site, the `redraw()` closure inside `main()`:
+
+```python
+    # Build the representation registry once for the session so menus and defaults stay stable.
+    registry = default_registry()
+    ...
+
+    # Redraw the canvas contents after state or view changes.
+    def redraw():
+        render(scene, camera, "canvas_drawlist")
+```
+
+The registry is a local of `main()`, assigned before `redraw()` is defined, and it is also
+kept in `state["registry"]` so the menu builder can reach it.
+
+### The extension: three steps, all three needed
+
+The spec's `view_kind` and `content_hint` are the seam for per-representation drawing.
+Getting there is three small edits in `adapter_dpg.py`:
+
+**Step 1 — accept the registry.** Widen the signature (keep the default so any other
+caller still works):
+
+```python
+def render(scene: Scene, camera: Camera, drawlist: str, registry=None) -> None:
+```
+
+**Step 2 — thread it to the call site.** `redraw()` is what every redraw goes through, so
+it is the place to pass the session registry:
+
+```python
+    # Redraw the canvas contents after state or view changes.
+    def redraw():
+        render(scene, camera, "canvas_drawlist", registry)
+```
+
+`registry` is already in scope here — it is the local of `main()` assigned by
+`registry = default_registry()`. (`state["registry"]` is the same object if you prefer to
+read it from the session state.)
+
+**Step 3 — branch on the view hint.** Look the spec up safely and draw the content the
+hint points at:
+
+```python
+def render(scene: Scene, camera: Camera, drawlist: str, registry=None) -> None:
     dpg.delete_item(drawlist, children_only=True)
     for card in scene.cards:
         x, y = scene.effective_position(card.placement_id)
@@ -349,8 +399,10 @@ def render(scene, camera, drawlist, registry=None) -> None:
         ...
 ```
 
-The registry is already built once per session in `main()`
-(`registry = default_registry()`), so pass it into `render()` from there.
+**Skip step 2 and nothing happens.** With the `registry=None` default in place, a call
+site that does not pass the registry leaves `spec` as `None` for every card, so the branch
+never fires and all cards keep the generic look. The guard is there to keep the function
+callable without a registry; it is not a substitute for wiring one.
 
 Two things to keep in mind:
 
@@ -508,9 +560,9 @@ if command.name == "set_task_done":
 **Step 5 — let the action know its target.** In `adapter_dpg.run_action()`, change
 `action.build_command()` to `action.build_command(card)`.
 
-**Step 6 — draw it.** In `render()`, look the spec up and branch on `view_kind ==
-"task"`: draw the note body (`content_hint`) and a done marker when
-`card.task_done` is true.
+**Step 6 — draw it.** Do the §7 wiring first — accept the registry in `render()`, pass it
+from the `redraw()` closure, look the spec up — and then branch on `view_kind == "task"`:
+draw the note body (`content_hint`) and a done marker when `card.task_done` is true.
 
 **Step 7 — persist it.** In `persistence.py`, write `"task_done": card.task_done` in
 `_card_to_dict()` and read it back in `_card_from_dict()`; in `adapter_dpg.initial_scene()`,
