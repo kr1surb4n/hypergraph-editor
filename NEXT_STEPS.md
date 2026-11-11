@@ -2,10 +2,25 @@
 
 Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
+**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` (branch `secondary-main` @ `e895c9c`, 231 tests passing).
+
+## Next (pick one, step by step)
+
+- **1. Text preview representation (read-only) — recommended**
+  - Show file contents as a preview for text files (no file edits). Start with brainstorm/design → approve → plan → implement.
+- **2. Image display representation (read-only)** — render supported images.
+- **3. Properties/attributes representation (read-only first)** — metadata view (size/type/mtime/path).
+- **4. Canvas/portal placeholder** — nested canvas/portal scaffolding.
+- **5. Ephemeral helper UX** — clearer non-persisted helpers in UI.
+
+## Completed — Filesystem cards slice (2026-11-11)
+
+- ✅ Folder listing merged into shell as read-only Path/name cards with saved view overlay + durable virtual notes (`build_folder_scene`, `source_path`, atomic/backward-compatible persistence). Commits: `fafc605`, `f14d513`, `e561520`, `cd3237e`, `14396ca`, `6c32bbb`, `e895c9c`. `./tasks.sh test` → **231 passed**.
+
 ## Completed — Plan 3 Task 7 (2026-11-11)
 
-- ✅ Verification: `./tasks.sh test-unit` → 206 passed, 10 acceptance-deselected; `./tasks.sh test` → **216 passed** (all green, no failures).
-- ✅ Coupling checks: no `node_editor` usage left in `workspace_shell_dpg` (prose mentions cleaned); no `dearpygui` import in pure modules; fresh-interpreter import check clean.
+- ✅ Verification: `./tasks.sh test` → **216 passed** at that point (all green).
+- ✅ Coupling checks: no `node_editor` usage left in `workspace_shell_dpg`; no `dearpygui` import in pure modules.
 - ✅ Minimal exports added and covered by public-surface tests: core representation contracts/command factory; shell menu/persistence/defaults helpers.
 
 ## Completed — Plan 3 Task 6 (2026-11-11)
