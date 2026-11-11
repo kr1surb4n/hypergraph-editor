@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Callable
 
 from workspace_core.commands import Command, CommandScope
 from workspace_core.representations import (
@@ -12,6 +13,14 @@ from workspace_core.representations import (
     RepresentationRegistry,
     RepresentationSpec,
 )
+
+
+# Default size of a freshly created note, large enough for the placeholder text.
+DEFAULT_NOTE_W = 180.0
+DEFAULT_NOTE_H = 120.0
+
+# Text a new note starts with until the user writes something else.
+NOTE_PLACEHOLDER = "New note"
 
 
 @dataclass(frozen=True)
@@ -55,6 +64,55 @@ def inspect_command(placement_id: str | None) -> Command:
     )
 
 
+# Generate a stable unique id for a new canvas-local note that never collides with file-backed ids.
+def new_note_placement_id() -> str:
+    return f"note:{uuid.uuid4().hex}"
+
+
+# Build the command that creates a durable virtual note at a world position.
+def add_note_command(
+    world_x: float,
+    world_y: float,
+    placement_id: str | None = None,
+    placement_id_factory: Callable[[], str] = new_note_placement_id,
+    w: float = DEFAULT_NOTE_W,
+    h: float = DEFAULT_NOTE_H,
+    label: str = NOTE_PLACEHOLDER,
+    note_text: str = NOTE_PLACEHOLDER,
+) -> Command:
+    # A caller may pin the id; otherwise ask the factory for a fresh unique one.
+    chosen_id = placement_id if placement_id is not None else placement_id_factory()
+    return Command(
+        name="add_note",
+        scope=CommandScope.VIEW_LOCAL,
+        reversible=True,
+        payload={
+            "placement_id": chosen_id,
+            "x": float(world_x),
+            "y": float(world_y),
+            "w": float(w),
+            "h": float(h),
+            "label": label,
+            "kind": "note",
+            "representation_id": "virtual_note",
+            "note_text": note_text,
+            "ephemeral": False,
+            "source_path": None,
+        },
+    )
+
+
+# Build the intent command that asks the shell to open the editor for one note.
+def edit_note_command(placement_id: str | None) -> Command:
+    # This is a request to show the editor, not a state change, so it is never reversible or persisted.
+    return Command(
+        name="edit_note",
+        scope=CommandScope.VIEW_LOCAL,
+        reversible=False,
+        payload={"placement_id": placement_id},
+    )
+
+
 # Find the object behind a target, unwrapping a representation context when there is one.
 def _target_object(target: Any) -> Any:
     if isinstance(target, RepresentationContext):
@@ -81,6 +139,19 @@ def current_representation_id(target: Any, registry: RepresentationRegistry) -> 
     # Otherwise fall back to the representation the registry resolves for the target.
     spec = registry.resolve_default(target)
     return spec.id if spec is not None else None
+
+
+# Check whether the target is a note the editor can open.
+def _is_note_target(target: Any) -> bool:
+    obj = _target_object(target)
+    # Throwaway helpers are not durable notes, so the editor never opens for them.
+    if bool(getattr(obj, "ephemeral", False)):
+        return False
+    # A note card, or any card currently drawn with the note representation, can be edited.
+    return (
+        getattr(obj, "kind", None) == "note"
+        or getattr(obj, "representation_id", None) == "virtual_note"
+    )
 
 
 # Build one entry per representation that applies to the target.
@@ -115,6 +186,38 @@ def _inspect_item(placement_id: str | None) -> MenuItem:
     return MenuItem(id="inspect", label="Inspect", action=action)
 
 
+# Build the entry that asks the shell to open the note editor for the target card.
+def _edit_note_item(placement_id: str | None) -> MenuItem:
+    def build_command(**_kwargs: Any) -> Command:
+        return edit_note_command(placement_id)
+
+    action = ActionDescriptor(id="edit_note", label="Edit note", command_factory=build_command)
+    return MenuItem(id="edit_note", label="Edit note", action=action)
+
+
+# Build the empty-canvas menu with the actions that create new canvas objects.
+def build_canvas_menu(
+    world_x: float,
+    world_y: float,
+    placement_id_factory: Callable[[], str] = new_note_placement_id,
+) -> MenuModel:
+    # The menu only carries the click position; the id is generated when the action runs.
+    def build_command(**_kwargs: Any) -> Command:
+        return add_note_command(world_x, world_y, placement_id_factory=placement_id_factory)
+
+    action = ActionDescriptor(id="add_note", label="Add note", command_factory=build_command)
+    return MenuModel(
+        target_id=None,
+        sections=(
+            MenuSection(
+                id="canvas",
+                label="Canvas",
+                items=(MenuItem(id="add_note", label="Add note", action=action),),
+            ),
+        ),
+    )
+
+
 # Build the entries for the actions the current representation declares.
 def _representation_action_items(spec: RepresentationSpec, target: Any) -> tuple[MenuItem, ...]:
     return tuple(
@@ -146,6 +249,9 @@ def build_context_menu(target: Any, registry: RepresentationRegistry) -> MenuMod
     action_items: list[MenuItem] = []
     if current_spec is not None:
         action_items.extend(_representation_action_items(current_spec, target))
+    # Notes get an editor entry so an existing note can be reopened without an add flow.
+    if placement_id is not None and _is_note_target(target):
+        action_items.append(_edit_note_item(placement_id))
     action_items.append(_inspect_item(placement_id))
 
     return MenuModel(
