@@ -4,26 +4,63 @@ from __future__ import annotations
 
 import math
 import os
+import uuid
 from pathlib import Path
 
 import dearpygui.dearpygui as dpg
 
 from editor.entry import resolve_folder
+from workspace_core.commands import Command, CommandScope
 from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
 from workspace_core.representations import ActionDescriptor
 from workspace_shell_dpg.camera import Camera
-from workspace_shell_dpg.gestures import DragGesture
-from workspace_shell_dpg.hittest import hit_test, select_only
 from workspace_shell_dpg.folder_scene import build_folder_scene
-from workspace_shell_dpg.menu import build_context_menu
+from workspace_shell_dpg.gestures import DragGesture, ResizeGesture
+from workspace_shell_dpg.hittest import hit_test, hit_test_resize_handle, select_only
+from workspace_shell_dpg.menu import (
+    DEFAULT_NOTE_H,
+    DEFAULT_NOTE_W,
+    NOTE_PLACEHOLDER,
+    add_note_command,
+    build_canvas_menu,
+    build_context_menu,
+)
 from workspace_shell_dpg.persistence import load_shell_canvas, save_shell_canvas
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.scene import Scene, SceneCard
+from workspace_shell_dpg.text_layout import layout_note_text, load_note_font
 
 # Smallest world-space size a card may be resized to, enforced again when the command is applied.
 MIN_CARD_W = 120.0
 MIN_CARD_H = 80.0
+
+# Font size used to draw and measure note text so wrapping and rendering stay consistent.
+NOTE_FONT_SIZE = 14
+
+# Padding inside a card used when laying out wrapped note text.
+NOTE_PADDING = 8
+
+# Cached Pillow font used for measuring and laying out note text.
+_NOTE_FONT = None
+
+
+# Return the cached note font, loading it once so repeated redraws do not reload it.
+def _note_font():
+    global _NOTE_FONT
+    if _NOTE_FONT is None:
+        _NOTE_FONT = load_note_font(NOTE_FONT_SIZE)
+    return _NOTE_FONT
+
+
+# Decide whether a card should be drawn as a virtual note with wrapped body text.
+def _is_note_card(card: SceneCard) -> bool:
+    return card.representation_id == "virtual_note" or (card.kind == "note" and not card.source_path)
+
+
+# Build a new durable note id that cannot collide with file-backed ids.
+def _new_note_id() -> str:
+    return f"note:{uuid.uuid4().hex}"
 
 
 # Read a numeric payload field as a finite float, or None when it is missing or malformed.
@@ -151,14 +188,33 @@ def initial_scene(folder: Path) -> Scene:
 # Redraw all scene cards onto the drawlist using the current camera transform.
 def render(scene: Scene, camera: Camera, drawlist: str) -> None:
     dpg.delete_item(drawlist, children_only=True)
+    font = _note_font()
     for card in scene.cards:
         x, y = scene.effective_position(card.placement_id)
+        w, h = scene.effective_size(card.placement_id)
         x1, y1 = camera.world_to_screen(x, y)
-        x2, y2 = camera.world_to_screen(x + card.w, y + card.h)
+        x2, y2 = camera.world_to_screen(x + w, y + h)
         fill = (70, 120, 180, 220) if card.selected else (55, 60, 70, 230)
         border = (255, 220, 120, 255) if card.selected else (180, 180, 190, 255)
         dpg.draw_rectangle((x1, y1), (x2, y2), color=border, fill=fill, thickness=2, parent=drawlist)
-        dpg.draw_text((x1 + 8, y1 + 8), card.label or card.placement_id, color=(240, 240, 240, 255), size=16, parent=drawlist)
+
+        # Draw note content as wrapped, clipped text; draw other cards as a single label line.
+        if _is_note_card(card):
+            text = card.note_text or NOTE_PLACEHOLDER
+            # Lay out text in screen pixels so wrapping matches the drawn font size at the current zoom.
+            pad = NOTE_PADDING * camera.zoom
+            inner_w = max(1, int((w * camera.zoom) - 2 * pad))
+            inner_h = max(1, int((h * camera.zoom) - 2 * pad))
+            lines = layout_note_text(text, inner_w, inner_h, font, line_spacing=4)
+            line_y = y1 + pad
+            # Draw each wrapped line; layout already clips to the available height.
+            for line in lines:
+                dpg.draw_text((x1 + pad, line_y), line, color=(240, 240, 240, 255), size=NOTE_FONT_SIZE, parent=drawlist)
+                # Advance by the drawn line height plus spacing in screen pixels.
+                line_y += NOTE_FONT_SIZE + 4
+        else:
+            label = card.label or card.source_path or card.placement_id
+            dpg.draw_text((x1 + 8, y1 + 8), label, color=(240, 240, 240, 255), size=16, parent=drawlist)
 
 
 # Create and run the DearPyGUI drawlist canvas shell.
@@ -177,11 +233,13 @@ def main(cli_arg: str | None = None) -> int:
 
     state = {
         "drag": None,
+        "resize": None,
         "panning": False,
         "pan_start_mouse": (0.0, 0.0),
         "pan_start_cam": (0.0, 0.0),
         "menu_tag": "canvas_context_menu",
         "inspect_tag": "inspect_window",
+        "edit_tag": "note_edit_window",
         "folder": folder,
         "registry": registry,
     }
@@ -221,12 +279,44 @@ def main(cli_arg: str | None = None) -> int:
 
             dpg.add_button(label="Close", callback=close_window)
 
-    # Run one menu action through the dispatcher, then persist and redraw when it commits.
-    def run_action(action: ActionDescriptor, card: SceneCard) -> None:
+    # Show the note editor popup so the user can edit a note's text in place.
+    def show_edit_popup(card: SceneCard) -> None:
+        tag = state["edit_tag"]
+        input_tag = f"{tag}_input"
+        if dpg.does_item_exist(tag):
+            dpg.delete_item(tag)
+        with dpg.window(tag=tag, label="Edit note", modal=True, width=420, height=320, no_close=True):
+            dpg.add_input_text(tag=input_tag, default_value=card.note_text or "", multiline=True, width=-1, height=220)
+
+            # Save the edited text through the dispatcher and close the popup.
+            def save_edit(_sender, _app_data) -> None:
+                text = dpg.get_value(input_tag)
+                cmd = Command(name="set_note_text", scope=CommandScope.VIEW_LOCAL, reversible=True, payload={"placement_id": card.placement_id, "note_text": text})
+                result = dispatcher.dispatch(cmd)
+                dpg.delete_item(tag)
+                # Persist and redraw only when the text change was actually committed.
+                if result.ok:
+                    persist_now()
+                    redraw()
+
+            # Close the popup without changing the note text.
+            def cancel_edit(_sender, _app_data) -> None:
+                dpg.delete_item(tag)
+
+            with dpg.group(horizontal=True):
+                dpg.add_button(label="Save", callback=save_edit)
+                dpg.add_button(label="Cancel", callback=cancel_edit)
+
+    # Run one menu action for a card, handling inspect and edit intents specially.
+    def run_card_action(action: ActionDescriptor, card: SceneCard) -> None:
         command = action.build_command()
-        # Inspect is read-only, so the adapter shows the info popup from the card data instead of dispatching.
+        # Inspect shows a read-only popup from the card data instead of dispatching a mutation.
         if command.name == "inspect":
             show_inspect(card)
+            return
+        # Edit note is an intent to open the editor, not a state mutation to dispatch.
+        if command.name == "edit_note":
+            show_edit_popup(card)
             return
         result = dispatcher.dispatch(command)
         # Redraw and persist the scene only when the command actually committed.
@@ -234,10 +324,36 @@ def main(cli_arg: str | None = None) -> int:
             persist_now()
             redraw()
 
-    # Build a click handler that runs one menu action for one card through the dispatcher.
+    # Run one canvas menu action, creating a note and opening its editor on success.
+    def run_canvas_action(action: ActionDescriptor) -> None:
+        command = action.build_command()
+        result = dispatcher.dispatch(command)
+        # After a committed add, select the new note and open the editor immediately.
+        if result.ok and command.name == "add_note":
+            placement_id = (command.payload or {}).get("placement_id")
+            new_card = scene.find_card(placement_id) if placement_id else None
+            if new_card is not None:
+                select_only(scene, new_card.placement_id)
+            persist_now()
+            redraw()
+            if new_card is not None:
+                show_edit_popup(new_card)
+            return
+        # Persist and redraw for any other committed canvas action.
+        if result.ok:
+            persist_now()
+            redraw()
+
+    # Build a click handler that runs one menu action for one card.
     def action_callback(action: ActionDescriptor, card: SceneCard):
         def callback(_sender, _app_data) -> None:
-            run_action(action, card)
+            run_card_action(action, card)
+        return callback
+
+    # Build a click handler that runs one canvas menu action.
+    def canvas_action_callback(action: ActionDescriptor):
+        def callback(_sender, _app_data) -> None:
+            run_canvas_action(action)
         return callback
 
     # Show the context menu for one card, rendered from the pure menu model.
@@ -258,6 +374,18 @@ def main(cli_arg: str | None = None) -> int:
                     else:
                         dpg.add_button(label=item.label, enabled=item.enabled, callback=action_callback(item.action, card))
 
+    # Show the empty-canvas menu so the user can create new canvas objects.
+    def show_canvas_menu(world_x: float, world_y: float) -> None:
+        menu = build_canvas_menu(world_x, world_y)
+        tag = state["menu_tag"]
+        if dpg.does_item_exist(tag):
+            dpg.delete_item(tag)
+        with dpg.window(tag=tag, label="Canvas actions", popup=True, no_title_bar=True, autosize=True, modal=False):
+            for section in menu.sections:
+                dpg.add_text(section.label)
+                for item in section.items:
+                    dpg.add_button(label=item.label, enabled=item.enabled, callback=canvas_action_callback(item.action))
+
     # Handle mouse wheel input to zoom the camera around the cursor.
     def on_wheel(sender, app_data):
         mx, my = dpg.get_drawing_mouse_pos()
@@ -269,7 +397,7 @@ def main(cli_arg: str | None = None) -> int:
         camera.pan_y += (after[1] - before[1]) * camera.zoom
         redraw()
 
-    # Handle mouse down for selection, drag start, panning, or context menu.
+    # Handle mouse down for selection, resize, drag start, panning, or context menu.
     def on_mouse_down(sender, app_data):
         button = app_data
         mx, my = dpg.get_drawing_mouse_pos()
@@ -280,15 +408,28 @@ def main(cli_arg: str | None = None) -> int:
             state["pan_start_cam"] = (camera.pan_x, camera.pan_y)
             return
         if button == 1:
-            # Right-click opens the context menu of the card under the pointer, if any.
+            # Right-click opens the card menu, or the canvas menu when no card is hit.
             hit = hit_test(scene, camera, mx, my)
             select_only(scene, hit)
             if hit is not None:
                 show_menu(scene.card_by_id(hit))
+            else:
+                wx, wy = camera.screen_to_world(mx, my)
+                show_canvas_menu(wx, wy)
+            redraw()
             return
         if button != 0:
-            # Only the left button selects, drags, or pans; other buttons are ignored.
+            # Only the left button selects, drags/resizes, or pans; other buttons are ignored.
             return
+
+        # Prefer the resize handle so a corner drag resizes instead of moving the card.
+        handle_hit = hit_test_resize_handle(scene, camera, mx, my)
+        if handle_hit is not None:
+            select_only(scene, handle_hit)
+            state["resize"] = ResizeGesture(scene, camera, handle_hit, mx, my, min_w=MIN_CARD_W, min_h=MIN_CARD_H)
+            redraw()
+            return
+
         hit = hit_test(scene, camera, mx, my)
         select_only(scene, hit)
         if hit is not None:
@@ -299,9 +440,13 @@ def main(cli_arg: str | None = None) -> int:
             state["pan_start_cam"] = (camera.pan_x, camera.pan_y)
         redraw()
 
-    # Handle mouse movement to update panning or active drag previews.
+    # Handle mouse movement to update panning or active drag/resize previews.
     def on_mouse_move(sender, app_data):
         mx, my = dpg.get_drawing_mouse_pos()
+        if state["resize"] is not None:
+            state["resize"].move(mx, my)
+            redraw()
+            return
         if state["drag"] is not None:
             state["drag"].move(mx, my)
             redraw()
@@ -313,8 +458,19 @@ def main(cli_arg: str | None = None) -> int:
             camera.pan_y = cy + (my - sy)
             redraw()
 
-    # Handle mouse release to commit drags or stop panning.
+    # Handle mouse release to commit drags/resizes or stop panning.
     def on_mouse_release(sender, app_data):
+        if app_data == 0 and state["resize"] is not None:
+            mx, my = dpg.get_drawing_mouse_pos()
+            cmd = state["resize"].end(mx, my)
+            state["resize"] = None
+            if cmd is not None:
+                result = dispatcher.dispatch(cmd)
+                # Persist the resized card once the resize actually committed.
+                if result.ok:
+                    persist_now()
+            redraw()
+            return
         if app_data == 0 and state["drag"] is not None:
             mx, my = dpg.get_drawing_mouse_pos()
             cmd = state["drag"].end(mx, my)

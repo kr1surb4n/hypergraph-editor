@@ -135,3 +135,25 @@ def test_saved_canvas_document_writes_current_version(tmp_path: Path):
     save_shell_canvas(tmp_path, Scene())
     document = json.loads((tmp_path / ".canvas" / "shell_canvas.json").read_text(encoding="utf-8"))
     assert document["version"] == 2
+
+
+# Check that a note created, edited, and resized through commands persists with its final fields.
+def test_note_add_edit_resize_persist_round_trip(tmp_path: Path):
+    from workspace_core.commands import Command, CommandScope
+    from workspace_core.dispatcher import Dispatcher
+    from workspace_core.history import History
+    from workspace_shell_dpg.adapter_dpg import SceneState
+
+    scene = Scene(cards=[])
+    dispatcher = Dispatcher(SceneState(scene), history=History())
+    dispatcher.dispatch(Command(name="add_note", scope=CommandScope.VIEW_LOCAL, reversible=True, payload={
+        "placement_id": "note:u1", "x": 10, "y": 20, "w": 180, "h": 120,
+        "label": "New note", "kind": "note", "representation_id": "virtual_note",
+        "note_text": "hello", "ephemeral": False, "source_path": None,
+    }))
+    dispatcher.dispatch(Command(name="set_note_text", scope=CommandScope.VIEW_LOCAL, reversible=True, payload={"placement_id": "note:u1", "note_text": "updated"}))
+    dispatcher.dispatch(Command(name="resize_placement", scope=CommandScope.VIEW_LOCAL, reversible=True, payload={"placement_id": "note:u1", "w": 220, "h": 140}))
+    save_shell_canvas(tmp_path, scene)
+    loaded = load_shell_canvas(tmp_path)
+    card = loaded.card_by_id("note:u1")
+    assert card.note_text == "updated" and card.w == 220 and card.h == 140 and card.ephemeral is False
