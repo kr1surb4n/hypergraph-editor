@@ -22,8 +22,8 @@ _AUTO_LAYOUT_ROW_GAP = 100.0
 
 # Decide whether a saved card represents a file or folder on disk rather than a virtual note.
 def _is_file_backed(card: SceneCard) -> bool:
-    # A source path always marks a filesystem-backed card.
-    if card.source_path is not None:
+    # A non-empty source path marks a filesystem-backed card.
+    if card.source_path:
         return True
     # Older or hand-built records may rely on kind or a filesystem-style placement id.
     return card.kind in ("file", "folder") or str(card.placement_id).startswith("fs:")
@@ -131,8 +131,9 @@ def build_folder_scene(folder: Path, saved: Scene | None = None, include_hidden:
             # Restore saved placement and view fields, but keep the stable id and current kind.
             label = saved_card.label if saved_card.label else entry.rel_path
             representation_id = saved_card.representation_id if saved_card.representation_id else "path_name"
-            w = saved_card.w if saved_card.w else _DEFAULT_CARD_W
-            h = saved_card.h if saved_card.h else _DEFAULT_CARD_H
+            # Restore the saved size verbatim, including a literal zero, instead of falling back to defaults.
+            w = saved_card.w
+            h = saved_card.h
             card = SceneCard(
                 placement_id=placement_id,
                 x=saved_card.x,
@@ -143,7 +144,8 @@ def build_folder_scene(folder: Path, saved: Scene | None = None, include_hidden:
                 kind=kind,
                 selected=saved_card.selected,
                 representation_id=representation_id,
-                ephemeral=saved_card.ephemeral,
+                # File-backed cards are durable view state and must never be treated as ephemeral.
+                ephemeral=False,
                 note_text=saved_card.note_text,
                 source_path=entry.rel_path,
             )
