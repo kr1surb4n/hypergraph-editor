@@ -2,7 +2,7 @@
 
 Manual smoke checklist (requires a display; no headless DPG render test):
 - Launch: `cd hypergraph-easy-library && ../.venv/bin/python -m workspace_shell_dpg`
-- See cards rendered on a drawlist canvas (no node_editor widgets).
+- See cards rendered on a drawlist canvas (no legacy editor widgets).
 - Pan: drag on empty canvas to move the view.
 - Zoom: use mouse wheel to zoom in/out.
 - Select: left-click a card to select it (highlighted).

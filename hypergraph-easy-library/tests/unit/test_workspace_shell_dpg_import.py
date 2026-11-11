@@ -45,3 +45,16 @@ def test_pure_menu_modules_do_not_import_dearpygui():
     assert _dearpygui_modules(loaded) == []
     assert "workspace_shell_dpg.menu" in loaded
     assert "workspace_shell_dpg.representation_defaults" in loaded
+
+
+# Check that the shell package exposes the stable minimal public imports for the representation and persistence helpers.
+def test_shell_package_public_imports():
+    import workspace_shell_dpg as shell
+
+    assert shell.MenuModel is not None
+    assert shell.build_context_menu is not None
+    assert shell.default_registry is not None
+    assert shell.FALLBACK_SPEC is not None
+    assert shell.VIRTUAL_NOTE_SPEC is not None
+    assert shell.save_shell_canvas is not None
+    assert shell.load_shell_canvas is not None

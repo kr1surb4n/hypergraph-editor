@@ -1,6 +1,6 @@
 # workspace_shell_dpg
 
-Minimal DearPyGUI drawlist-based infinite canvas shell (Plan 2, Slice A). No `node_editor`.
+Minimal DearPyGUI drawlist-based infinite canvas shell (Plan 2, Slice A). No legacy editor widgets.
 
 ## Manual launch
 From the library/worktree with DearPyGUI available:
