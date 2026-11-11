@@ -20,13 +20,14 @@ restart through the `.canvas` sidecar.
 | Representation contract | `hypergraph-easy-library/src/workspace_core/representations.py` | `RepresentationSpec`, `ActionDescriptor`, `RepresentationContext`, `RepresentationRegistry` |
 | The switch command factory | `hypergraph-easy-library/src/workspace_core/representations.py` | `set_representation_command()` |
 | Command plumbing | `hypergraph-easy-library/src/workspace_core/commands.py`, `dispatcher.py`, `policies.py`, `history.py` | `Command`, `CommandScope`, `Dispatcher`, `can_apply`, `History` |
-| The two shipped representations | `hypergraph-easy-library/src/workspace_shell_dpg/representation_defaults.py` | `FALLBACK_SPEC`, `VIRTUAL_NOTE_SPEC`, `default_registry()` |
+| The shipped representations | `hypergraph-easy-library/src/workspace_shell_dpg/representation_defaults.py` | `FALLBACK_SPEC`, `VIRTUAL_NOTE_SPEC`, `PATH_NAME_SPEC`, `PREVIEW_SPEC`, `default_registry()` |
+| Read-only preview content helper | `hypergraph-easy-library/src/workspace_shell_dpg/preview.py` | `preview_lines_for_card()`, `cached_preview_lines_for_card()`, `preview_cache_key()` |
 | The context menu model | `hypergraph-easy-library/src/workspace_shell_dpg/menu.py` | `build_context_menu()`, `current_representation_id()`, `inspect_command()` |
 | Scene state (what the shell draws) | `hypergraph-easy-library/src/workspace_shell_dpg/scene.py` | `SceneCard`, `Scene.durable_cards()` |
 | Command application | `hypergraph-easy-library/src/workspace_shell_dpg/adapter_dpg.py` | `SceneState._apply_command()` |
 | Drawing and the DPG popup | `hypergraph-easy-library/src/workspace_shell_dpg/adapter_dpg.py` | `render()`, `main()`, `run_action()`, `show_menu()` |
 | Durable storage | `hypergraph-easy-library/src/workspace_shell_dpg/persistence.py` | `save_shell_canvas()`, `load_shell_canvas()` |
-| Tests that pin all of it | `hypergraph-easy-library/tests/unit/test_workspace_core_representations.py`, `tests/unit/test_workspace_shell_dpg_representations.py`, `tests/unit/test_workspace_shell_dpg_persistence.py` | — |
+| Tests that pin all of it | `hypergraph-easy-library/tests/unit/test_workspace_core_representations.py`, `tests/unit/test_workspace_shell_dpg_representations.py`, `tests/unit/test_workspace_shell_dpg_persistence.py`, `tests/unit/test_workspace_shell_dpg_preview.py` | — |
 
 Two rules run through the whole design:
 
@@ -42,7 +43,7 @@ Two rules run through the whole design:
 
 ## 1. What already ships (read this first)
 
-Two representations are already registered by
+Four representations are already registered by
 `hypergraph-easy-library/src/workspace_shell_dpg/representation_defaults.py`:
 
 - **`fallback`** (`FALLBACK_SPEC`) — the plain card look. `is_fallback=True`,
@@ -50,6 +51,17 @@ Two representations are already registered by
 - **`virtual_note`** (`VIRTUAL_NOTE_SPEC`) — the note look. `priority=10`,
   `view_kind="note"`, `content_hint="note_text"`, and it applies only to durable
   note cards (`kind == "note"` **and** `ephemeral` is false).
+- **`path_name`** (`PATH_NAME_SPEC`) — the file/folder identity look. `priority=10`,
+  `view_kind="path_name"`, applies to file-backed cards (`source_path` set, `kind`
+  `file` or `folder`), and is the context default for file and folder kinds.
+- **`preview`** (`PREVIEW_SPEC`) — the read-only MIME-aware content/fallback look.
+  `priority=10`, `view_kind="preview"`, `content_hint="source_path"`, applies to
+  file-backed file/folder cards. Rendering uses the pure helper in
+  `workspace_shell_dpg.preview` (stdlib `mimetypes` + no-NUL UTF-8 sniff for unknown
+  MIME, UTF-8 with `errors="replace"`, capped at **16 KB** or **200 lines** with
+  `… (truncated)` when cut) and a session render cache keyed by
+  `(path, mtime_ns, size, 16384, 200)`. Filesystem stays read-only and preview content
+  is never persisted to `.canvas`.
 
 ```python
 # Build a fresh registry that holds the representations the demo shell ships with.
@@ -57,8 +69,13 @@ def default_registry() -> RepresentationRegistry:
     registry = RepresentationRegistry()
     registry.register(FALLBACK_SPEC)
     registry.register(VIRTUAL_NOTE_SPEC)
+    registry.register(PATH_NAME_SPEC)
+    registry.register(PREVIEW_SPEC)
     # Notes are drawn as virtual notes unless the user picks another representation.
     registry.set_context_default("note", "virtual_note")
+    # File-backed file and folder cards are drawn with their path/name by default.
+    registry.set_context_default("file", "path_name")
+    registry.set_context_default("folder", "path_name")
     return registry
 ```
 
@@ -330,15 +347,24 @@ class SceneCard:
 ### What the shell does today
 
 `render()` in `hypergraph-easy-library/src/workspace_shell_dpg/adapter_dpg.py` draws cards
-using their effective position/size. Virtual notes (`representation_id == "virtual_note"`
-or note-kind cards without a source path) are rendered as wrapped, clipped body text
-(`note_text`, or a placeholder) using `text_layout` (Pillow) within the card bounds; other
-cards render as a single label/path line. The renderer still decides this from card fields
-(not from a registry lookup) and uses a cached note font:
+using their effective position/size. Preview cards (`representation_id == "preview"`) are
+rendered as wrapped, clipped read-only content/fallback lines resolved via
+`cached_preview_lines_for_card(...)` from `workspace_shell_dpg.preview` (MIME-aware,
+capped at 16 KB/200 lines, session cache keyed by file identity and caps). Virtual notes
+(`representation_id == "virtual_note"` or note-kind cards without a source path) are rendered
+as wrapped, clipped body text (`note_text`, or a placeholder). Other cards render as a
+single label/path line. The renderer decides this from card fields/representation id (not from
+a registry lookup) and uses a cached note font:
 
 ```python
 # Redraw all scene cards onto the drawlist using the current camera transform.
-def render(scene: Scene, camera: Camera, drawlist: str) -> None:
+def render(
+    scene: Scene,
+    camera: Camera,
+    drawlist: str,
+    folder: Path | None = None,
+    preview_cache: dict | None = None,
+) -> None:
     ...
 ```
 
@@ -348,14 +374,17 @@ It has one call site, the `redraw()` closure inside `main()`:
     # Build the representation registry once for the session so menus and defaults stay stable.
     registry = default_registry()
     ...
+    # Cache preview lines by file identity so unchanged files are not reread on every redraw.
+    state["preview_cache"] = {}
 
     # Redraw the canvas contents after state or view changes.
     def redraw():
-        render(scene, camera, "canvas_drawlist")
+        render(scene, camera, "canvas_drawlist", state["folder"], state["preview_cache"])
 ```
 
 The registry is a local of `main()` and also kept in `state["registry"]` for menu building;
-`render()` does not take it yet.
+`render()` does not take it. The `folder` and `preview_cache` let the adapter render read-only
+preview content without adding file I/O to the pure model.
 
 ### The extension: making rendering registry-driven
 
@@ -596,7 +625,8 @@ cd hypergraph-easy-library
 ../.venv/bin/pytest tests/unit/test_workspace_core_representations.py \
                  tests/unit/test_workspace_shell_dpg_scene.py \
                  tests/unit/test_workspace_shell_dpg_representations.py \
-                 tests/unit/test_workspace_shell_dpg_persistence.py -v
+                 tests/unit/test_workspace_shell_dpg_persistence.py \
+                 tests/unit/test_workspace_shell_dpg_preview.py -v
 ```
 
 Pure logic (contracts, registry, menu model, command application, persistence) is
@@ -638,8 +668,8 @@ The registry is the extension point; nothing in it hardcodes file types. The nat
 follow-on representations are the ones named in
 `docs/superpowers/specs/redesign/step-03-representation-system.md`:
 
-- **Path / name** — the primary file-explorer identity view.
-- **Text preview** — read-only file contents, loaded through a command with a policy gate.
+- **Path / name** — the primary file-explorer identity view (shipped as `path_name`).
+- **Preview** — read-only MIME-aware text/fallback preview for file-backed cards (shipped as `preview`, stdlib detection+sniff, 16 KB/200 lines, render-time helper+cache; future richer forms may load through a command with a policy gate).
 - **Image display** — read-only rendering of image files.
 - **Properties / attributes** — read-only file metadata first, editable later.
 - **Canvas / portal placeholder** — a card that stands for another canvas.

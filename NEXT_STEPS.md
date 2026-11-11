@@ -2,16 +2,19 @@
 
 Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
-**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` + `docs/superpowers/specs/2026-11-11-plan-3-notes-edit-resize-design.md` (branch `secondary-main` @ `3d62aa8`, 284 tests passing).
+**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` + `docs/superpowers/specs/2026-11-11-plan-3-notes-edit-resize-design.md` + `docs/superpowers/specs/2026-11-11-mime-preview-design.md` (branch `secondary-main` @ `dd03ef8`, 296 tests passing; MIME-aware Preview slice complete).
 
 ## Next (pick one, step by step)
 
-- **1. Text preview representation (read-only) — recommended**
-  - Show file contents as a preview for text files (no file edits). Build on Step 1A text/layout/wrap work where useful. Start with brainstorm/design → approve → plan → implement.
-- **2. Image display representation (read-only)** — render supported images.
-- **3. Properties/attributes representation (read-only first)** — metadata view (size/type/mtime/path).
-- **4. Canvas/portal placeholder** — nested canvas/portal scaffolding.
-- **5. Ephemeral helper UX** — clearer non-persisted helpers in UI.
+- **1. Image display representation (read-only) — recommended**
+  - Render supported images as a read-only representation. Start with brainstorm/design → approve → plan → implement.
+- **2. Properties/attributes representation (read-only first)** — metadata view (size/type/mtime/path).
+- **3. Canvas/portal placeholder** — nested canvas/portal scaffolding.
+- **4. Ephemeral helper UX** — clearer non-persisted helpers in UI.
+
+## Completed — MIME-aware Preview representation (2026-11-11)
+
+- ✅ Read-only MIME-aware `preview` representation for file-backed file/folder cards (`PREVIEW_SPEC`, `default_registry`), pure helper `workspace_shell_dpg.preview` (stdlib `mimetypes` + no-NUL UTF-8 sniff for unknown MIME, UTF-8 `errors="replace"`, cap 16 KB/200 lines with `… (truncated)`), adapter render via wrapped/clipped layout and session cache keyed by `(path, mtime_ns, size, 16384, 200)`. Filesystem read-only; preview content never persisted. Commits: `29134f3`, `be596ca`, `dd03ef8`. `./tasks.sh test` → **296 passed** (manual DPG UI smoke not run).
 
 ## Completed — Step 1A: virtual notes add/edit/view-full + resize/reflow (2026-11-11)
 
