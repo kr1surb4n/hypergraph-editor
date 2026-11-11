@@ -33,10 +33,22 @@ def _card_to_dict(card: SceneCard) -> dict:
         "representation_id": card.representation_id,
         "note_text": card.note_text,
     }
-    # Remember the file-backed source path when the card points at a real filesystem object.
-    if card.source_path:
+    # Remember the file-backed source path whenever it is present, even when empty, so loading stays non-lossy.
+    if card.source_path is not None:
         card_dict["source_path"] = card.source_path
     return card_dict
+
+
+# Read the source path from a saved record without losing an explicit empty string or null.
+def _source_path_from_record(record: dict) -> str | None:
+    # A missing key means the older record had no source path at all.
+    if "source_path" not in record:
+        return None
+    raw = record.get("source_path")
+    # Preserve None explicitly; otherwise stringify the saved value.
+    if raw is None:
+        return None
+    return str(raw)
 
 
 # Rebuild one scene card from a saved canvas record, or None for ephemeral helpers.
@@ -55,7 +67,8 @@ def _card_from_dict(record: dict) -> SceneCard | None:
         kind=str(record.get("kind", "")),
         representation_id=str(record.get("representation_id") or "fallback"),
         note_text=str(record.get("note_text") or ""),
-        source_path=str(record.get("source_path") or "") or None,
+        # Restore the source path without collapsing an explicit empty string into None.
+        source_path=_source_path_from_record(record),
     )
 
 
@@ -91,7 +104,15 @@ def load_shell_canvas(folder: Path) -> Scene:
         return Scene()
     document = json.loads(path.read_text(encoding="utf-8"))
     # Read sidecars from older or current versions so saved virtual notes keep loading.
-    version = int(document.get("version") or 1)
+    raw_version = document.get("version")
+    # Missing, null, zero, or other falsy versions keep the historical version-1 default.
+    if not raw_version:
+        version = 1
+    else:
+        try:
+            version = int(raw_version)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"invalid shell canvas version: {raw_version!r}") from exc
     if version not in SUPPORTED_VERSIONS:
         raise ValueError(f"unsupported shell canvas version: {version}")
     scene = Scene()

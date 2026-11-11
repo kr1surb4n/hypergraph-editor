@@ -13,14 +13,14 @@ def _save_note(folder: Path, placement_id: str, x: float, y: float, representati
 
 
 # The startup scene is empty when the folder has no entries and no persisted canvas.
-def test_initial_scene_keeps_demo_cards_without_persisted_canvas(tmp_path: Path):
+def test_initial_scene_empty_for_empty_folder_without_canvas(tmp_path: Path):
     scene = initial_scene(tmp_path)
 
     assert [card.placement_id for card in scene.cards] == []
 
 
 # A persisted virtual note is restored into the startup scene.
-def test_initial_scene_overlays_persisted_card_onto_demo_card(tmp_path: Path):
+def test_initial_scene_restores_persisted_virtual_note(tmp_path: Path):
     _save_note(tmp_path, "p1", 55.0, 66.0, representation_id="virtual_note", note_text="persisted note")
 
     scene = initial_scene(tmp_path)
@@ -33,7 +33,7 @@ def test_initial_scene_overlays_persisted_card_onto_demo_card(tmp_path: Path):
 
 
 # Persisted virtual notes that the folder listing does not know are preserved.
-def test_initial_scene_appends_persisted_cards_the_demo_scene_does_not_have(tmp_path: Path):
+def test_initial_scene_preserves_persisted_cards_not_in_listing(tmp_path: Path):
     _save_note(tmp_path, "n1", 12.0, 34.0, representation_id="virtual_note", note_text="persisted note")
 
     scene = initial_scene(tmp_path)
@@ -46,7 +46,7 @@ def test_initial_scene_appends_persisted_cards_the_demo_scene_does_not_have(tmp_
 
 
 # A persisted sidecar that holds no cards leaves the startup scene empty for an empty folder.
-def test_initial_scene_keeps_demo_scene_when_persisted_canvas_has_no_cards(tmp_path: Path):
+def test_initial_scene_empty_for_empty_folder_with_empty_canvas(tmp_path: Path):
     save_shell_canvas(tmp_path, Scene())
 
     scene = initial_scene(tmp_path)
