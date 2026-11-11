@@ -37,3 +37,55 @@ class DragGesture:
             reversible=True,
             payload={"placement_id": self.placement_id, "dx": dx, "dy": dy},
         )
+
+
+class ResizeGesture:
+    # Track a corner resize interaction for one placement and convert it into a resize command.
+    def __init__(
+        self,
+        scene: Scene,
+        camera: Camera,
+        placement_id: str,
+        start_sx: float,
+        start_sy: float,
+        min_w: float = 120.0,
+        min_h: float = 80.0,
+    ):
+        self.scene = scene
+        self.camera = camera
+        self.placement_id = placement_id
+        self.start_sx = start_sx
+        self.start_sy = start_sy
+        self.min_w = min_w
+        self.min_h = min_h
+        # Remember the committed size before the drag started so deltas stay anchored.
+        card = scene.card_by_id(placement_id)
+        self._start_w = card.w
+        self._start_h = card.h
+        self._dw = 0.0
+        self._dh = 0.0
+
+    # Update the transient resize preview from the current screen position, clamped to the minimum size.
+    def move(self, sx: float, sy: float) -> None:
+        raw_dw = (sx - self.start_sx) / self.camera.zoom
+        raw_dh = (sy - self.start_sy) / self.camera.zoom
+        # Clamp the resulting size to the minimum and turn it back into a delta.
+        dw = max(self._start_w + raw_dw, self.min_w) - self._start_w
+        dh = max(self._start_h + raw_dh, self.min_h) - self._start_h
+        self._dw = dw
+        self._dh = dh
+        self.scene.set_resize_preview(self.placement_id, self._dw, self._dh)
+
+    # Finish the resize, clear preview, and return a resize command when the size changed.
+    def end(self, sx: float, sy: float):
+        self.move(sx, sy)
+        dw, dh = self._dw, self._dh
+        self.scene.clear_resize_preview(self.placement_id)
+        if dw == 0.0 and dh == 0.0:
+            return None
+        return Command(
+            name="resize_placement",
+            scope=CommandScope.VIEW_LOCAL,
+            reversible=True,
+            payload={"placement_id": self.placement_id, "w": self._start_w + dw, "h": self._start_h + dh},
+        )
