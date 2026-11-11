@@ -68,5 +68,20 @@ Use the shipped Fallback and Virtual note implementations as the worked example.
   already modified in the working tree before this task started (approved-spec edits).
   It was left untouched and uncommitted by this task.
 
+## Fix round 1/5 (2026-11-11, commit `c6e724f`)
+- Review finding: tutorial §7 misstated the `render()` seam — it showed a `registry`
+  parameter and said "pass it into `render()` from there", but never showed the real call
+  site (the `redraw()` closure in `main()`), so following it left `registry=None` and the
+  per-representation branch never fired.
+- Fix: §7 rewritten with a "What the shell does today" part (quotes the implemented
+  `render(scene, camera, drawlist)` signature and the `redraw()` call site) and a
+  three-step extension part (widen the signature → pass the registry from `redraw()` →
+  branch on `view_kind`), plus an explicit "skip step 2 and nothing happens" warning.
+  §9 Step 6 updated to point at the §7 wiring.
+- Verified: §7 claim script against `adapter_dpg.py` (all PASS, and `render()` confirmed
+  to have exactly one call site); `registry` assigned at line 111 before `redraw()` is
+  defined at line 128 (so the closure capture holds); brief Step 2 `rg` check still 55
+  matches; `./tasks.sh test` → 215 passed.
+
 ## Next
 - Task 7: verification, exports, and handoff for Plan 3.
