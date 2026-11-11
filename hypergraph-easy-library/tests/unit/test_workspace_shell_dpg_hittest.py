@@ -1,5 +1,5 @@
 from workspace_shell_dpg.camera import Camera
-from workspace_shell_dpg.hittest import hit_test
+from workspace_shell_dpg.hittest import RESIZE_HANDLE_PX, hit_test, hit_test_resize_handle
 from workspace_shell_dpg.scene import Scene, SceneCard
 
 
@@ -30,3 +30,66 @@ def test_hit_test_returns_topmost_card_when_cards_overlap():
     camera = Camera()
 
     assert hit_test(scene, camera, screen_x=60, screen_y=60) == "top"
+
+
+# Check that the default resize handle is a small screen-space square at the bottom-right corner.
+def test_resize_handle_constant_is_a_usable_screen_size():
+    assert RESIZE_HANDLE_PX == 16
+
+
+# Check that a point in the bottom-right corner of a card hits its resize handle.
+def test_hit_test_resize_handle_returns_card_in_bottom_right_corner():
+    scene = Scene(cards=[SceneCard(placement_id="n1", x=10, y=10, w=160, h=80)])
+    camera = Camera()
+    # inside bottom-right corner (screen == world at zoom 1, pan 0)
+    assert hit_test_resize_handle(scene, camera, screen_x=168, screen_y=88) == "n1"
+
+
+# Check that a point inside the card body but away from the corner does not hit the handle.
+def test_hit_test_resize_handle_returns_none_inside_body_away_from_corner():
+    scene = Scene(cards=[SceneCard(placement_id="n1", x=10, y=10, w=160, h=80)])
+    camera = Camera()
+    assert hit_test_resize_handle(scene, camera, screen_x=40, screen_y=40) is None
+
+
+# Check that the handle belongs to the topmost card when two cards overlap at a corner.
+def test_hit_test_resize_handle_respects_topmost_card():
+    scene = Scene(
+        cards=[
+            SceneCard(placement_id="bottom", x=0, y=0, w=200, h=200),
+            SceneCard(placement_id="top", x=50, y=50, w=200, h=200),
+        ]
+    )
+    camera = Camera()
+    assert hit_test_resize_handle(scene, camera, screen_x=248, screen_y=248) == "top"
+
+
+# Check that the handle is measured in screen space, so zoom and pan move it with the card.
+def test_hit_test_resize_handle_follows_camera_zoom_and_pan():
+    scene = Scene(cards=[SceneCard(placement_id="n1", x=10, y=10, w=160, h=80)])
+    camera = Camera(pan_x=100, pan_y=50, zoom=2)
+
+    # Card screen rect runs from (120, 70) to (440, 230); the handle is the last 16 px.
+    assert hit_test_resize_handle(scene, camera, screen_x=435, screen_y=225) == "n1"
+    assert hit_test_resize_handle(scene, camera, screen_x=200, screen_y=150) is None
+
+
+# Check that an active resize preview moves the handle with the previewed corner.
+def test_hit_test_resize_handle_uses_effective_size_from_resize_preview():
+    scene = Scene(cards=[SceneCard(placement_id="n1", x=10, y=10, w=160, h=80)])
+    camera = Camera()
+    scene.set_resize_preview("n1", dw=40, dh=30)
+
+    # The previewed corner sits at (210, 120), so the old corner is no longer a handle hit.
+    assert hit_test_resize_handle(scene, camera, screen_x=205, screen_y=115) == "n1"
+    assert hit_test_resize_handle(scene, camera, screen_x=168, screen_y=88) is None
+
+
+# Check that an active drag preview moves the handle with the previewed position.
+def test_hit_test_resize_handle_uses_effective_position_from_drag_preview():
+    scene = Scene(cards=[SceneCard(placement_id="n1", x=10, y=10, w=160, h=80)])
+    camera = Camera()
+    scene.set_drag_preview("n1", dx=100, dy=0)
+
+    assert hit_test_resize_handle(scene, camera, screen_x=268, screen_y=88) == "n1"
+    assert hit_test_resize_handle(scene, camera, screen_x=168, screen_y=88) is None
