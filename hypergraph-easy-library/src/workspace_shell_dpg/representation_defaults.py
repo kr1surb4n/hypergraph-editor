@@ -60,12 +60,24 @@ PATH_NAME_SPEC = RepresentationSpec(
 )
 
 
+# The look that previews the content of a file-backed file or folder card.
+PREVIEW_SPEC = RepresentationSpec(
+    id="preview",
+    label="Preview",
+    applicable=_applies_to_file_backed,
+    priority=10,
+    view_kind="preview",
+    content_hint="source_path",
+)
+
+
 # Build a fresh registry that holds the representations the demo shell ships with.
 def default_registry() -> RepresentationRegistry:
     registry = RepresentationRegistry()
     registry.register(FALLBACK_SPEC)
     registry.register(VIRTUAL_NOTE_SPEC)
     registry.register(PATH_NAME_SPEC)
+    registry.register(PREVIEW_SPEC)
     # Notes are drawn as virtual notes unless the user picks another representation.
     registry.set_context_default("note", "virtual_note")
     # File-backed file and folder cards are drawn with their path/name by default.

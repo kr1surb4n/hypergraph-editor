@@ -267,3 +267,63 @@ def test_default_registry_returns_independent_registries():
 
     assert "extra" in [spec.id for spec in first.specs()]
     assert "extra" not in [spec.id for spec in default_registry().specs()]
+
+
+# Check that a file-backed file card can be switched to the preview representation from the menu.
+def test_represent_as_menu_offers_preview_for_file_backed_file_and_dispatches():
+    card = SceneCard(
+        "fs:a.txt",
+        0,
+        0,
+        160,
+        80,
+        label="a.txt",
+        kind="file",
+        source_path="a.txt",
+        representation_id="path_name",
+    )
+    scene = Scene(cards=[card])
+    dispatcher = Dispatcher(SceneState(scene), history=History())
+    model = build_context_menu(target=card, registry=default_registry())
+
+    submenu = _find_item(model, "Represent as...")
+    assert "Preview" in [item.label for item in submenu.items]
+
+    item = _find_subitem(model, "Represent as...", "Preview")
+    result = dispatcher.dispatch(item.action.build_command())
+
+    assert result.ok is True
+    assert scene.card_by_id("fs:a.txt").representation_id == "preview"
+
+
+# Check that a file-backed folder card can be switched to the preview representation from the menu.
+def test_represent_as_menu_offers_preview_for_file_backed_folder():
+    card = SceneCard(
+        "fs:docs",
+        0,
+        0,
+        160,
+        80,
+        label="docs",
+        kind="folder",
+        source_path="docs",
+        representation_id="path_name",
+    )
+    model = build_context_menu(target=card, registry=default_registry())
+
+    submenu = _find_item(model, "Represent as...")
+    assert "Preview" in [item.label for item in submenu.items]
+
+
+# Check that plain and virtual notes without a source path do not offer the preview representation.
+def test_represent_as_menu_does_not_offer_preview_for_notes_without_source_path():
+    plain_note = SceneCard("n1", 0, 0, 100, 50, label="Note", kind="note")
+    virtual_note = SceneCard(
+        "n2", 0, 0, 100, 50, label="Note", kind="note", representation_id="virtual_note"
+    )
+
+    plain_labels = [item.label for item in _find_item(build_context_menu(plain_note, default_registry()), "Represent as...").items]
+    virtual_labels = [item.label for item in _find_item(build_context_menu(virtual_note, default_registry()), "Represent as...").items]
+
+    assert "Preview" not in plain_labels
+    assert "Preview" not in virtual_labels
