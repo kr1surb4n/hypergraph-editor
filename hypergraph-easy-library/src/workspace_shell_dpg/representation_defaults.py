@@ -22,8 +22,8 @@ def _applies_to_durable_notes(obj: Any) -> bool:
 
 # Check that an object is a file or folder that lives in the opened folder.
 def _applies_to_file_backed(obj: Any) -> bool:
-    # Only cards that point at a real file or folder on disk get the path look.
-    if getattr(obj, "source_path", None) is None:
+    # Only cards with a non-empty source path point at a real file or folder on disk.
+    if not getattr(obj, "source_path", None):
         return False
     return getattr(obj, "kind", None) in ("file", "folder")
 

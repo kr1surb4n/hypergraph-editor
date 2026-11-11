@@ -21,7 +21,17 @@ __all__ = [
     "build_folder_scene",
     "default_registry",
     "hit_test",
+    "initial_scene",
     "load_shell_canvas",
     "save_shell_canvas",
     "select_only",
 ]
+
+
+# Lazily expose adapter entry points without importing DearPyGUI at package load.
+def __getattr__(name):
+    if name == "initial_scene":
+        from workspace_shell_dpg.adapter_dpg import initial_scene
+
+        return initial_scene
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

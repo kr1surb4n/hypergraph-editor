@@ -89,7 +89,7 @@ def main(cli_arg: str | None = None) -> int:
     # Resolve the canvas folder the shell reads and writes its sidecar into.
     folder = resolve_folder(cli_arg, os.environ, Path.cwd())
 
-    # Start from the demo cards and overlay the persisted durable cards on top.
+    # Build the startup scene from the opened folder, merging its listing with saved view state.
     scene = initial_scene(folder)
 
     camera = Camera()
