@@ -2,6 +2,11 @@
 
 Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
+## Completed — Plan 3 Task 6 (2026-11-11)
+
+- ✅ Tutorial `docs/tutorials/extending-representations.md`: contracts → registry → menu → command dispatch → drawlist view hints → `.canvas` persistence, with a "Task" representation worked example; every API name checked against the implementation.
+- ✅ Verified with the brief's `rg` reference check (55 matches) and `./tasks.sh test` → 215 passed.
+
 ## Completed — Plan 3 Task 5 (2026-11-10)
 
 - ✅ DPG adapter menu: right-click builds and shows the model-driven context menu (Represent as... + Inspect); submenu choices dispatch set_representation via Dispatcher and persist/redraw on commit.
