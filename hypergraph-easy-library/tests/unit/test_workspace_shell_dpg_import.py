@@ -32,10 +32,11 @@ def _dearpygui_modules(loaded):
 
 # Check that pure shell modules can be imported without pulling in DearPyGUI.
 def test_pure_shell_modules_do_not_import_dearpygui():
-    loaded = _loaded_modules_after_import(["workspace_shell_dpg", "workspace_shell_dpg.camera"])
+    loaded = _loaded_modules_after_import(["workspace_shell_dpg", "workspace_shell_dpg.camera", "workspace_shell_dpg.folder_scene"])
 
     assert _dearpygui_modules(loaded) == []
     assert "workspace_shell_dpg.camera" in loaded
+    assert "workspace_shell_dpg.folder_scene" in loaded
 
 
 # Check that the menu and representation default modules stay free of DearPyGUI.
@@ -53,6 +54,7 @@ def test_shell_package_public_imports():
 
     assert shell.MenuModel is not None
     assert shell.build_context_menu is not None
+    assert shell.build_folder_scene is not None
     assert shell.default_registry is not None
     assert shell.FALLBACK_SPEC is not None
     assert shell.VIRTUAL_NOTE_SPEC is not None
