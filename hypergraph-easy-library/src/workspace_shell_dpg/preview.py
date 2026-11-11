@@ -25,6 +25,10 @@ _TEXTY_APPLICATION_MIMES = {
 # Marker appended when preview content is cut by the byte or line cap.
 _TRUNCATED_MARKER = "… (truncated)"
 
+# Default read limits for in-card previews, kept explicit so caches and callers agree.
+DEFAULT_PREVIEW_MAX_BYTES = 16384
+DEFAULT_PREVIEW_MAX_LINES = 200
+
 
 # Build the on-disk path for a card source inside the opened folder.
 def _resolve_source_path(folder: Path | str, source_path: str | None) -> Path | None:
@@ -92,8 +96,8 @@ def preview_lines_for_card(
     folder: Path | str,
     source_path: str | None,
     kind: str,
-    max_bytes: int = 16384,
-    max_lines: int = 200,
+    max_bytes: int = DEFAULT_PREVIEW_MAX_BYTES,
+    max_lines: int = DEFAULT_PREVIEW_MAX_LINES,
 ) -> list[str]:
     # Folder cards are never read as files; show a folder fallback instead.
     if kind == "folder":
@@ -134,3 +138,40 @@ def preview_lines_for_card(
     except Exception:
         # Any unexpected read or decode problem is reported as an unreadable preview.
         return _unreadable_fallback()
+
+
+# Build a cache key for a preview source that changes when the file content or limits change.
+def preview_cache_key(
+    folder: Path | str,
+    source_path: str | None,
+    max_bytes: int = DEFAULT_PREVIEW_MAX_BYTES,
+    max_lines: int = DEFAULT_PREVIEW_MAX_LINES,
+) -> tuple[str, int | None, int | None, int, int]:
+    path = _resolve_source_path(folder, source_path)
+    resolved = str(path) if path is not None else ""
+    # Read file identity from disk so the key changes when the file is modified or replaced.
+    try:
+        stat = path.stat() if path is not None else None
+    except OSError:
+        stat = None
+    if stat is None:
+        return (resolved, None, None, max_bytes, max_lines)
+    return (resolved, getattr(stat, "st_mtime_ns", int(stat.st_mtime * 1_000_000_000)), stat.st_size, max_bytes, max_lines)
+
+
+# Return preview lines for a card, reusing a cached result when the file has not changed.
+def cached_preview_lines_for_card(
+    cache: dict,
+    folder: Path | str,
+    source_path: str | None,
+    kind: str,
+    max_bytes: int = DEFAULT_PREVIEW_MAX_BYTES,
+    max_lines: int = DEFAULT_PREVIEW_MAX_LINES,
+) -> list[str]:
+    key = preview_cache_key(folder, source_path, max_bytes=max_bytes, max_lines=max_lines)
+    # Reuse the cached lines when the source file and limits are unchanged.
+    if key in cache:
+        return cache[key]
+    lines = preview_lines_for_card(folder, source_path, kind, max_bytes=max_bytes, max_lines=max_lines)
+    cache[key] = lines
+    return lines

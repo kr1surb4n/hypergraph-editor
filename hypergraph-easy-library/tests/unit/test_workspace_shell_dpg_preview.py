@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from workspace_shell_dpg.preview import preview_lines_for_card
+from workspace_shell_dpg.preview import cached_preview_lines_for_card, preview_cache_key, preview_lines_for_card
 
 
 # Check that a folder card gets a folder fallback instead of a file read.
@@ -75,3 +75,32 @@ def test_preview_lines_missing_or_unreadable_returns_cannot_read_fallback(tmp_pa
     lines = preview_lines_for_card(tmp_path, "missing.txt", "file")
 
     assert any("Cannot read file" in line for line in lines)
+
+
+# Check that the cache key changes when the file size or modification time changes.
+def test_preview_cache_key_changes_on_file_change(tmp_path: Path) -> None:
+    path = tmp_path / "note.txt"
+    path.write_text("one", encoding="utf-8")
+    first = preview_cache_key(tmp_path, "note.txt")
+    path.write_text("one two three", encoding="utf-8")
+    second = preview_cache_key(tmp_path, "note.txt")
+
+    assert first != second
+
+
+# Check that cached preview lines are reused until the file identity changes.
+def test_cached_preview_lines_for_card_reuses_and_invalidates(tmp_path: Path) -> None:
+    cache: dict = {}
+    path = tmp_path / "note.txt"
+    path.write_text("hello", encoding="utf-8")
+
+    first = cached_preview_lines_for_card(cache, tmp_path, "note.txt", "file")
+    # Replace the cache entry to prove the cached value is returned without rereading.
+    cache[preview_cache_key(tmp_path, "note.txt")] = ["cached"]
+    second = cached_preview_lines_for_card(cache, tmp_path, "note.txt", "file")
+    path.write_text("hello world", encoding="utf-8")
+    third = cached_preview_lines_for_card(cache, tmp_path, "note.txt", "file")
+
+    assert any("hello" in line for line in first)
+    assert second == ["cached"]
+    assert any("hello world" in line for line in third)

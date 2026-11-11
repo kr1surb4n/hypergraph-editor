@@ -27,6 +27,11 @@ from workspace_shell_dpg.menu import (
     build_context_menu,
 )
 from workspace_shell_dpg.persistence import load_shell_canvas, save_shell_canvas
+from workspace_shell_dpg.preview import (
+    DEFAULT_PREVIEW_MAX_BYTES,
+    DEFAULT_PREVIEW_MAX_LINES,
+    cached_preview_lines_for_card,
+)
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.scene import Scene, SceneCard
 from workspace_shell_dpg.text_layout import layout_note_text, load_note_font
@@ -186,7 +191,13 @@ def initial_scene(folder: Path) -> Scene:
 
 
 # Redraw all scene cards onto the drawlist using the current camera transform.
-def render(scene: Scene, camera: Camera, drawlist: str) -> None:
+def render(
+    scene: Scene,
+    camera: Camera,
+    drawlist: str,
+    folder: Path | None = None,
+    preview_cache: dict | None = None,
+) -> None:
     dpg.delete_item(drawlist, children_only=True)
     font = _note_font()
     for card in scene.cards:
@@ -198,8 +209,31 @@ def render(scene: Scene, camera: Camera, drawlist: str) -> None:
         border = (255, 220, 120, 255) if card.selected else (180, 180, 190, 255)
         dpg.draw_rectangle((x1, y1), (x2, y2), color=border, fill=fill, thickness=2, parent=drawlist)
 
+        # Draw preview cards as wrapped, clipped content lines read through the capped preview cache.
+        if card.representation_id == "preview" and folder is not None and preview_cache is not None:
+            # Resolve and cache preview text by file identity so unchanged files are not reread on redraw.
+            lines = cached_preview_lines_for_card(
+                preview_cache,
+                folder,
+                card.source_path,
+                card.kind,
+                max_bytes=DEFAULT_PREVIEW_MAX_BYTES,
+                max_lines=DEFAULT_PREVIEW_MAX_LINES,
+            )
+            text = "\n".join(lines) if lines else ""
+            # Lay out text in screen pixels so wrapping and clipping follow the card size at the current zoom.
+            pad = NOTE_PADDING * camera.zoom
+            inner_w = max(1, int((w * camera.zoom) - 2 * pad))
+            inner_h = max(1, int((h * camera.zoom) - 2 * pad))
+            wrapped = layout_note_text(text, inner_w, inner_h, font, line_spacing=4)
+            line_y = y1 + pad
+            # Draw each wrapped line; layout already clips to the available height.
+            for line in wrapped:
+                dpg.draw_text((x1 + pad, line_y), line, color=(240, 240, 240, 255), size=NOTE_FONT_SIZE, parent=drawlist)
+                # Advance by the drawn line height plus spacing in screen pixels.
+                line_y += NOTE_FONT_SIZE + 4
         # Draw note content as wrapped, clipped text; draw other cards as a single label line.
-        if _is_note_card(card):
+        elif _is_note_card(card):
             text = card.note_text or NOTE_PLACEHOLDER
             # Lay out text in screen pixels so wrapping matches the drawn font size at the current zoom.
             pad = NOTE_PADDING * camera.zoom
@@ -242,13 +276,15 @@ def main(cli_arg: str | None = None) -> int:
         "edit_tag": "note_edit_window",
         "folder": folder,
         "registry": registry,
+        # Cache preview lines by file identity so unchanged files are not reread on every redraw.
+        "preview_cache": {},
     }
 
     dpg.create_context()
 
     # Redraw the canvas contents after state or view changes.
     def redraw():
-        render(scene, camera, "canvas_drawlist")
+        render(scene, camera, "canvas_drawlist", state["folder"], state["preview_cache"])
 
     # Persist the durable scene into the canvas sidecar after a committed change.
     def persist_now() -> None:
