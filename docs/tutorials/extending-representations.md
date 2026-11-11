@@ -160,6 +160,9 @@ toggle_done_action = ActionDescriptor(
 )
 ```
 
+(The full version of this action, wired to a real card, is in the worked example in
+section 9.)
+
 - `command_factory` must return a `Command`. The adapter calls
   `action.build_command()` and hands the result to `Dispatcher.dispatch()`.
 - `enabled` is an optional predicate over the target object. The menu builder turns it
