@@ -426,8 +426,17 @@ def main(cli_arg: str | None = None) -> int:
 
         # Close an open context menu when the user clicks outside it.
         menu_tag = state["menu_tag"]
-        if dpg.does_item_exist(menu_tag) and not dpg.is_item_hovered(menu_tag):
-            close_menu()
+        if dpg.does_item_exist(menu_tag):
+            gmx, gmy = dpg.get_mouse_pos(local=False)
+            try:
+                mx0, my0 = dpg.get_item_pos(menu_tag)
+                mw, mh = dpg.get_item_rect_size(menu_tag)
+                # Keep the menu open when the click is inside its bounds so button actions still run.
+                inside_menu = mx0 <= gmx <= mx0 + mw and my0 <= gmy <= my0 + mh
+            except Exception:
+                inside_menu = False
+            if not inside_menu:
+                close_menu()
 
         if button == 2:
             # Middle-click pans the camera, like dragging on the empty canvas.
