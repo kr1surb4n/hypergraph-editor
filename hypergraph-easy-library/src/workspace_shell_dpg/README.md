@@ -1,6 +1,6 @@
 # workspace_shell_dpg
 
-Minimal DearPyGUI drawlist-based infinite canvas shell (Plan 2, Slice A). No legacy editor widgets.
+Minimal DearPyGUI drawlist-based infinite canvas shell. No legacy editor widgets.
 
 ## Manual launch
 From the library/worktree with DearPyGUI available:
@@ -9,9 +9,9 @@ From the library/worktree with DearPyGUI available:
 cd hypergraph-easy-library && ../.venv/bin/python -m workspace_shell_dpg
 ```
 
-Smoke checklist: launch, see cards, pan/zoom, select, drag moves card (dispatches view-local `move_placement` via `workspace_core.Dispatcher`), right-click placeholder menu. Requires a display.
+Smoke checklist (requires a display): launch, see folder/file cards and virtual notes, pan/zoom, select, drag moves card (dispatches view-local `move_placement` via `workspace_core.Dispatcher`), drag bottom-right handle to resize (dispatches `resize_placement`, min 120×80), right-click card for Represent as…/Inspect/Edit note (notes), right-click empty canvas for Add note → edit popup (Save dispatches `set_note_text`), durable note/text/size/move persisted to `.canvas/shell_canvas.json`. Manual DPG UI smoke may be environment-limited.
 
-## Handoff notes for Plan 3+
-- **Representations:** cards currently render as simple rectangles/labels. Plan 3 should introduce representation registry/contracts and let the adapter render/select/edit via representation-provided view/action hooks (right-click "Represent as..." placeholder is the entry point).
+## Handoff notes
+- **Representations/rendering:** cards render via representation-aware drawlist logic (virtual notes show wrapped/clipped note text using Pillow layout and effective size; file cards show label/path). Registry/menu contracts and command dispatch live in `workspace_core`/`workspace_shell_dpg`.
 - **Portal hooks:** no portal/projection rendering yet. Future work should render portal frames as scene objects and render contents through the same camera/renderer pipeline against projected view models, reusing command/policy checks.
-- **Command/state:** committed moves dispatch through `workspace_core.Dispatcher` into a shell-local scene state; richer core-backed placement state and history/undo execution can be wired as Plan 1/2 seams evolve.
+- **Command/state:** committed view-local mutations dispatch through `workspace_core.Dispatcher` into shell `SceneState`; history records successful reversible commands (undo execution still out of scope). Text preview for files is a future slice (read-only).

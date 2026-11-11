@@ -329,9 +329,12 @@ class SceneCard:
 
 ### What the shell does today
 
-`render()` in `hypergraph-easy-library/src/workspace_shell_dpg/adapter_dpg.py` draws every
-card the same way — a rectangle plus the label text. It does **not** look at the
-representation yet:
+`render()` in `hypergraph-easy-library/src/workspace_shell_dpg/adapter_dpg.py` draws cards
+using their effective position/size. Virtual notes (`representation_id == "virtual_note"`
+or note-kind cards without a source path) are rendered as wrapped, clipped body text
+(`note_text`, or a placeholder) using `text_layout` (Pillow) within the card bounds; other
+cards render as a single label/path line. The renderer still decides this from card fields
+(not from a registry lookup) and uses a cached note font:
 
 ```python
 # Redraw all scene cards onto the drawlist using the current camera transform.
@@ -339,7 +342,7 @@ def render(scene: Scene, camera: Camera, drawlist: str) -> None:
     ...
 ```
 
-It has exactly one call site, the `redraw()` closure inside `main()`:
+It has one call site, the `redraw()` closure inside `main()`:
 
 ```python
     # Build the representation registry once for the session so menus and defaults stay stable.
@@ -351,23 +354,23 @@ It has exactly one call site, the `redraw()` closure inside `main()`:
         render(scene, camera, "canvas_drawlist")
 ```
 
-The registry is a local of `main()`, assigned before `redraw()` is defined, and it is also
-kept in `state["registry"]` so the menu builder can reach it.
+The registry is a local of `main()` and also kept in `state["registry"]` for menu building;
+`render()` does not take it yet.
 
-### The extension: three steps, all three needed
+### The extension: making rendering registry-driven
 
-The spec's `view_kind` and `content_hint` are the seam for per-representation drawing.
-Getting there is three small edits in `adapter_dpg.py`:
+The spec's `view_kind` and `content_hint` are the seam for per-representation drawing. To
+generalize the current note-specific branch into a registry-driven path, make these edits in
+`adapter_dpg.py`:
 
-**Step 1 — accept the registry.** Widen the signature (keep the default so any other
-caller still works):
+**Step 1 — accept the registry.** Widen the signature (keep the default so other callers
+still work):
 
 ```python
 def render(scene: Scene, camera: Camera, drawlist: str, registry=None) -> None:
 ```
 
-**Step 2 — thread it to the call site.** `redraw()` is what every redraw goes through, so
-it is the place to pass the session registry:
+**Step 2 — thread it to the call site.** Pass the session registry from `redraw()`:
 
 ```python
     # Redraw the canvas contents after state or view changes.
@@ -375,20 +378,11 @@ it is the place to pass the session registry:
         render(scene, camera, "canvas_drawlist", registry)
 ```
 
-`registry` is already in scope here — it is the local of `main()` assigned by
-`registry = default_registry()`. (`state["registry"]` is the same object if you prefer to
-read it from the session state.)
+`registry` is already in scope (assigned by `registry = default_registry()` in `main()`).
 
-**Step 3 — branch on the view hint.** Look the spec up safely and draw the content the
-hint points at:
+**Step 3 — branch on the view hint.** Look the spec up safely and draw the hinted content:
 
 ```python
-def render(scene: Scene, camera: Camera, drawlist: str, registry=None) -> None:
-    dpg.delete_item(drawlist, children_only=True)
-    for card in scene.cards:
-        x, y = scene.effective_position(card.placement_id)
-        x1, y1 = camera.world_to_screen(x, y)
-        x2, y2 = camera.world_to_screen(x + card.w, y + card.h)
         # Ask the registry which representation draws this card.
         # Look the id up safely: a saved card may carry an id the registry no longer knows.
         spec = next((s for s in registry.specs() if s.id == card.representation_id), None) if registry else None
@@ -399,10 +393,9 @@ def render(scene: Scene, camera: Camera, drawlist: str, registry=None) -> None:
         ...
 ```
 
-**Skip step 2 and nothing happens.** With the `registry=None` default in place, a call
-site that does not pass the registry leaves `spec` as `None` for every card, so the branch
-never fires and all cards keep the generic look. The guard is there to keep the function
-callable without a registry; it is not a substitute for wiring one.
+Keep the current wrapped/clipped note rendering behavior (effective size + `text_layout`) when
+you refactor, and keep the renderer a *consumer* of hints/fields. If you skip threading the
+registry, any registry-lookup branch will not fire.
 
 Two things to keep in mind:
 

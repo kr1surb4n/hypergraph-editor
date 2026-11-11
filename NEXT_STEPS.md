@@ -2,20 +2,24 @@
 
 Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
-**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` (branch `secondary-main` @ `e895c9c`, 231 tests passing).
+**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` + `docs/superpowers/specs/2026-11-11-plan-3-notes-edit-resize-design.md` (branch `secondary-main` @ `3d62aa8`, 284 tests passing).
 
 ## Next (pick one, step by step)
 
 - **1. Text preview representation (read-only) — recommended**
-  - Show file contents as a preview for text files (no file edits). Start with brainstorm/design → approve → plan → implement.
+  - Show file contents as a preview for text files (no file edits). Build on Step 1A text/layout/wrap work where useful. Start with brainstorm/design → approve → plan → implement.
 - **2. Image display representation (read-only)** — render supported images.
 - **3. Properties/attributes representation (read-only first)** — metadata view (size/type/mtime/path).
 - **4. Canvas/portal placeholder** — nested canvas/portal scaffolding.
 - **5. Ephemeral helper UX** — clearer non-persisted helpers in UI.
 
+## Completed — Step 1A: virtual notes add/edit/view-full + resize/reflow (2026-11-11)
+
+- ✅ Add durable virtual notes from canvas menu, edit in DPG multiline popup (`set_note_text`), render wrapped/clipped note text (Pillow layout) with bottom-right resize/reflow (`resize_placement`, min 120×80). Commands view-local/reversible via Dispatcher; atomic `.canvas/shell_canvas.json` persistence. Commits: `ef900de`–`3d62aa8`. `./tasks.sh test` → **284 passed** (manual DPG UI smoke not run).
+
 ## Completed — Filesystem cards slice (2026-11-11)
 
-- ✅ Folder listing merged into shell as read-only Path/name cards with saved view overlay + durable virtual notes (`build_folder_scene`, `source_path`, atomic/backward-compatible persistence). Commits: `fafc605`, `f14d513`, `e561520`, `cd3237e`, `14396ca`, `6c32bbb`, `e895c9c`. `./tasks.sh test` → **231 passed**.
+- ✅ Folder listing merged into shell as read-only Path/name cards with saved view overlay + durable virtual notes (`build_folder_scene`, `source_path`, atomic/backward-compatible persistence). Commits: `fafc605`–`e895c9c`. `./tasks.sh test` → **231 passed**.
 
 ## Completed — Plan 3 Task 7 (2026-11-11)
 
