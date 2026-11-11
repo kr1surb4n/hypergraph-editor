@@ -20,6 +20,14 @@ def _applies_to_durable_notes(obj: Any) -> bool:
     return not bool(getattr(obj, "ephemeral", False))
 
 
+# Check that an object is a file or folder that lives in the opened folder.
+def _applies_to_file_backed(obj: Any) -> bool:
+    # Only cards that point at a real file or folder on disk get the path look.
+    if getattr(obj, "source_path", None) is None:
+        return False
+    return getattr(obj, "kind", None) in ("file", "folder")
+
+
 # The plain card look that any object can fall back to.
 FALLBACK_SPEC = RepresentationSpec(
     id="fallback",
@@ -42,11 +50,25 @@ VIRTUAL_NOTE_SPEC = RepresentationSpec(
 )
 
 
+# The look that shows a file or folder together with its path inside the opened folder.
+PATH_NAME_SPEC = RepresentationSpec(
+    id="path_name",
+    label="Path/name",
+    applicable=_applies_to_file_backed,
+    priority=10,
+    view_kind="path_name",
+)
+
+
 # Build a fresh registry that holds the representations the demo shell ships with.
 def default_registry() -> RepresentationRegistry:
     registry = RepresentationRegistry()
     registry.register(FALLBACK_SPEC)
     registry.register(VIRTUAL_NOTE_SPEC)
+    registry.register(PATH_NAME_SPEC)
     # Notes are drawn as virtual notes unless the user picks another representation.
     registry.set_context_default("note", "virtual_note")
+    # File-backed file and folder cards are drawn with their path/name by default.
+    registry.set_context_default("file", "path_name")
+    registry.set_context_default("folder", "path_name")
     return registry

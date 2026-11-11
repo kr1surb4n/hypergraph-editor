@@ -225,6 +225,17 @@ def test_default_registry_resolves_virtual_note_for_note_card():
     assert [spec.id for spec in registry.applicable_for(card)] == ["virtual_note", "fallback"]
 
 
+# Check that file-backed file and folder cards resolve to the path/name representation by default.
+def test_default_registry_resolves_path_name_for_file_backed_cards():
+    registry = default_registry()
+    file_card = SceneCard("fs:a.txt", 0, 0, 160, 80, label="a.txt", kind="file", source_path="a.txt")
+    folder_card = SceneCard("fs:docs", 0, 0, 160, 80, label="docs", kind="folder", source_path="docs")
+    assert registry.resolve_default(file_card).id == "path_name"
+    assert registry.resolve_default(folder_card).id == "path_name"
+    note = SceneCard("n1", 0, 0, 160, 80, label="Note", kind="note", representation_id="virtual_note")
+    assert registry.resolve_default(note).id == "virtual_note"
+
+
 # Check that a card of another kind falls back to the plain card representation.
 def test_default_registry_resolves_fallback_for_other_kinds():
     card = SceneCard("f1", 0, 0, 100, 50, label="File", kind="file")
