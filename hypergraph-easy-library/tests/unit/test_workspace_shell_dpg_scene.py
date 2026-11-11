@@ -69,6 +69,64 @@ def test_scene_card_defaults_source_path_to_none():
     assert card.source_path is None
 
 
+# Check that a resize preview changes the effective size without touching the committed card size.
+def test_scene_resize_preview_does_not_mutate_committed_size():
+    card = SceneCard(placement_id="n1", x=10, y=20, w=160, h=80, kind="note")
+    scene = Scene(cards=[card])
+
+    scene.set_resize_preview("n1", dw=40, dh=30)
+
+    assert (card.w, card.h) == (160, 80)
+    assert scene.effective_size("n1") == (200, 110)
+
+    scene.clear_resize_preview("n1")
+    assert scene.effective_size("n1") == (160, 80)
+
+
+# Check that a card without an active resize preview reports its committed size.
+def test_scene_effective_size_uses_committed_size_without_preview():
+    card = SceneCard(placement_id="n1", x=0, y=0, w=160, h=80, kind="note")
+    scene = Scene(cards=[card])
+
+    assert scene.effective_size("n1") == (160, 80)
+
+
+# Check that clearing every resize preview restores all cards to their committed sizes.
+def test_scene_clear_resize_preview_without_id_clears_all_previews():
+    first = SceneCard(placement_id="n1", x=0, y=0, w=160, h=80, kind="note")
+    second = SceneCard(placement_id="n2", x=200, y=0, w=160, h=80, kind="note")
+    scene = Scene(cards=[first, second])
+
+    scene.set_resize_preview("n1", dw=10, dh=10)
+    scene.set_resize_preview("n2", dw=20, dh=20)
+
+    scene.clear_resize_preview()
+
+    assert scene.effective_size("n1") == (160, 80)
+    assert scene.effective_size("n2") == (160, 80)
+
+
+# Check that drag and resize previews can be active at the same time without interfering.
+def test_scene_drag_and_resize_previews_are_independent():
+    card = SceneCard(placement_id="n1", x=10, y=20, w=160, h=80, kind="note")
+    scene = Scene(cards=[card])
+
+    scene.set_drag_preview("n1", dx=5, dy=6)
+    scene.set_resize_preview("n1", dw=40, dh=30)
+
+    assert scene.effective_position("n1") == (15, 26)
+    assert scene.effective_size("n1") == (200, 110)
+    assert (card.x, card.y, card.w, card.h) == (10, 20, 160, 80)
+
+
+# Check that asking for the effective size of a missing placement reports the problem clearly.
+def test_scene_effective_size_raises_for_unknown_placement():
+    scene = Scene(cards=[])
+
+    with pytest.raises(KeyError):
+        scene.effective_size("missing")
+
+
 # Check that a missing placement can be looked up without raising an error.
 def test_scene_find_card_returns_none_for_unknown_placement():
     scene = Scene(cards=[SceneCard(placement_id="p1", x=0, y=0, w=10, h=10)])

@@ -1,4 +1,4 @@
-# UI-free scene records for renderable cards, selection, and transient drag previews.
+# UI-free scene records for renderable cards, selection, and transient drag/resize previews.
 
 from __future__ import annotations
 
@@ -31,6 +31,7 @@ class Scene:
     # Hold the cards to render and any transient preview state for interactions.
     cards: list[SceneCard] = field(default_factory=list)
     _drag_preview: dict[str, tuple[float, float]] = field(default_factory=dict, init=False, repr=False)
+    _resize_preview: dict[str, tuple[float, float]] = field(default_factory=dict, init=False, repr=False)
 
     # Record a temporary drag offset for a card without changing its committed position.
     def set_drag_preview(self, placement_id: str, dx: float, dy: float) -> None:
@@ -48,6 +49,23 @@ class Scene:
         card = self.card_by_id(placement_id)
         dx, dy = self._drag_preview.get(placement_id, (0.0, 0.0))
         return (card.x + dx, card.y + dy)
+
+    # Record a temporary size delta for a card without changing its committed size.
+    def set_resize_preview(self, placement_id: str, dw: float, dh: float) -> None:
+        self._resize_preview[placement_id] = (dw, dh)
+
+    # Remove any temporary size delta for a card, or for every card when no id is given.
+    def clear_resize_preview(self, placement_id: str | None = None) -> None:
+        if placement_id is None:
+            self._resize_preview.clear()
+        else:
+            self._resize_preview.pop(placement_id, None)
+
+    # Return the card's world size including any active resize preview delta.
+    def effective_size(self, placement_id: str) -> tuple[float, float]:
+        card = self.card_by_id(placement_id)
+        dw, dh = self._resize_preview.get(placement_id, (0.0, 0.0))
+        return (card.w + dw, card.h + dh)
 
     # Find a card by its placement id, or return None when the placement is unknown.
     def find_card(self, placement_id: str) -> SceneCard | None:
