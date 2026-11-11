@@ -2,6 +2,12 @@
 
 Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
+## Completed — Plan 3 Task 7 (2026-11-11)
+
+- ✅ Verification: `./tasks.sh test-unit` → 206 passed, 10 acceptance-deselected; `./tasks.sh test` → **216 passed** (all green, no failures).
+- ✅ Coupling checks: no `node_editor` usage left in `workspace_shell_dpg` (prose mentions cleaned); no `dearpygui` import in pure modules; fresh-interpreter import check clean.
+- ✅ Minimal exports added and covered by public-surface tests: core representation contracts/command factory; shell menu/persistence/defaults helpers.
+
 ## Completed — Plan 3 Task 6 (2026-11-11)
 
 - ✅ Tutorial `docs/tutorials/extending-representations.md`: contracts → registry → menu → command dispatch → drawlist view hints → `.canvas` persistence, with a "Task" representation worked example; every API name checked against the implementation.
