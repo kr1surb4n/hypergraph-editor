@@ -2,19 +2,23 @@
 
 Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
-**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` + `docs/superpowers/specs/2026-11-11-plan-3-notes-edit-resize-design.md` + `docs/superpowers/specs/2026-11-11-mime-preview-design.md` (branch `secondary-main` @ `dd03ef8`, 296 tests passing; MIME-aware Preview slice complete).
+**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` + `docs/superpowers/specs/2026-11-11-plan-3-notes-edit-resize-design.md` + `docs/superpowers/specs/2026-11-11-mime-preview-design.md` + `docs/superpowers/specs/2026-11-12-canvas-portal-scaffolding-design.md` (branch `secondary-main` @ `2008766`, 304 tests passing; canvas/portal scaffolding model/persistence-only complete).
 
 ## Next (pick one, step by step)
 
 - **1. Image display representation (read-only) — recommended**
   - Render supported images as a read-only representation. Start with brainstorm/design → approve → plan → implement.
 - **2. Properties/attributes representation (read-only first)** — metadata view (size/type/mtime/path).
-- **3. Canvas/portal placeholder** — nested canvas/portal scaffolding.
-- **4. Ephemeral helper UX** — clearer non-persisted helpers in UI.
+- **3. Ephemeral helper UX** — clearer non-persisted helpers in UI.
+- **4. Canvas/portal UI/behavior (deferred follow-ups)** — portal frame rendering, enter/open-in-place navigation, breadcrumbs, proxy resolution/mirroring, mutability enforcement/gates UI, cycle detection/guards, copy-on-write, and portal Dispatcher commands/menu actions (scaffolding/model+persistence done).
 
 ## Completed — MIME-aware Preview representation (2026-11-11)
 
 - ✅ Read-only MIME-aware `preview` representation for file-backed file/folder cards (`PREVIEW_SPEC`, `default_registry`), pure helper `workspace_shell_dpg.preview` (stdlib `mimetypes` + no-NUL UTF-8 sniff for unknown MIME, UTF-8 `errors="replace"`, cap 16 KB/200 lines with `… (truncated)`), adapter render via wrapped/clipped layout and session cache keyed by `(path, mtime_ns, size, 16384, 200)`. Filesystem read-only; preview content never persisted. Commits: `29134f3`, `be596ca`, `dd03ef8`. `./tasks.sh test` → **296 passed** (manual DPG UI smoke not run).
+
+## Completed — Canvas/portal placeholder scaffolding (2026-11-12)
+
+- ✅ Model/persistence-only scaffolding (Approach B): pure `workspace_core.canvas` contracts (`CanvasDocument`, `PortalPlacement`, `ProxyReference`, mode/mutability placeholders, nesting representable with no cycle guards) + v3 shell envelope (`ShellCanvasData`: `canvas`/`scene`/`portals`/`proxies`) with v1/v2 normalization and non-lossy round-trip; always writes v3 while preserving existing v1/v2 card behavior and never resurrecting ephemeral helpers. Adapter load/save threads the envelope so loaded portals/proxies persist unchanged; renderer/behavior unchanged, no portal UI/navigation, no proxy resolution/mirroring, no mutability enforcement/gates, no cycle detection/guards, no copy-on-write, no new Dispatcher commands or portal menu actions. Commits: `c29ac96`, `a75f020`, `81af7b0`, `2008766`. `./tasks.sh test` → **304 passed**.
 
 ## Completed — Step 1A: virtual notes add/edit/view-full + resize/reflow (2026-11-11)
 
