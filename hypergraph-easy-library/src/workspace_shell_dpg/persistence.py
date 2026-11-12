@@ -6,7 +6,9 @@ import json
 import os
 import tempfile
 from pathlib import Path
+from typing import Any
 
+from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.scene import Scene, SceneCard
 
 # The namespaced folder that holds this shell's canvas sidecar.
@@ -14,9 +16,9 @@ SIDECAR_DIR = ".canvas"
 # The versioned document name for the shell canvas sidecar.
 DOC_NAME = "shell_canvas.json"
 # The document version this persistence layer writes for new shell canvas saves.
-VERSION = 2
+VERSION = 3
 # Older sidecar versions this layer still reads, so saved virtual notes keep loading after an upgrade.
-SUPPORTED_VERSIONS = (1, 2)
+SUPPORTED_VERSIONS = (1, 2, 3)
 
 
 # Turn one durable scene card into a plain dictionary for the versioned canvas document.
@@ -72,15 +74,45 @@ def _card_from_dict(record: dict) -> SceneCard | None:
     )
 
 
-# Write the scene into the versioned shell canvas sidecar, atomically, keeping durable cards only.
-def save_shell_canvas(folder: Path, scene: Scene) -> None:
+# Build a minimal canvas document for a folder-backed canvas when none is saved.
+def _minimal_canvas(folder: Path) -> dict[str, Any]:
+    # Use the folder as the stable source context for this canvas.
+    folder_path = str(Path(folder))
+    return {
+        "canvas_id": folder_path,
+        "source": folder_path,
+        "title": Path(folder).name,
+    }
+
+
+# Copy a persisted list section so callers get plain JSON-safe records.
+def _copy_records(value: Any) -> list[dict[str, Any]]:
+    # Missing or non-list sections normalize to an empty list.
+    if not isinstance(value, list):
+        return []
+    # Copy each record mapping so the loaded data stays independent of the raw document.
+    records: list[dict[str, Any]] = []
+    for item in value:
+        if isinstance(item, dict):
+            records.append(dict(item))
+    return records
+
+
+# Write the shell canvas data into the versioned sidecar, atomically, keeping durable cards only.
+def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
+    # Accept a bare scene for compatibility and wrap it in default canvas data.
+    if isinstance(data, Scene):
+        data = ShellCanvasData(canvas=_minimal_canvas(folder), scene=data)
     # Save into the canvas sidecar folder, creating it when the folder is fresh.
     sidecar = Path(folder) / SIDECAR_DIR
     sidecar.mkdir(parents=True, exist_ok=True)
     # Only durable cards are written, so ephemeral helpers never reach the file.
     document = {
         "version": VERSION,
-        "cards": [_card_to_dict(card) for card in scene.durable_cards()],
+        "canvas": data.canvas if data.canvas is not None else _minimal_canvas(folder),
+        "cards": [_card_to_dict(card) for card in data.scene.durable_cards()],
+        "portals": list(data.portals),
+        "proxies": list(data.proxies),
     }
     target = sidecar / DOC_NAME
     # Write the finished document to a temp file first, then swap it in one step.
@@ -96,12 +128,12 @@ def save_shell_canvas(folder: Path, scene: Scene) -> None:
         raise
 
 
-# Read the versioned shell canvas sidecar back into a scene, or an empty scene when absent.
-def load_shell_canvas(folder: Path) -> Scene:
+# Read the versioned shell canvas sidecar back into canvas data, or empty data when absent.
+def load_shell_canvas(folder: Path) -> ShellCanvasData:
     path = Path(folder) / SIDECAR_DIR / DOC_NAME
-    # A folder without a sidecar has no saved shell canvas yet, so start empty.
+    # A folder without a sidecar has no saved shell canvas yet, so start with minimal canvas data.
     if not path.is_file():
-        return Scene()
+        return ShellCanvasData(canvas=_minimal_canvas(folder), scene=Scene(), portals=[], proxies=[])
     document = json.loads(path.read_text(encoding="utf-8"))
     # Read sidecars from older or current versions so saved virtual notes keep loading.
     raw_version = document.get("version")
@@ -121,4 +153,11 @@ def load_shell_canvas(folder: Path) -> Scene:
         card = _card_from_dict(record)
         if card is not None:
             scene.cards.append(card)
-    return scene
+    # Synthesize a minimal canvas for older sidecars or documents missing a canvas section.
+    canvas = document.get("canvas")
+    if canvas is None:
+        canvas = _minimal_canvas(folder)
+    # Normalize missing portal and proxy sections to empty lists.
+    portals = _copy_records(document.get("portals"))
+    proxies = _copy_records(document.get("proxies"))
+    return ShellCanvasData(canvas=canvas, scene=scene, portals=portals, proxies=proxies)
