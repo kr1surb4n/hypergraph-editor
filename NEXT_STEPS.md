@@ -2,19 +2,21 @@
 
 Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
-**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` + `docs/superpowers/specs/2026-11-11-plan-3-notes-edit-resize-design.md` + `docs/superpowers/specs/2026-11-11-mime-preview-design.md` + `docs/superpowers/specs/2026-11-12-canvas-portal-scaffolding-design.md` (branch `secondary-main` @ `2008766`, 304 tests passing; canvas/portal scaffolding model/persistence-only complete).
+**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` + `docs/superpowers/specs/2026-11-11-plan-3-notes-edit-resize-design.md` + `docs/superpowers/specs/2026-11-11-mime-preview-design.md` + `docs/superpowers/specs/2026-11-12-canvas-portal-scaffolding-design.md` + `docs/superpowers/specs/2026-11-12-image-display-design.md` (branch `secondary-main` @ `42da7af`, 318 tests passing; image display representation complete).
 
 ## Next (pick one, step by step)
 
-- **1. Image display representation (read-only) — recommended**
-  - Render supported images as a read-only representation. Start with brainstorm/design → approve → plan → implement.
-- **2. Properties/attributes representation (read-only first)** — metadata view (size/type/mtime/path).
-- **3. Ephemeral helper UX** — clearer non-persisted helpers in UI.
-- **4. Canvas/portal UI/behavior (deferred follow-ups)** — portal frame rendering, enter/open-in-place navigation, breadcrumbs, proxy resolution/mirroring, mutability enforcement/gates UI, cycle detection/guards, copy-on-write, and portal Dispatcher commands/menu actions (scaffolding/model+persistence done).
+- **1. Properties/attributes representation (read-only first) — recommended** — metadata view (size/type/mtime/path).
+- **2. Ephemeral helper UX** — clearer non-persisted helpers in UI.
+- **3. Canvas/portal UI/behavior (deferred follow-ups)** — portal frame rendering, enter/open-in-place navigation, breadcrumbs, proxy resolution/mirroring, mutability enforcement/gates UI, cycle detection/guards, copy-on-write, and portal Dispatcher commands/menu actions (scaffolding/model+persistence done).
 
 ## Completed — MIME-aware Preview representation (2026-11-11)
 
 - ✅ Read-only MIME-aware `preview` representation for file-backed file/folder cards (`PREVIEW_SPEC`, `default_registry`), pure helper `workspace_shell_dpg.preview` (stdlib `mimetypes` + no-NUL UTF-8 sniff for unknown MIME, UTF-8 `errors="replace"`, cap 16 KB/200 lines with `… (truncated)`), adapter render via wrapped/clipped layout and session cache keyed by `(path, mtime_ns, size, 16384, 200)`. Filesystem read-only; preview content never persisted. Commits: `29134f3`, `be596ca`, `dd03ef8`. `./tasks.sh test` → **296 passed** (manual DPG UI smoke not run).
+
+## Completed — Image display representation (2026-11-12)
+
+- ✅ Read-only `image` representation (`IMAGE_SPEC`, id `image`, label "Image") for image-candidate file-backed files via existing `set_representation`/persistence (defaults unchanged). Pure `workspace_shell_dpg.image_preview` detects/decodes raster **png, jpg/jpeg, gif (static first frame), webp, bmp** with Pillow and renders **SVG best-effort** when a supported renderer is available, computes cover/fill UVs (aspect-preserving crop), and returns clear in-card fallback lines when unavailable/unreadable/unsupported/decode-failed or no SVG renderer. Adapter caches decoded textures by `(resolved_path_str, mtime_ns, size)`, draws with `draw_image`/cover UVs, recomputes UVs/draw rect on resize/zoom without re-decode, and replaces/deletes superseded textures (session scope). Filesystem read-only; decoded pixels/textures never persisted; no new Dispatcher commands. Commits: `1abc18a`, `bb85332`, `f0c82b0`, `42da7af`. `./tasks.sh test` → **318 passed** (manual DPG UI smoke not run).
 
 ## Completed — Canvas/portal placeholder scaffolding (2026-11-12)
 
