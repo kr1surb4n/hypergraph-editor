@@ -19,6 +19,7 @@ from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.folder_scene import build_folder_scene
 from workspace_shell_dpg.gestures import DragGesture, ResizeGesture
 from workspace_shell_dpg.hittest import hit_test, hit_test_resize_handle, select_only
+from workspace_shell_dpg.image_preview import cover_uv, decode_image_for_card, image_fallback_lines
 from workspace_shell_dpg.menu import (
     DEFAULT_NOTE_H,
     DEFAULT_NOTE_W,
@@ -47,6 +48,9 @@ NOTE_FONT_SIZE = 14
 # Padding inside a card used when laying out wrapped note text.
 NOTE_PADDING = 8
 
+# Texture registry tag that owns uploaded image textures for the session.
+IMAGE_TEXTURE_REGISTRY_TAG = "image_texture_registry"
+
 # Cached Pillow font used for measuring and laying out note text.
 _NOTE_FONT = None
 
@@ -57,6 +61,103 @@ def _note_font():
     if _NOTE_FONT is None:
         _NOTE_FONT = load_note_font(NOTE_FONT_SIZE)
     return _NOTE_FONT
+
+
+# Build the file version cache key for a source image, or None when the file cannot be read.
+def _image_cache_key(folder: Path, source_path: str | None) -> tuple[str, int, int] | None:
+    # Resolve the source path inside the opened folder so cache identity matches the rendered file.
+    if not source_path:
+        return None
+    try:
+        resolved = (folder / source_path).resolve()
+        st = resolved.stat()
+    except OSError:
+        # Missing or unreadable files cannot be keyed, so the caller must render a fallback.
+        return None
+    # Include path, mtime, and size so changed files reload while unchanged files reuse textures.
+    return (str(resolved), st.st_mtime_ns, st.st_size)
+
+
+# Remove one cached image texture entry and delete its uploaded texture item when present.
+def _delete_image_texture_entry(image_cache: dict, key: tuple[str, int, int]) -> None:
+    textures = image_cache.get("textures", {})
+    entry = textures.pop(key, None)
+    if not entry:
+        return
+    tag = entry.get("tag")
+    # Delete the old texture item so superseded uploads do not leak in the session registry.
+    if tag and dpg.does_item_exist(tag):
+        dpg.delete_item(tag)
+
+
+# Return the cached texture and image size for a card, decoding and uploading on a cache miss or change.
+def _ensure_image_texture(
+    image_cache: dict,
+    folder: Path,
+    card: SceneCard,
+) -> tuple[str | None, int | None, int | None, str | None]:
+    textures = image_cache.setdefault("textures", {})
+    placement_keys = image_cache.setdefault("placement_keys", {})
+    key = _image_cache_key(folder, card.source_path)
+    old_key = placement_keys.get(card.placement_id)
+
+    # Drop a previously uploaded texture when this card now points at a different file version.
+    if old_key is not None and old_key != key:
+        old_entry = textures.get(old_key)
+        if old_entry is not None:
+            old_entry["refs"] = max(0, int(old_entry.get("refs", 1)) - 1)
+            # Delete the superseded texture once no card in the session still uses it.
+            if old_entry["refs"] == 0:
+                _delete_image_texture_entry(image_cache, old_key)
+        placement_keys.pop(card.placement_id, None)
+
+    # Report a read fallback when the source file has no usable version key.
+    if key is None:
+        return None, None, None, "Cannot read file"
+
+    # Reuse an already uploaded texture for the same file version without re-decoding on resize or zoom.
+    entry = textures.get(key)
+    if entry and dpg.does_item_exist(entry.get("tag", "")):
+        if old_key != key:
+            entry["refs"] = int(entry.get("refs", 0)) + 1
+            placement_keys[card.placement_id] = key
+        return entry["tag"], entry["w"], entry["h"], None
+
+    # Decode pixels only when the file version is not already cached as an uploaded texture.
+    rgba, w, h, reason = decode_image_for_card(folder, card.source_path, card.kind or "file")
+    if rgba is None or w is None or h is None:
+        # Clear any stale texture state for this key so failed decodes do not reuse bad uploads.
+        _delete_image_texture_entry(image_cache, key)
+        placement_keys.pop(card.placement_id, None)
+        return None, None, None, reason or "Decode error"
+
+    # Upload decoded pixels as a static texture owned by the session image registry.
+    tag = f"img_tex_{uuid.uuid4().hex}"
+    dpg.add_static_texture(
+        w,
+        h,
+        default_value=rgba,
+        parent=IMAGE_TEXTURE_REGISTRY_TAG,
+        tag=tag,
+    )
+    textures[key] = {"tag": tag, "w": w, "h": h, "refs": 1}
+    placement_keys[card.placement_id] = key
+    return tag, w, h, None
+
+
+# Draw wrapped fallback message lines inside a card using the same text layout as notes and previews.
+def _draw_card_text_lines(drawlist: str, font, x1: float, y1: float, w: float, h: float, zoom: float, text: str) -> None:
+    # Lay out text in screen pixels so wrapping and clipping follow the card size at the current zoom.
+    pad = NOTE_PADDING * zoom
+    inner_w = max(1, int((w * zoom) - 2 * pad))
+    inner_h = max(1, int((h * zoom) - 2 * pad))
+    wrapped = layout_note_text(text, inner_w, inner_h, font, line_spacing=4)
+    line_y = y1 + pad
+    # Draw each wrapped line; layout already clips to the available height.
+    for line in wrapped:
+        dpg.draw_text((x1 + pad, line_y), line, color=(240, 240, 240, 255), size=NOTE_FONT_SIZE, parent=drawlist)
+        # Advance by the drawn line height plus spacing in screen pixels.
+        line_y += NOTE_FONT_SIZE + 4
 
 
 # Decide whether a card should be drawn as a virtual note with wrapped body text.
@@ -200,6 +301,7 @@ def render(
     drawlist: str,
     folder: Path | None = None,
     preview_cache: dict | None = None,
+    image_cache: dict | None = None,
 ) -> None:
     dpg.delete_item(drawlist, children_only=True)
     font = _note_font()
@@ -212,8 +314,22 @@ def render(
         border = (255, 220, 120, 255) if card.selected else (180, 180, 190, 255)
         dpg.draw_rectangle((x1, y1), (x2, y2), color=border, fill=fill, thickness=2, parent=drawlist)
 
+        # Draw image cards from the cached texture or show a clear fallback when the image is unavailable.
+        if card.representation_id == "image" and folder is not None and image_cache is not None:
+            tag, iw, ih, reason = _ensure_image_texture(image_cache, folder, card)
+            target_w = x2 - x1
+            target_h = y2 - y1
+            uv = None
+            # Compute cover UVs from the current draw rect so resize and zoom reflow without re-decoding.
+            if tag is not None and iw is not None and ih is not None and target_w > 0 and target_h > 0:
+                uv = cover_uv(iw, ih, target_w, target_h)
+            if tag is not None and uv is not None:
+                dpg.draw_image(tag, (x1, y1), (x2, y2), uv_min=(uv[0], uv[1]), uv_max=(uv[2], uv[3]), parent=drawlist)
+            else:
+                fallback_text = "\n".join(image_fallback_lines(reason))
+                _draw_card_text_lines(drawlist, font, x1, y1, w, h, camera.zoom, fallback_text)
         # Draw preview cards as wrapped, clipped content lines read through the capped preview cache.
-        if card.representation_id == "preview" and folder is not None and preview_cache is not None:
+        elif card.representation_id == "preview" and folder is not None and preview_cache is not None:
             # Resolve and cache preview text by file identity so unchanged files are not reread on redraw.
             lines = cached_preview_lines_for_card(
                 preview_cache,
@@ -224,31 +340,11 @@ def render(
                 max_lines=DEFAULT_PREVIEW_MAX_LINES,
             )
             text = "\n".join(lines) if lines else ""
-            # Lay out text in screen pixels so wrapping and clipping follow the card size at the current zoom.
-            pad = NOTE_PADDING * camera.zoom
-            inner_w = max(1, int((w * camera.zoom) - 2 * pad))
-            inner_h = max(1, int((h * camera.zoom) - 2 * pad))
-            wrapped = layout_note_text(text, inner_w, inner_h, font, line_spacing=4)
-            line_y = y1 + pad
-            # Draw each wrapped line; layout already clips to the available height.
-            for line in wrapped:
-                dpg.draw_text((x1 + pad, line_y), line, color=(240, 240, 240, 255), size=NOTE_FONT_SIZE, parent=drawlist)
-                # Advance by the drawn line height plus spacing in screen pixels.
-                line_y += NOTE_FONT_SIZE + 4
+            _draw_card_text_lines(drawlist, font, x1, y1, w, h, camera.zoom, text)
         # Draw note content as wrapped, clipped text; draw other cards as a single label line.
         elif _is_note_card(card):
             text = card.note_text or NOTE_PLACEHOLDER
-            # Lay out text in screen pixels so wrapping matches the drawn font size at the current zoom.
-            pad = NOTE_PADDING * camera.zoom
-            inner_w = max(1, int((w * camera.zoom) - 2 * pad))
-            inner_h = max(1, int((h * camera.zoom) - 2 * pad))
-            lines = layout_note_text(text, inner_w, inner_h, font, line_spacing=4)
-            line_y = y1 + pad
-            # Draw each wrapped line; layout already clips to the available height.
-            for line in lines:
-                dpg.draw_text((x1 + pad, line_y), line, color=(240, 240, 240, 255), size=NOTE_FONT_SIZE, parent=drawlist)
-                # Advance by the drawn line height plus spacing in screen pixels.
-                line_y += NOTE_FONT_SIZE + 4
+            _draw_card_text_lines(drawlist, font, x1, y1, w, h, camera.zoom, text)
         else:
             label = card.label or card.source_path or card.placement_id
             dpg.draw_text((x1 + 8, y1 + 8), label, color=(240, 240, 240, 255), size=16, parent=drawlist)
@@ -287,13 +383,24 @@ def main(cli_arg: str | None = None) -> int:
         "proxies": loaded.proxies,
         # Cache preview lines by file identity so unchanged files are not reread on every redraw.
         "preview_cache": {},
+        # Cache uploaded image textures by file version for the current session.
+        "image_cache": {},
     }
 
     dpg.create_context()
+    # Create a texture registry to hold uploaded image textures for image card rendering.
+    dpg.add_texture_registry(tag=IMAGE_TEXTURE_REGISTRY_TAG)
 
     # Redraw the canvas contents after state or view changes.
     def redraw():
-        render(scene, camera, "canvas_drawlist", state["folder"], state["preview_cache"])
+        render(
+            scene,
+            camera,
+            "canvas_drawlist",
+            state["folder"],
+            state["preview_cache"],
+            state["image_cache"],
+        )
 
     # Persist the durable scene into the canvas sidecar after a committed change.
     def persist_now() -> None:
