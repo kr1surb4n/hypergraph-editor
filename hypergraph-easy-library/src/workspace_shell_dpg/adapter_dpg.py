@@ -15,6 +15,7 @@ from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
 from workspace_core.representations import ActionDescriptor
 from workspace_shell_dpg.camera import Camera
+from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.folder_scene import build_folder_scene
 from workspace_shell_dpg.gestures import DragGesture, ResizeGesture
 from workspace_shell_dpg.hittest import hit_test, hit_test_resize_handle, select_only
@@ -186,8 +187,10 @@ def demo_scene() -> Scene:
 
 # Build the startup scene from the opened folder, merging its read-only listing with saved view state.
 def initial_scene(folder: Path) -> Scene:
+    # Load the saved canvas data and merge only the card scene with the current folder listing.
+    loaded = load_shell_canvas(folder)
     # The folder listing supplies real file/folder cards; the saved sidecar restores view state and virtual notes.
-    return build_folder_scene(folder, load_shell_canvas(folder))
+    return build_folder_scene(folder, loaded.scene)
 
 
 # Redraw all scene cards onto the drawlist using the current camera transform.
@@ -256,8 +259,10 @@ def main(cli_arg: str | None = None) -> int:
     # Resolve the canvas folder the shell reads and writes its sidecar into.
     folder = resolve_folder(cli_arg, os.environ, Path.cwd())
 
-    # Build the startup scene from the opened folder, merging its listing with saved view state.
-    scene = initial_scene(folder)
+    # Load the saved canvas envelope so portals and proxies can round-trip unchanged through this session.
+    loaded = load_shell_canvas(folder)
+    # Build the startup scene from the opened folder, merging its listing with saved card view state.
+    scene = build_folder_scene(folder, loaded.scene)
 
     camera = Camera()
     history = History()
@@ -276,6 +281,10 @@ def main(cli_arg: str | None = None) -> int:
         "edit_tag": "note_edit_window",
         "folder": folder,
         "registry": registry,
+        # Keep the loaded canvas document and unrendered records so saves can write them back unchanged.
+        "canvas_doc": loaded.canvas,
+        "portals": loaded.portals,
+        "proxies": loaded.proxies,
         # Cache preview lines by file identity so unchanged files are not reread on every redraw.
         "preview_cache": {},
     }
@@ -288,7 +297,16 @@ def main(cli_arg: str | None = None) -> int:
 
     # Persist the durable scene into the canvas sidecar after a committed change.
     def persist_now() -> None:
-        save_shell_canvas(state["folder"], scene)
+        # Write the full canvas envelope back so loaded portals and proxies round-trip unchanged.
+        save_shell_canvas(
+            state["folder"],
+            ShellCanvasData(
+                canvas=state.get("canvas_doc"),
+                scene=scene,
+                portals=list(state.get("portals") or []),
+                proxies=list(state.get("proxies") or []),
+            ),
+        )
 
     # Show a read-only info window for one card, built from that card's fields.
     def show_inspect(card: SceneCard) -> None:
