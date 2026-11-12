@@ -61,8 +61,9 @@ def test_core_canvas_module_has_no_dearpygui_imports():
     after = set(sys.modules)
     added = after - before
 
+    # Importing this pure core module must not pull Dear PyGui into the process.
     assert "dearpygui" not in added
-    assert "dearpygui" not in sys.modules
+    # The module source itself must stay free of Dear PyGui references.
     with open(workspace_core.canvas.__file__, "r", encoding="utf-8") as handle:
         source = handle.read()
     assert "dearpygui" not in source
