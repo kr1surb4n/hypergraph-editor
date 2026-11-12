@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from workspace_core.representations import RepresentationRegistry, RepresentationSpec
+from workspace_shell_dpg.image_preview import is_image_candidate
 
 
 # Accept any object, used when a representation fits everything at all.
@@ -26,6 +27,15 @@ def _applies_to_file_backed(obj: Any) -> bool:
     if not getattr(obj, "source_path", None):
         return False
     return getattr(obj, "kind", None) in ("file", "folder")
+
+
+# Check that an object is a file-backed image file that can be shown as an image.
+def _applies_to_image_files(obj: Any) -> bool:
+    # Only file cards with a source path can point at an image on disk.
+    if getattr(obj, "kind", None) != "file" or not getattr(obj, "source_path", None):
+        return False
+    # Accept only supported image candidates so Image is not offered for other files.
+    return is_image_candidate(getattr(obj, "source_path", None), getattr(obj, "kind", None))
 
 
 # The plain card look that any object can fall back to.
@@ -71,6 +81,18 @@ PREVIEW_SPEC = RepresentationSpec(
 )
 
 
+# The look that shows a file-backed image file as a picture in the card.
+IMAGE_SPEC = RepresentationSpec(
+    id="image",
+    label="Image",
+    applicable=_applies_to_image_files,
+    priority=10,
+    is_fallback=False,
+    view_kind="image",
+    content_hint="source_path",
+)
+
+
 # Build a fresh registry that holds the representations the demo shell ships with.
 def default_registry() -> RepresentationRegistry:
     registry = RepresentationRegistry()
@@ -78,6 +100,7 @@ def default_registry() -> RepresentationRegistry:
     registry.register(VIRTUAL_NOTE_SPEC)
     registry.register(PATH_NAME_SPEC)
     registry.register(PREVIEW_SPEC)
+    registry.register(IMAGE_SPEC)
     # Notes are drawn as virtual notes unless the user picks another representation.
     registry.set_context_default("note", "virtual_note")
     # File-backed file and folder cards are drawn with their path/name by default.

@@ -327,3 +327,102 @@ def test_represent_as_menu_does_not_offer_preview_for_notes_without_source_path(
 
     assert "Preview" not in plain_labels
     assert "Preview" not in virtual_labels
+
+
+# Check that an image file card offers Image in Represent as and dispatches set_representation.
+def test_represent_as_menu_offers_image_for_image_file_card():
+    card = SceneCard(
+        "fs:photo.png",
+        0,
+        0,
+        160,
+        80,
+        label="photo.png",
+        kind="file",
+        source_path="photo.png",
+        representation_id="path_name",
+    )
+    scene = Scene(cards=[card])
+    dispatcher = Dispatcher(SceneState(scene), history=History())
+    model = build_context_menu(target=card, registry=default_registry())
+
+    submenu = _find_item(model, "Represent as...")
+    assert "Image" in [item.label for item in submenu.items]
+
+    item = _find_subitem(model, "Represent as...", "Image")
+    result = dispatcher.dispatch(item.action.build_command())
+
+    assert result.ok is True
+    assert item.action.build_command().payload == {
+        "placement_id": "fs:photo.png",
+        "representation_id": "image",
+    }
+    assert scene.card_by_id("fs:photo.png").representation_id == "image"
+
+
+# Check that an SVG file card offers Image in the Represent as menu.
+def test_represent_as_menu_offers_image_for_svg_file_card():
+    card = SceneCard(
+        "fs:icon.svg",
+        0,
+        0,
+        160,
+        80,
+        label="icon.svg",
+        kind="file",
+        source_path="icon.svg",
+        representation_id="path_name",
+    )
+    model = build_context_menu(target=card, registry=default_registry())
+
+    submenu = _find_item(model, "Represent as...")
+    assert "Image" in [item.label for item in submenu.items]
+
+
+# Check that folder cards and non-image file cards do not offer Image.
+def test_represent_as_menu_does_not_offer_image_for_folder_or_non_image():
+    folder_card = SceneCard(
+        "fs:docs",
+        0,
+        0,
+        160,
+        80,
+        label="docs",
+        kind="folder",
+        source_path="docs",
+        representation_id="path_name",
+    )
+    text_card = SceneCard(
+        "fs:notes.txt",
+        0,
+        0,
+        160,
+        80,
+        label="notes.txt",
+        kind="file",
+        source_path="notes.txt",
+        representation_id="path_name",
+    )
+
+    folder_labels = [item.label for item in _find_item(build_context_menu(folder_card, default_registry()), "Represent as...").items]
+    text_labels = [item.label for item in _find_item(build_context_menu(text_card, default_registry()), "Represent as...").items]
+
+    assert "Image" not in folder_labels
+    assert "Image" not in text_labels
+
+
+# Check that image file cards still resolve to the path/name representation by default.
+def test_default_registry_resolves_file_cards_to_path_name_not_image():
+    registry = default_registry()
+    card = SceneCard(
+        "fs:photo.png",
+        0,
+        0,
+        160,
+        80,
+        label="photo.png",
+        kind="file",
+        source_path="photo.png",
+    )
+
+    assert registry.resolve_default(card).id == "path_name"
