@@ -2,13 +2,13 @@
 
 Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
-**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` + `docs/superpowers/specs/2026-11-11-plan-3-notes-edit-resize-design.md` + `docs/superpowers/specs/2026-11-11-mime-preview-design.md` + `docs/superpowers/specs/2026-11-12-canvas-portal-scaffolding-design.md` + `docs/superpowers/specs/2026-11-12-image-display-design.md` (branch `secondary-main` @ `42da7af`, 318 tests passing; image display representation complete).
+**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` + `docs/superpowers/specs/2026-11-11-plan-3-notes-edit-resize-design.md` + `docs/superpowers/specs/2026-11-11-mime-preview-design.md` + `docs/superpowers/specs/2026-11-12-canvas-portal-scaffolding-design.md` + `docs/superpowers/specs/2026-11-12-image-display-design.md` + `docs/superpowers/specs/2026-11-13-portal-placeholder-frames-design.md` (branch `secondary-main` @ `01dea46`, 339 tests passing; portal placeholder frames complete).
 
 ## Next (pick one, step by step)
 
 - **1. Properties/attributes representation (read-only first) — recommended** — metadata view (size/type/mtime/path).
 - **2. Ephemeral helper UX** — clearer non-persisted helpers in UI.
-- **3. Canvas/portal UI/behavior (deferred follow-ups)** — portal frame rendering, enter/open-in-place navigation, breadcrumbs, proxy resolution/mirroring, mutability enforcement/gates UI, cycle detection/guards, copy-on-write, and portal Dispatcher commands/menu actions (scaffolding/model+persistence done).
+- **3. Canvas/portal UI/behavior (further follow-ups; portal placeholder frames done)** — navigation/enter/open-in-place projection behavior, breadcrumbs, proxy resolution/mirroring, mutability enforcement/gates UI, cycle detection/guards, copy-on-write, target picker, and further portal-specific commands/actions as needed (scaffolding/model+persistence and placeholder frame render/create/select/move/resize + scene-derived `portals[]` persistence done).
 
 ## Completed — MIME-aware Preview representation (2026-11-11)
 
@@ -17,6 +17,10 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 ## Completed — Image display representation (2026-11-12)
 
 - ✅ Read-only `image` representation (`IMAGE_SPEC`, id `image`, label "Image") for image-candidate file-backed files via existing `set_representation`/persistence (defaults unchanged). Pure `workspace_shell_dpg.image_preview` detects/decodes raster **png, jpg/jpeg, gif (static first frame), webp, bmp** with Pillow and renders **SVG best-effort** when a supported renderer is available, computes cover/fill UVs (aspect-preserving crop), and returns clear in-card fallback lines when unavailable/unreadable/unsupported/decode-failed or no SVG renderer. Adapter caches decoded textures by `(resolved_path_str, mtime_ns, size)`, draws with `draw_image`/cover UVs, recomputes UVs/draw rect on resize/zoom without re-decode, and replaces/deletes superseded textures (session scope). Filesystem read-only; decoded pixels/textures never persisted; no new Dispatcher commands. Commits: `1abc18a`, `bb85332`, `f0c82b0`, `42da7af`. `./tasks.sh test` → **318 passed** (manual DPG UI smoke not run).
+
+## Completed — Portal placeholder frames (2026-11-13)
+
+- ✅ Portal placeholder frames sub-slice: durable portal `SceneCard` metadata with folder-merge preservation/copy; persistence maps `portals[]` ↔ portal scene cards (load materializes into scene; save always derives/splits portal cards to `portals[]` only, never `cards[]`, drops stale records) with v1/v2 compatibility and `canvas`/`proxies` unchanged. `add_portal` command/menu (“Add portal placeholder”, defaults `portal:<uuid>`, 200×140, “Portal”, stub target, `open_in_place`, `read_only_linked`) via `SceneState`/adapter (select/persist/redraw, `persist_now` scene-derived). Distinct render branch with clipped/wrapped label + target/mode hints (selection-aware) and read-only Inspect (target/mode/mutability); pure hint helper (DPG-free). Out of scope unchanged: navigation/enter/open-in-place projection, proxy resolution/mirroring, mutability enforcement/gates/copy-on-write, cycle guards, target picker. Commits: `de5b1f7`, `c23248d`, `b32cc4e`, `817f44e`, `01dea46`. `./tasks.sh test` → **339 passed** (manual DPG UI smoke not run).
 
 ## Completed — Canvas/portal placeholder scaffolding (2026-11-12)
 
