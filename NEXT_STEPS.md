@@ -2,13 +2,13 @@
 
 Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
-**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` + `docs/superpowers/specs/2026-11-11-plan-3-notes-edit-resize-design.md` + `docs/superpowers/specs/2026-11-11-mime-preview-design.md` + `docs/superpowers/specs/2026-11-12-canvas-portal-scaffolding-design.md` + `docs/superpowers/specs/2026-11-12-image-display-design.md` + `docs/superpowers/specs/2026-11-13-portal-placeholder-frames-design.md` (branch `secondary-main` @ `01dea46`, 339 tests passing; portal placeholder frames complete).
+**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` + `docs/superpowers/specs/2026-11-11-plan-3-notes-edit-resize-design.md` + `docs/superpowers/specs/2026-11-11-mime-preview-design.md` + `docs/superpowers/specs/2026-11-12-canvas-portal-scaffolding-design.md` + `docs/superpowers/specs/2026-11-12-image-display-design.md` + `docs/superpowers/specs/2026-11-13-portal-placeholder-frames-design.md` + `docs/superpowers/specs/2026-11-14-properties-representation-design.md` (branch `secondary-main`, 350 tests passing; properties/attributes representation complete).
 
 ## Next (pick one, step by step)
 
-- **1. Properties/attributes representation (read-only first) — recommended** — metadata view (size/type/mtime/path).
-- **2. Ephemeral helper UX** — clearer non-persisted helpers in UI.
-- **3. Canvas/portal UI/behavior (further follow-ups; portal placeholder frames done)** — navigation/enter/open-in-place projection behavior, breadcrumbs, proxy resolution/mirroring, mutability enforcement/gates UI, cycle detection/guards, copy-on-write, target picker, and further portal-specific commands/actions as needed (scaffolding/model+persistence and placeholder frame render/create/select/move/resize + scene-derived `portals[]` persistence done).
+- **1. Ephemeral helper UX** — clearer non-persisted helpers in UI.
+- **2. Canvas/portal UI/behavior (further follow-ups; portal placeholder frames done)** — navigation/enter/open-in-place projection behavior, breadcrumbs, proxy resolution/mirroring, mutability enforcement/gates UI, cycle detection/guards, copy-on-write, target picker, and further portal-specific commands/actions as needed (scaffolding/model+persistence and placeholder frame render/create/select/move/resize + scene-derived `portals[]` persistence done).
+- Deferred (keep consistent): **#3 open portal destination**, **#4 local `.canvas` images**. Targeted `editor/` & `hypergraph_easy/*` vs current comparison remains a follow-up as before.
 
 ## Completed — MIME-aware Preview representation (2026-11-11)
 
@@ -17,6 +17,10 @@ Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 ## Completed — Image display representation (2026-11-12)
 
 - ✅ Read-only `image` representation (`IMAGE_SPEC`, id `image`, label "Image") for image-candidate file-backed files via existing `set_representation`/persistence (defaults unchanged). Pure `workspace_shell_dpg.image_preview` detects/decodes raster **png, jpg/jpeg, gif (static first frame), webp, bmp** with Pillow and renders **SVG best-effort** when a supported renderer is available, computes cover/fill UVs (aspect-preserving crop), and returns clear in-card fallback lines when unavailable/unreadable/unsupported/decode-failed or no SVG renderer. Adapter caches decoded textures by `(resolved_path_str, mtime_ns, size)`, draws with `draw_image`/cover UVs, recomputes UVs/draw rect on resize/zoom without re-decode, and replaces/deletes superseded textures (session scope). Filesystem read-only; decoded pixels/textures never persisted; no new Dispatcher commands. Commits: `1abc18a`, `bb85332`, `f0c82b0`, `42da7af`. `./tasks.sh test` → **318 passed** (manual DPG UI smoke not run).
+
+## Completed — Properties/attributes representation (2026-11-13)
+
+- ✅ Read-only `properties` / `properties_raw` representations (ids/labels `Properties` / `Properties (raw)`) for file-backed files/folders via existing `set_representation`/persistence (defaults unchanged), showing Path/Kind-Type/Size/Modified with aligned field sets. Pure helper `workspace_shell_dpg/properties.py` (stdlib metadata/type guessing, no file content reads) formats friendly human/local values vs raw bytes/epoch (folder Size `—` in both). Adapter renders properties as read-only wrapped/clipped text; filesystem read-only. Spec/plan `99bc383`; implementation `ce68b49`, `a8f8b71`, `fcab04a`. `./tasks.sh test` → **350 passed** (manual DPG UI smoke not run).
 
 ## Completed — Portal placeholder frames (2026-11-13)
 
