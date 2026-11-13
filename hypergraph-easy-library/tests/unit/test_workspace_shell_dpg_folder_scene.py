@@ -129,3 +129,74 @@ def test_build_folder_scene_restores_literal_zero_size(tmp_path: Path):
     card = build_folder_scene(tmp_path, saved).card_by_id("fs:a.txt")
 
     assert (card.w, card.h) == (0, 0)
+
+
+# A durable portal card is preserved across a folder merge without being duplicated.
+def test_build_folder_scene_preserves_durable_portal_cards(tmp_path: Path):
+    (tmp_path / "a.txt").write_text("a", encoding="utf-8")
+    portal = {
+        "target": {"id": "stub"},
+        "mode": "open_in_place",
+        "mutability": "read_only_linked",
+        "view_state": {},
+        "extensions": {},
+    }
+    saved = Scene(cards=[
+        SceneCard("fs:a.txt", 1, 2, 160, 80, label="a.txt", kind="file", source_path="a.txt"),
+        SceneCard("n1", 5, 6, 160, 80, label="Note", kind="note", representation_id="virtual_note", note_text="hi"),
+        SceneCard(
+            "portal:u1",
+            30,
+            40,
+            200,
+            140,
+            label="Portal",
+            kind="portal",
+            portal=portal,
+            source_path=None,
+            ephemeral=False,
+        ),
+    ])
+
+    scene = build_folder_scene(tmp_path, saved)
+
+    portal_cards = [card for card in scene.cards if card.placement_id == "portal:u1"]
+    assert len(portal_cards) == 1
+    card = portal_cards[0]
+    assert (card.x, card.y, card.w, card.h) == (30, 40, 200, 140)
+    assert card.label == "Portal"
+    assert card.kind == "portal"
+    assert card.portal == portal
+    assert "fs:a.txt" in {c.placement_id for c in scene.cards}
+    assert "n1" in {c.placement_id for c in scene.cards}
+
+
+# A portal card without a filesystem id or source path is kept as a non-file-backed card.
+def test_build_folder_scene_does_not_treat_portal_as_file_backed(tmp_path: Path):
+    (tmp_path / "a.txt").write_text("a", encoding="utf-8")
+    portal = {
+        "target": {"id": "stub"},
+        "mode": "open_in_place",
+        "mutability": "read_only_linked",
+        "view_state": {},
+        "extensions": {},
+    }
+    saved = Scene(cards=[
+        SceneCard(
+            "portal:u2",
+            11,
+            22,
+            200,
+            140,
+            label="Portal",
+            kind="portal",
+            portal=portal,
+            source_path=None,
+            ephemeral=False,
+        ),
+    ])
+
+    scene = build_folder_scene(tmp_path, saved)
+
+    assert scene.card_by_id("portal:u2").portal == portal
+    assert scene.card_by_id("portal:u2").kind == "portal"

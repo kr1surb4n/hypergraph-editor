@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from typing import Any
 
 
 @dataclass
@@ -24,6 +25,8 @@ class SceneCard:
     note_text: str = ""
     # Remember the file-backed source path for cards that point into the opened folder; None for virtual notes and canvas-local cards.
     source_path: str | None = None
+    # Store portal metadata for runtime placeholder portals; None for ordinary cards.
+    portal: dict[str, Any] | None = None
 
 
 @dataclass

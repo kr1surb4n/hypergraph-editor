@@ -141,3 +141,36 @@ def test_scene_card_by_id_raises_for_unknown_placement():
 
     with pytest.raises(KeyError):
         scene.card_by_id("missing")
+
+
+# Check that a new card has no portal metadata unless the caller provides it.
+def test_scene_card_defaults_portal_metadata_to_none():
+    card = SceneCard(placement_id="p1", x=0, y=0, w=100, h=50)
+    assert card.portal is None
+
+
+# Check that a portal card keeps the portal metadata dictionary that describes it.
+def test_scene_card_keeps_portal_metadata_dict():
+    portal = {
+        "target": {"canvas_id": "stub"},
+        "mode": "open_in_place",
+        "mutability": "read_only_linked",
+        "view_state": {},
+        "extensions": {},
+    }
+    card = SceneCard(
+        "portal:p1",
+        10,
+        20,
+        200,
+        140,
+        label="Portal",
+        kind="portal",
+        portal=portal,
+        source_path=None,
+    )
+
+    assert card.portal == portal
+    assert card.kind == "portal"
+    assert card.source_path is None
+    assert card.ephemeral is False

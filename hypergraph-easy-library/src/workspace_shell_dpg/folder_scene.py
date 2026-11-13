@@ -51,7 +51,7 @@ def _find_saved_for_entry(entry_rel: str, saved_cards: list[SceneCard], used: se
     return None
 
 
-# Copy one durable virtual note out of the saved scene without mutating the original.
+# Copy one durable non-file-backed card out of the saved scene without mutating the original.
 def _copy_card(card: SceneCard) -> SceneCard:
     # Rebuild the card so the merged scene owns its own record.
     return SceneCard(
@@ -67,6 +67,7 @@ def _copy_card(card: SceneCard) -> SceneCard:
         ephemeral=card.ephemeral,
         note_text=card.note_text,
         source_path=card.source_path,
+        portal=card.portal,
     )
 
 
