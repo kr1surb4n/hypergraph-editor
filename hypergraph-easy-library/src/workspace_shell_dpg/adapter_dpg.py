@@ -355,18 +355,33 @@ def render(
         w, h = scene.effective_size(card.placement_id)
         x1, y1 = camera.world_to_screen(x, y)
         x2, y2 = camera.world_to_screen(x + w, y + h)
-        # Draw portal cards with a distinct frame style so placeholders stand out from normal cards.
+        # Draw portal placeholder cards with a distinct teal frame as canvas-only saved helpers.
         if is_portal_card(card):
-            fill = (90, 80, 140, 220) if card.selected else (55, 70, 95, 230)
-            border = (255, 220, 120, 255) if card.selected else (120, 200, 220, 255)
+            if card.selected:
+                fill = (60, 105, 110, 230)
+                border = (255, 220, 120, 255)
+            else:
+                fill = (45, 80, 85, 230)
+                border = (100, 210, 200, 255)
             dpg.draw_rectangle((x1, y1), (x2, y2), color=border, fill=fill, thickness=2, parent=drawlist)
             # Draw the portal label and read-only hints as wrapped, clipped placeholder text.
             hint_text = "\n".join(portal_hint_lines(card))
             _draw_card_text_lines(drawlist, font, x1, y1, w, h, camera.zoom, hint_text)
             continue
 
-        fill = (70, 120, 180, 220) if card.selected else (55, 60, 70, 230)
-        border = (255, 220, 120, 255) if card.selected else (180, 180, 190, 255)
+        # Choose frame colors for regular cards or canvas-only virtual note helpers.
+        if _is_note_card(card):
+            # Draw virtual notes with a warm amber frame so saved canvas notes stand out.
+            if card.selected:
+                fill = (120, 95, 55, 230)
+                border = (255, 220, 120, 255)
+            else:
+                fill = (90, 75, 45, 230)
+                border = (210, 170, 90, 255)
+        else:
+            # Keep folder-backed and other regular cards in the neutral frame style.
+            fill = (70, 120, 180, 220) if card.selected else (55, 60, 70, 230)
+            border = (255, 220, 120, 255) if card.selected else (180, 180, 190, 255)
         dpg.draw_rectangle((x1, y1), (x2, y2), color=border, fill=fill, thickness=2, parent=drawlist)
 
         # Draw image cards from the cached texture or show a clear fallback when the image is unavailable.
