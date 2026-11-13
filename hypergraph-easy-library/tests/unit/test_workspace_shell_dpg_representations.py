@@ -426,3 +426,133 @@ def test_default_registry_resolves_file_cards_to_path_name_not_image():
     )
 
     assert registry.resolve_default(card).id == "path_name"
+
+
+# Check that file-backed file and folder cards offer Properties representations in the menu.
+def test_represent_as_menu_offers_properties_for_file_and_folder_cards():
+    file_card = SceneCard(
+        "fs:a.txt",
+        0,
+        0,
+        160,
+        80,
+        label="a.txt",
+        kind="file",
+        source_path="a.txt",
+        representation_id="path_name",
+    )
+    folder_card = SceneCard(
+        "fs:docs",
+        0,
+        0,
+        160,
+        80,
+        label="docs",
+        kind="folder",
+        source_path="docs",
+        representation_id="path_name",
+    )
+
+    file_labels = [item.label for item in _find_item(build_context_menu(file_card, default_registry()), "Represent as...").items]
+    folder_labels = [item.label for item in _find_item(build_context_menu(folder_card, default_registry()), "Represent as...").items]
+
+    assert "Properties" in file_labels
+    assert "Properties (raw)" in file_labels
+    assert "Properties" in folder_labels
+    assert "Properties (raw)" in folder_labels
+
+
+# Check that selecting Properties representations dispatches set_representation and updates the scene card.
+def test_represent_as_menu_dispatches_properties_and_properties_raw():
+    # Dispatch the friendly Properties choice for a file-backed file card.
+    file_card = SceneCard(
+        "fs:a.txt",
+        0,
+        0,
+        160,
+        80,
+        label="a.txt",
+        kind="file",
+        source_path="a.txt",
+        representation_id="path_name",
+    )
+    file_scene = Scene(cards=[file_card])
+    file_dispatcher = Dispatcher(SceneState(file_scene), history=History())
+    file_model = build_context_menu(target=file_card, registry=default_registry())
+    file_item = _find_subitem(file_model, "Represent as...", "Properties")
+    file_result = file_dispatcher.dispatch(file_item.action.build_command())
+    assert file_result.ok is True
+    assert file_item.action.build_command().payload == {
+        "placement_id": "fs:a.txt",
+        "representation_id": "properties",
+    }
+    assert file_scene.card_by_id("fs:a.txt").representation_id == "properties"
+
+    # Dispatch the raw Properties choice for a file-backed folder card.
+    folder_card = SceneCard(
+        "fs:docs",
+        0,
+        0,
+        160,
+        80,
+        label="docs",
+        kind="folder",
+        source_path="docs",
+        representation_id="path_name",
+    )
+    folder_scene = Scene(cards=[folder_card])
+    folder_dispatcher = Dispatcher(SceneState(folder_scene), history=History())
+    folder_model = build_context_menu(target=folder_card, registry=default_registry())
+    folder_item = _find_subitem(folder_model, "Represent as...", "Properties (raw)")
+    folder_result = folder_dispatcher.dispatch(folder_item.action.build_command())
+    assert folder_result.ok is True
+    assert folder_item.action.build_command().payload == {
+        "placement_id": "fs:docs",
+        "representation_id": "properties_raw",
+    }
+    assert folder_scene.card_by_id("fs:docs").representation_id == "properties_raw"
+
+
+# Check that virtual notes without file-backed source do not offer Properties representations.
+def test_represent_as_menu_does_not_offer_properties_for_virtual_notes():
+    card = SceneCard(
+        "n1",
+        0,
+        0,
+        100,
+        50,
+        label="Note",
+        kind="note",
+        representation_id="virtual_note",
+    )
+    labels = [item.label for item in _find_item(build_context_menu(card, default_registry()), "Represent as...").items]
+
+    assert "Properties" not in labels
+    assert "Properties (raw)" not in labels
+
+
+# Check that the default registry exposes Properties specs and keeps existing context defaults.
+def test_default_registry_registers_properties_specs_and_keeps_defaults():
+    registry = default_registry()
+    file_card = SceneCard("fs:a.txt", 0, 0, 160, 80, label="a.txt", kind="file", source_path="a.txt")
+    folder_card = SceneCard("fs:docs", 0, 0, 160, 80, label="docs", kind="folder", source_path="docs")
+    note_card = SceneCard("n1", 0, 0, 100, 50, label="Note", kind="note")
+
+    properties = registry.get("properties")
+    properties_raw = registry.get("properties_raw")
+
+    # Check that Properties specs have the expected labels, view kind, and applicability.
+    assert properties.label == "Properties"
+    assert properties_raw.label == "Properties (raw)"
+    assert properties.view_kind == "properties"
+    assert properties_raw.view_kind == "properties"
+    assert properties.applies_to(file_card) is True
+    assert properties.applies_to(folder_card) is True
+    assert properties_raw.applies_to(file_card) is True
+    assert properties_raw.applies_to(folder_card) is True
+    assert properties.applies_to(note_card) is False
+    assert properties_raw.applies_to(note_card) is False
+
+    # Check that file and folder cards still resolve to path_name by default.
+    assert registry.resolve_default(file_card).id == "path_name"
+    assert registry.resolve_default(folder_card).id == "path_name"

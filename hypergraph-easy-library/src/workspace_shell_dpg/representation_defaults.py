@@ -93,6 +93,30 @@ IMAGE_SPEC = RepresentationSpec(
 )
 
 
+# The look that shows human-friendly file and folder properties for a file-backed card.
+PROPERTIES_SPEC = RepresentationSpec(
+    id="properties",
+    label="Properties",
+    applicable=_applies_to_file_backed,
+    priority=10,
+    is_fallback=False,
+    view_kind="properties",
+    content_hint="source_path",
+)
+
+
+# The look that shows raw file and folder properties for a file-backed card.
+PROPERTIES_RAW_SPEC = RepresentationSpec(
+    id="properties_raw",
+    label="Properties (raw)",
+    applicable=_applies_to_file_backed,
+    priority=10,
+    is_fallback=False,
+    view_kind="properties",
+    content_hint="source_path",
+)
+
+
 # Build a fresh registry that holds the representations the demo shell ships with.
 def default_registry() -> RepresentationRegistry:
     registry = RepresentationRegistry()
@@ -101,6 +125,9 @@ def default_registry() -> RepresentationRegistry:
     registry.register(PATH_NAME_SPEC)
     registry.register(PREVIEW_SPEC)
     registry.register(IMAGE_SPEC)
+    # Register Properties looks so file-backed cards can show their metadata in the menu.
+    registry.register(PROPERTIES_SPEC)
+    registry.register(PROPERTIES_RAW_SPEC)
     # Notes are drawn as virtual notes unless the user picks another representation.
     registry.set_context_default("note", "virtual_note")
     # File-backed file and folder cards are drawn with their path/name by default.
