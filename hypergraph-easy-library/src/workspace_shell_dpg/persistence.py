@@ -177,8 +177,8 @@ def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
     durable = list(data.scene.durable_cards())
     card_records = [_card_to_dict(card) for card in durable if not _is_portal_card(card)]
     derived_portals = [_portal_card_to_record(card) for card in durable if _is_portal_card(card)]
-    # Derive portals from the current scene when present, otherwise preserve supplied records for compatibility.
-    portal_records = derived_portals if derived_portals else _copy_records(data.portals)
+    # Always derive portals from the current scene so stale supplied portal records cannot be resurrected.
+    portal_records = derived_portals
     document = {
         "version": VERSION,
         "canvas": data.canvas if data.canvas is not None else _minimal_canvas(folder),

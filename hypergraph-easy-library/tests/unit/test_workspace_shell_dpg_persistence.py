@@ -326,6 +326,18 @@ def test_save_derives_portals_from_scene_not_stale_shell_data(tmp_path: Path):
     assert record["portal"]["target"] == {"canvas_id": "new"}
 
 
+# Check that saving with no portal scene cards writes portals as empty even when stale portal records are supplied.
+def test_save_with_no_portal_scene_cards_ignores_stale_portals(tmp_path: Path):
+    scene = Scene(cards=[
+        SceneCard("n1", 1, 2, 160, 80, label="Note", kind="note", representation_id="virtual_note", note_text="hi"),
+    ])
+    stale = [{"placement_id": "portal:p1", "x": 1, "y": 2, "w": 200, "h": 140, "label": "Old", "kind": "portal", "portal": {"target": {"canvas_id": "old"}}}]
+    save_shell_canvas(tmp_path, ShellCanvasData(scene=scene, portals=stale, proxies=[]))
+    document = json.loads((tmp_path / ".canvas" / "shell_canvas.json").read_text(encoding="utf-8"))
+    assert [card["placement_id"] for card in document["cards"]] == ["n1"]
+    assert document["portals"] == []
+
+
 # Check that loading materializes portal records into portal scene cards.
 def test_load_materializes_portal_records_into_scene_cards(tmp_path: Path):
     sidecar = tmp_path / ".canvas"
