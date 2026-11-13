@@ -40,7 +40,7 @@ from workspace_shell_dpg.preview import (
     cached_preview_lines_for_card,
 )
 from workspace_shell_dpg.representation_defaults import default_registry
-from workspace_shell_dpg.scene import Scene, SceneCard
+from workspace_shell_dpg.scene import Scene, SceneCard, portal_hint_lines
 from workspace_shell_dpg.text_layout import layout_note_text, load_note_font
 
 # Smallest world-space size a card may be resized to, enforced again when the command is applied.
@@ -354,6 +354,16 @@ def render(
         w, h = scene.effective_size(card.placement_id)
         x1, y1 = camera.world_to_screen(x, y)
         x2, y2 = camera.world_to_screen(x + w, y + h)
+        # Draw portal cards with a distinct frame style so placeholders stand out from normal cards.
+        if is_portal_card(card):
+            fill = (90, 80, 140, 220) if card.selected else (55, 70, 95, 230)
+            border = (255, 220, 120, 255) if card.selected else (120, 200, 220, 255)
+            dpg.draw_rectangle((x1, y1), (x2, y2), color=border, fill=fill, thickness=2, parent=drawlist)
+            # Draw the portal label and read-only hints as wrapped, clipped placeholder text.
+            hint_text = "\n".join(portal_hint_lines(card))
+            _draw_card_text_lines(drawlist, font, x1, y1, w, h, camera.zoom, hint_text)
+            continue
+
         fill = (70, 120, 180, 220) if card.selected else (55, 60, 70, 230)
         border = (255, 220, 120, 255) if card.selected else (180, 180, 190, 255)
         dpg.draw_rectangle((x1, y1), (x2, y2), color=border, fill=fill, thickness=2, parent=drawlist)
@@ -483,6 +493,12 @@ def main(cli_arg: str | None = None) -> int:
             dpg.add_text(f"Position: {card.x}, {card.y}")
             dpg.add_text(f"Size: {card.w} x {card.h}")
             dpg.add_text(f"Label: {card.label or 'n/a'}")
+            # Show read-only portal metadata hints so the placeholder target and behavior intent are visible.
+            if is_portal_card(card):
+                portal = card.portal if isinstance(card.portal, dict) else {}
+                dpg.add_text(f"Target: {portal.get('target', 'unknown')}")
+                dpg.add_text(f"Mode: {portal.get('mode', 'open_in_place')}")
+                dpg.add_text(f"Mutability: {portal.get('mutability', 'read_only_linked')}")
             if card.note_text:
                 dpg.add_text(f"Note: {card.note_text}")
 

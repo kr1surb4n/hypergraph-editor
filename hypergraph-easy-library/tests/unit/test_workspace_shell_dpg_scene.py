@@ -174,3 +174,36 @@ def test_scene_card_keeps_portal_metadata_dict():
     assert card.kind == "portal"
     assert card.source_path is None
     assert card.ephemeral is False
+
+
+# Build hint lines for a portal card that show the label, target, and mode.
+def test_portal_hint_lines_include_label_target_and_mode():
+    from workspace_shell_dpg.scene import portal_hint_lines
+
+    card = SceneCard(
+        "portal:p1",
+        0,
+        0,
+        200,
+        140,
+        label="Portal",
+        kind="portal",
+        portal={"target": {"canvas_id": "stub"}, "mode": "open_in_place", "mutability": "read_only_linked"},
+    )
+
+    lines = portal_hint_lines(card)
+
+    assert lines[0] == "Portal"
+    assert any("target:" in line and "stub" in line for line in lines)
+    assert "mode: open_in_place" in lines
+
+
+# Treat only portal-kind cards as portals for rendering and hint logic.
+def test_portal_detection_treats_only_portal_kind_cards_as_portals():
+    from workspace_shell_dpg.persistence import is_portal_card
+
+    portal = SceneCard("portal:p1", 0, 0, 200, 140, label="Portal", kind="portal", portal={"target": "x", "mode": "open_in_place"})
+    note = SceneCard("n1", 0, 0, 160, 80, label="Note", kind="note")
+
+    assert is_portal_card(portal) is True
+    assert is_portal_card(note) is False

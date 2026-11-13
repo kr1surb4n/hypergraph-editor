@@ -87,3 +87,23 @@ class Scene:
     # List the cards that may be saved to disk, leaving out ephemeral helper objects.
     def durable_cards(self) -> list[SceneCard]:
         return [card for card in self.cards if not card.ephemeral]
+
+
+# Build display lines for a portal placeholder showing its label and read-only target/mode hints.
+def portal_hint_lines(card: SceneCard) -> list[str]:
+    # Read portal metadata defensively so stub or unknown shapes still produce readable hints.
+    portal = card.portal if isinstance(card.portal, dict) else {}
+    label = card.label or "Portal"
+    target = portal.get("target")
+    # Format the target hint as compact text so mappings and simple values stay readable.
+    if isinstance(target, dict):
+        if target:
+            target_text = ", ".join(f"{key}={value}" for key, value in target.items())
+        else:
+            target_text = "{}"
+    elif target is None:
+        target_text = "unknown"
+    else:
+        target_text = str(target)
+    mode = portal.get("mode", "open_in_place")
+    return [label, f"target: {target_text}", f"mode: {mode}"]
