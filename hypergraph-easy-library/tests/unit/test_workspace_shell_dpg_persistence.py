@@ -196,23 +196,30 @@ def test_loads_version_2_normalizes_to_canvas_and_empty_portals_proxies(tmp_path
     assert loaded.proxies == []
 
 
-# Check that a v3 sidecar round-trips canvas, cards, portals, and proxies without losing fields.
+# Check that a v3 sidecar round-trips canvas, normal cards, portal records, and proxies.
 def test_v3_round_trip_canvas_portals_proxies_lossless(tmp_path: Path):
     canvas = {"canvas_id": "c1", "source": str(tmp_path), "title": "Demo"}
     scene = Scene(cards=[
         SceneCard("n1", 10, 20, 160, 80, label="Note", kind="note", representation_id="virtual_note", note_text="hi"),
+        SceneCard(
+            "port1",
+            5,
+            6,
+            200,
+            120,
+            label="Portal",
+            kind="portal",
+            representation_id="portal_frame",
+            portal={
+                "target": "canvas:child",
+                "mode": "enter",
+                "mutability": "read_only_linked",
+                "view_state": {"zoom": 2},
+                "extensions": {},
+            },
+            source_path=None,
+        ),
     ])
-    portals = [{
-        "placement_id": "port1",
-        "target": "canvas:child",
-        "x": 5,
-        "y": 6,
-        "w": 200,
-        "h": 120,
-        "mode": "enter",
-        "mutability": "read_only_linked",
-        "view_state": {"zoom": 2},
-    }]
     proxies = [{
         "placement_id": "proxy1",
         "target": {"canvas_id": "c2", "element_id": "e1"},
@@ -221,17 +228,26 @@ def test_v3_round_trip_canvas_portals_proxies_lossless(tmp_path: Path):
         "x": 30,
         "y": 40,
     }]
-    data = ShellCanvasData(canvas=canvas, scene=scene, portals=portals, proxies=proxies)
+    data = ShellCanvasData(canvas=canvas, scene=scene, portals=[], proxies=proxies)
     save_shell_canvas(tmp_path, data)
     loaded = load_shell_canvas(tmp_path)
     assert loaded.canvas == canvas
-    assert len(loaded.scene.cards) == 1
-    assert loaded.scene.cards[0].placement_id == "n1"
-    assert loaded.scene.cards[0].note_text == "hi"
-    assert loaded.portals == portals
+    assert loaded.scene.find_card("n1") is not None
+    assert loaded.scene.find_card("n1").note_text == "hi"
+    portal_card = loaded.scene.find_card("port1")
+    assert portal_card is not None and portal_card.kind == "portal"
+    assert portal_card.x == 5 and portal_card.y == 6 and portal_card.w == 200 and portal_card.h == 120
+    assert portal_card.portal["target"] == "canvas:child"
+    assert portal_card.portal["mode"] == "enter"
+    assert portal_card.portal["mutability"] == "read_only_linked"
+    assert portal_card.portal["view_state"] == {"zoom": 2}
+    assert len(loaded.portals) == 1
+    assert loaded.portals[0]["placement_id"] == "port1"
     assert loaded.proxies == proxies
     document = json.loads((tmp_path / ".canvas" / "shell_canvas.json").read_text(encoding="utf-8"))
     assert document["version"] == 3
+    assert [card["placement_id"] for card in document["cards"]] == ["n1"]
+    assert len(document["portals"]) == 1 and document["portals"][0]["placement_id"] == "port1"
 
 
 # Check that saving always writes a version 3 shell canvas document.
@@ -242,4 +258,163 @@ def test_save_always_writes_version_3(tmp_path: Path):
     assert "canvas" in document
     assert "portals" in document
     assert "proxies" in document
+
+
+# Check that saving writes durable portal scene cards into portals and keeps them out of cards.
+def test_save_writes_portal_scene_cards_to_portals_and_excludes_from_cards(tmp_path: Path):
+    scene = Scene(cards=[
+        SceneCard("n1", 1, 2, 160, 80, label="Note", kind="note", representation_id="virtual_note", note_text="hi"),
+        SceneCard(
+            "portal:p1",
+            10,
+            20,
+            200,
+            140,
+            label="Portal",
+            kind="portal",
+            representation_id="portal_frame",
+            portal={
+                "target": {"canvas_id": "stub"},
+                "mode": "open_in_place",
+                "mutability": "read_only_linked",
+                "view_state": {},
+                "extensions": {},
+            },
+            source_path=None,
+        ),
+    ])
+    save_shell_canvas(tmp_path, scene)
+    document = json.loads((tmp_path / ".canvas" / "shell_canvas.json").read_text(encoding="utf-8"))
+    assert document["version"] == 3
+    assert [card["placement_id"] for card in document["cards"]] == ["n1"]
+    assert len(document["portals"]) == 1
+    record = document["portals"][0]
+    assert record["placement_id"] == "portal:p1"
+    assert record["x"] == 10 and record["y"] == 20 and record["w"] == 200 and record["h"] == 140
+    assert record["label"] == "Portal"
+    assert record["kind"] == "portal"
+    assert record["portal"]["target"] == {"canvas_id": "stub"}
+    assert record["portal"]["mode"] == "open_in_place"
+    assert record["portal"]["mutability"] == "read_only_linked"
+    assert "proxies" in document
+
+
+# Check that saving derives portal records from the current scene instead of stale shell data.
+def test_save_derives_portals_from_scene_not_stale_shell_data(tmp_path: Path):
+    scene = Scene(cards=[
+        SceneCard(
+            "portal:p1",
+            99,
+            88,
+            210,
+            150,
+            label="Portal moved",
+            kind="portal",
+            representation_id="portal_frame",
+            portal={"target": {"canvas_id": "new"}, "mode": "open_in_place", "mutability": "read_only_linked", "view_state": {}, "extensions": {}},
+            source_path=None,
+        ),
+    ])
+    stale = [{"placement_id": "portal:p1", "x": 1, "y": 2, "w": 200, "h": 140, "label": "Old", "kind": "portal", "portal": {"target": {"canvas_id": "old"}}}]
+    save_shell_canvas(tmp_path, ShellCanvasData(scene=scene, portals=stale, proxies=[]))
+    document = json.loads((tmp_path / ".canvas" / "shell_canvas.json").read_text(encoding="utf-8"))
+    assert len(document["portals"]) == 1
+    record = document["portals"][0]
+    assert record["placement_id"] == "portal:p1"
+    assert record["x"] == 99 and record["y"] == 88 and record["w"] == 210 and record["h"] == 150
+    assert record["label"] == "Portal moved"
+    assert record["portal"]["target"] == {"canvas_id": "new"}
+
+
+# Check that loading materializes portal records into portal scene cards.
+def test_load_materializes_portal_records_into_scene_cards(tmp_path: Path):
+    sidecar = tmp_path / ".canvas"
+    sidecar.mkdir()
+    (sidecar / "shell_canvas.json").write_text(
+        json.dumps({
+            "version": 3,
+            "canvas": {"canvas_id": "c1"},
+            "cards": [],
+            "portals": [{
+                "placement_id": "portal:p1",
+                "x": 10, "y": 20, "w": 200, "h": 140,
+                "label": "Portal",
+                "kind": "portal",
+                "portal": {
+                    "target": {"canvas_id": "stub"},
+                    "mode": "open_in_place",
+                    "mutability": "read_only_linked",
+                    "view_state": {},
+                    "extensions": {},
+                },
+            }],
+            "proxies": [],
+        }),
+        encoding="utf-8",
+    )
+    loaded = load_shell_canvas(tmp_path)
+    card = loaded.scene.find_card("portal:p1")
+    assert card is not None
+    assert card.kind == "portal"
+    assert card.x == 10 and card.y == 20 and card.w == 200 and card.h == 140
+    assert card.label == "Portal"
+    assert card.ephemeral is False
+    assert card.source_path is None
+    assert card.portal["target"] == {"canvas_id": "stub"}
+    assert card.portal["mode"] == "open_in_place"
+    assert card.portal["mutability"] == "read_only_linked"
+
+
+# Check that a v3 sidecar without portals still loads with an empty scene and empty lists.
+def test_load_v3_without_portals_still_returns_empty_scene_and_lists(tmp_path: Path):
+    sidecar = tmp_path / ".canvas"
+    sidecar.mkdir()
+    (sidecar / "shell_canvas.json").write_text(
+        json.dumps({"version": 3, "canvas": {"canvas_id": "c1"}, "cards": [], "proxies": []}),
+        encoding="utf-8",
+    )
+    loaded = load_shell_canvas(tmp_path)
+    assert loaded.scene.cards == []
+    assert loaded.portals == []
+    assert loaded.proxies == []
+
+
+# Check that portal scene cards round-trip through save and load with stable records.
+def test_portal_scene_cards_round_trip_through_save_load(tmp_path: Path):
+    scene = Scene(cards=[
+        SceneCard(
+            "portal:p1",
+            10,
+            20,
+            200,
+            140,
+            label="Portal",
+            kind="portal",
+            representation_id="portal_frame",
+            portal={
+                "target": {"canvas_id": "stub"},
+                "mode": "open_in_place",
+                "mutability": "read_only_linked",
+                "view_state": {},
+                "extensions": {},
+            },
+            source_path=None,
+        ),
+    ])
+    save_shell_canvas(tmp_path, scene)
+    loaded = load_shell_canvas(tmp_path)
+    card = loaded.scene.find_card("portal:p1")
+    assert card is not None
+    assert card.kind == "portal"
+    assert card.x == 10 and card.y == 20 and card.w == 200 and card.h == 140
+    assert card.portal["mode"] == "open_in_place"
+    assert len(loaded.portals) == 1
+    save_shell_canvas(tmp_path, loaded)
+    reloaded = load_shell_canvas(tmp_path)
+    card2 = reloaded.scene.find_card("portal:p1")
+    assert card2 is not None
+    assert card2.x == 10 and card2.y == 20
+    assert card2.portal["target"] == {"canvas_id": "stub"}
+    assert len(reloaded.portals) == 1
+    assert reloaded.portals[0]["placement_id"] == "portal:p1"
 

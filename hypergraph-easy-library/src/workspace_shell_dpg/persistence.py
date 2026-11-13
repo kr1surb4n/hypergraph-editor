@@ -98,6 +98,73 @@ def _copy_records(value: Any) -> list[dict[str, Any]]:
     return records
 
 
+# Report whether a scene card is a durable runtime portal placeholder.
+def _is_portal_card(card: SceneCard) -> bool:
+    # Portal cards are identified by their kind marker.
+    return card.kind == "portal"
+
+
+# Build a JSON-safe portal metadata dictionary with safe defaults and preserved extra keys.
+def _normalized_portal_metadata(portal: Any) -> dict[str, Any]:
+    # Treat non-mapping metadata as empty so missing keys get safe placeholders.
+    raw = dict(portal) if isinstance(portal, dict) else {}
+    # Fill required metadata keys with safe placeholders when they are absent.
+    metadata = dict(raw)
+    metadata.setdefault("target", {"canvas_id": "stub", "kind": "placeholder"})
+    metadata.setdefault("mode", "open_in_place")
+    metadata.setdefault("mutability", "read_only_linked")
+    metadata.setdefault("view_state", {})
+    metadata.setdefault("extensions", {})
+    return metadata
+
+
+# Serialize a durable portal scene card into a portals[] record.
+def _portal_card_to_record(card: SceneCard) -> dict[str, Any]:
+    # Store geometry, identity, label, and normalized portal metadata for the placeholder.
+    return {
+        "placement_id": card.placement_id,
+        "x": card.x,
+        "y": card.y,
+        "w": card.w,
+        "h": card.h,
+        "label": card.label,
+        "kind": "portal",
+        "portal": _normalized_portal_metadata(card.portal),
+    }
+
+
+# Rebuild a portal scene card from a portals[] record, or None when the record is unusable.
+def _portal_card_from_record(record: Any) -> SceneCard | None:
+    # Skip malformed records without crashing so loading stays tolerant.
+    if not isinstance(record, dict):
+        return None
+    placement_id = record.get("placement_id")
+    if placement_id is None or str(placement_id) == "":
+        return None
+    # Read geometry tolerantly and fall back to safe defaults on bad values.
+    try:
+        x = float(record.get("x", 0.0))
+        y = float(record.get("y", 0.0))
+        w = float(record.get("w", 0.0))
+        h = float(record.get("h", 0.0))
+    except (TypeError, ValueError):
+        return None
+    # Rebuild a durable, non-file-backed portal card from the saved record.
+    return SceneCard(
+        placement_id=str(placement_id),
+        x=x,
+        y=y,
+        w=w,
+        h=h,
+        label=str(record.get("label", "Portal")),
+        kind="portal",
+        representation_id=str(record.get("representation_id") or "portal_frame"),
+        ephemeral=False,
+        source_path=None,
+        portal=_normalized_portal_metadata(record.get("portal")),
+    )
+
+
 # Write the shell canvas data into the versioned sidecar, atomically, keeping durable cards only.
 def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
     # Accept a bare scene for compatibility and wrap it in default canvas data.
@@ -106,12 +173,17 @@ def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
     # Save into the canvas sidecar folder, creating it when the folder is fresh.
     sidecar = Path(folder) / SIDECAR_DIR
     sidecar.mkdir(parents=True, exist_ok=True)
-    # Only durable cards are written, so ephemeral helpers never reach the file.
+    # Split durable portal cards from normal durable cards so portals never enter cards[].
+    durable = list(data.scene.durable_cards())
+    card_records = [_card_to_dict(card) for card in durable if not _is_portal_card(card)]
+    derived_portals = [_portal_card_to_record(card) for card in durable if _is_portal_card(card)]
+    # Derive portals from the current scene when present, otherwise preserve supplied records for compatibility.
+    portal_records = derived_portals if derived_portals else _copy_records(data.portals)
     document = {
         "version": VERSION,
         "canvas": data.canvas if data.canvas is not None else _minimal_canvas(folder),
-        "cards": [_card_to_dict(card) for card in data.scene.durable_cards()],
-        "portals": list(data.portals),
+        "cards": card_records,
+        "portals": portal_records,
         "proxies": list(data.proxies),
     }
     target = sidecar / DOC_NAME
@@ -153,11 +225,21 @@ def load_shell_canvas(folder: Path) -> ShellCanvasData:
         card = _card_from_dict(record)
         if card is not None:
             scene.cards.append(card)
+    # Materialize saved portal records into durable portal scene cards.
+    portals: list[dict[str, Any]] = []
+    for record in _copy_records(document.get("portals")):
+        card = _portal_card_from_record(record)
+        if card is None:
+            continue
+        # Skip duplicate portal ids defensively to avoid collisions.
+        if scene.find_card(card.placement_id) is not None:
+            continue
+        scene.cards.append(card)
+        portals.append(_portal_card_to_record(card))
     # Synthesize a minimal canvas for older sidecars or documents missing a canvas section.
     canvas = document.get("canvas")
     if canvas is None:
         canvas = _minimal_canvas(folder)
-    # Normalize missing portal and proxy sections to empty lists.
-    portals = _copy_records(document.get("portals"))
+    # Normalize missing proxy sections to an empty list.
     proxies = _copy_records(document.get("proxies"))
     return ShellCanvasData(canvas=canvas, scene=scene, portals=portals, proxies=proxies)
