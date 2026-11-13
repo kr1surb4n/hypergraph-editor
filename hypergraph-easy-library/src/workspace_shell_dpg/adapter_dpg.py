@@ -39,6 +39,7 @@ from workspace_shell_dpg.preview import (
     DEFAULT_PREVIEW_MAX_LINES,
     cached_preview_lines_for_card,
 )
+from workspace_shell_dpg.properties import properties_lines_for_card
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.scene import Scene, SceneCard, portal_hint_lines
 from workspace_shell_dpg.text_layout import layout_note_text, load_note_font
@@ -394,6 +395,17 @@ def render(
                 max_lines=DEFAULT_PREVIEW_MAX_LINES,
             )
             text = "\n".join(lines) if lines else ""
+            _draw_card_text_lines(drawlist, font, x1, y1, w, h, camera.zoom, text)
+        # Draw properties cards as wrapped, clipped metadata lines for the friendly or raw view.
+        elif card.representation_id in ("properties", "properties_raw"):
+            # Show a clear fallback when there is no opened folder to resolve source paths against.
+            if folder is None:
+                lines = ["Cannot read properties"]
+            else:
+                # Pick the metadata view mode from the chosen representation id.
+                mode = "raw" if card.representation_id == "properties_raw" else "friendly"
+                lines = properties_lines_for_card(folder, card.source_path, card.kind, mode=mode)
+            text = "\n".join(lines)
             _draw_card_text_lines(drawlist, font, x1, y1, w, h, camera.zoom, text)
         # Draw note content as wrapped, clipped text; draw other cards as a single label line.
         elif _is_note_card(card):
