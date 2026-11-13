@@ -22,6 +22,11 @@ DEFAULT_NOTE_H = 120.0
 # Text a new note starts with until the user writes something else.
 NOTE_PLACEHOLDER = "New note"
 
+# Default size and label of a freshly created portal placeholder frame.
+DEFAULT_PORTAL_W = 200.0
+DEFAULT_PORTAL_H = 140.0
+PORTAL_PLACEHOLDER_LABEL = "Portal"
+
 
 @dataclass(frozen=True)
 class MenuItem:
@@ -69,6 +74,11 @@ def new_note_placement_id() -> str:
     return f"note:{uuid.uuid4().hex}"
 
 
+# Generate a stable unique id for a new portal placeholder that never collides with other placements.
+def new_portal_placement_id() -> str:
+    return f"portal:{uuid.uuid4().hex}"
+
+
 # Build the command that creates a durable virtual note at a world position.
 def add_note_command(
     world_x: float,
@@ -98,6 +108,50 @@ def add_note_command(
             "note_text": note_text,
             "ephemeral": False,
             "source_path": None,
+        },
+    )
+
+
+# Build the command that creates a durable portal placeholder frame at a world position.
+def add_portal_command(
+    world_x: float,
+    world_y: float,
+    placement_id: str | None = None,
+    placement_id_factory: Callable[[], str] = new_portal_placement_id,
+    w: float = DEFAULT_PORTAL_W,
+    h: float = DEFAULT_PORTAL_H,
+    label: str = PORTAL_PLACEHOLDER_LABEL,
+    target: Any = None,
+    mode: str = "open_in_place",
+    mutability: str = "read_only_linked",
+) -> Command:
+    # A caller may pin the id; otherwise ask the factory for a fresh unique one.
+    chosen_id = placement_id if placement_id is not None else placement_id_factory()
+    # Use a JSON-safe stub target when none is supplied so the portal stays navigable only as a placeholder.
+    portal_target = target if target is not None else {"canvas_id": "stub", "kind": "placeholder"}
+    return Command(
+        name="add_portal",
+        scope=CommandScope.VIEW_LOCAL,
+        reversible=True,
+        payload={
+            "placement_id": chosen_id,
+            "x": float(world_x),
+            "y": float(world_y),
+            "w": float(w),
+            "h": float(h),
+            "label": label,
+            "kind": "portal",
+            "representation_id": "portal_frame",
+            "ephemeral": False,
+            "source_path": None,
+            "note_text": "",
+            "portal": {
+                "target": portal_target,
+                "mode": mode,
+                "mutability": mutability,
+                "view_state": {},
+                "extensions": {},
+            },
         },
     )
 
@@ -200,19 +254,32 @@ def build_canvas_menu(
     world_x: float,
     world_y: float,
     placement_id_factory: Callable[[], str] = new_note_placement_id,
+    portal_placement_id_factory: Callable[[], str] = new_portal_placement_id,
 ) -> MenuModel:
-    # The menu only carries the click position; the id is generated when the action runs.
-    def build_command(**_kwargs: Any) -> Command:
+    # The menu only carries the click position; the note id is generated when the action runs.
+    def build_note_command(**_kwargs: Any) -> Command:
         return add_note_command(world_x, world_y, placement_id_factory=placement_id_factory)
 
-    action = ActionDescriptor(id="add_note", label="Add note", command_factory=build_command)
+    # The menu only carries the click position; the portal id is generated when the action runs.
+    def build_portal_command(**_kwargs: Any) -> Command:
+        return add_portal_command(world_x, world_y, placement_id_factory=portal_placement_id_factory)
+
+    note_action = ActionDescriptor(id="add_note", label="Add note", command_factory=build_note_command)
+    portal_action = ActionDescriptor(
+        id="add_portal",
+        label="Add portal placeholder",
+        command_factory=build_portal_command,
+    )
     return MenuModel(
         target_id=None,
         sections=(
             MenuSection(
                 id="canvas",
                 label="Canvas",
-                items=(MenuItem(id="add_note", label="Add note", action=action),),
+                items=(
+                    MenuItem(id="add_note", label="Add note", action=note_action),
+                    MenuItem(id="add_portal", label="Add portal placeholder", action=portal_action),
+                ),
             ),
         ),
     )

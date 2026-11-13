@@ -133,3 +133,71 @@ def test_card_menu_edit_note_builds_view_local_intent_command():
     # The intent only asks the shell to open the editor, so it never changes saved state itself.
     assert cmd.reversible is False
     assert cmd.payload == {"placement_id": "n1"}
+
+
+# Check that right-clicking empty canvas offers the add-portal-placeholder action.
+def test_canvas_menu_includes_add_portal_placeholder_action():
+    model = build_canvas_menu(world_x=100.0, world_y=200.0)
+
+    labels = [item.label for item in model.items]
+
+    assert "Add portal placeholder" in labels
+
+
+# Check that the add-portal action builds a view-local, reversible create command at the click position.
+def test_canvas_menu_add_portal_builds_view_local_reversible_command():
+    model = build_canvas_menu(world_x=100.0, world_y=200.0)
+
+    cmd = _find_item(model, "Add portal placeholder").action.build_command()
+
+    assert cmd.name == "add_portal"
+    assert cmd.scope == CommandScope.VIEW_LOCAL
+    assert cmd.reversible is True
+    assert cmd.payload["x"] == 100.0
+    assert cmd.payload["y"] == 200.0
+    assert cmd.payload["w"] == 200.0
+    assert cmd.payload["h"] == 140.0
+    assert cmd.payload["label"] == "Portal"
+    assert cmd.payload["kind"] == "portal"
+    assert cmd.payload["ephemeral"] is False
+    assert cmd.payload["source_path"] is None
+    assert cmd.payload["placement_id"].startswith("portal:")
+    assert cmd.payload["representation_id"] == "portal_frame"
+
+
+# Check that the add-portal payload carries the default portal metadata and a stub target.
+def test_canvas_menu_add_portal_payload_contains_portal_metadata_defaults():
+    model = build_canvas_menu(world_x=10.0, world_y=20.0)
+
+    payload = _find_item(model, "Add portal placeholder").action.build_command().payload
+    portal = payload["portal"]
+
+    assert portal["mode"] == "open_in_place"
+    assert portal["mutability"] == "read_only_linked"
+    assert portal["view_state"] == {}
+    assert portal["extensions"] == {}
+    assert portal["target"] == {"canvas_id": "stub", "kind": "placeholder"}
+
+
+# Check that every built add-portal command gets its own unique id so portals never collide.
+def test_canvas_menu_add_portal_commands_get_unique_ids():
+    model = build_canvas_menu(world_x=0.0, world_y=0.0)
+    action = _find_item(model, "Add portal placeholder").action
+
+    first = action.build_command().payload["placement_id"]
+    second = action.build_command().payload["placement_id"]
+
+    assert first != second
+
+
+# Check that a caller can supply the portal id factory so the id stays controllable in tests and tooling.
+def test_canvas_menu_add_portal_accepts_id_factory():
+    model = build_canvas_menu(
+        world_x=0.0,
+        world_y=0.0,
+        portal_placement_id_factory=lambda: "portal:fixed",
+    )
+
+    payload = _find_item(model, "Add portal placeholder").action.build_command().payload
+
+    assert payload["placement_id"] == "portal:fixed"

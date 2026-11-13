@@ -28,7 +28,12 @@ from workspace_shell_dpg.menu import (
     build_canvas_menu,
     build_context_menu,
 )
-from workspace_shell_dpg.persistence import load_shell_canvas, save_shell_canvas
+from workspace_shell_dpg.persistence import (
+    is_portal_card,
+    load_shell_canvas,
+    portal_card_to_record,
+    save_shell_canvas,
+)
 from workspace_shell_dpg.preview import (
     DEFAULT_PREVIEW_MAX_BYTES,
     DEFAULT_PREVIEW_MAX_LINES,
@@ -231,6 +236,45 @@ class SceneState:
             )
             self.scene.cards.append(card)
             return True
+        if command.name == "add_portal":
+            payload = command.payload or {}
+            placement_id = payload.get("placement_id")
+            # A new portal needs a unique stable id so later moves and resizes can find it.
+            if not placement_id or self.scene.find_card(placement_id) is not None:
+                return False
+            x = _payload_number(payload, "x")
+            y = _payload_number(payload, "y")
+            w = _payload_number(payload, "w")
+            h = _payload_number(payload, "h")
+            # Validate the whole geometry before appending so a bad payload never half-creates a card.
+            if x is None or y is None or w is None or h is None:
+                return False
+            portal = payload.get("portal")
+            # Fall back to safe portal metadata defaults when the payload omits them.
+            if not isinstance(portal, dict):
+                portal = {
+                    "target": {"canvas_id": "stub", "kind": "placeholder"},
+                    "mode": "open_in_place",
+                    "mutability": "read_only_linked",
+                    "view_state": {},
+                    "extensions": {},
+                }
+            card = SceneCard(
+                placement_id=str(placement_id),
+                x=x,
+                y=y,
+                w=max(w, MIN_CARD_W),
+                h=max(h, MIN_CARD_H),
+                label=str(payload.get("label") or "Portal"),
+                kind="portal",
+                representation_id=str(payload.get("representation_id") or "portal_frame"),
+                ephemeral=False,
+                source_path=None,
+                note_text="",
+                portal=portal,
+            )
+            self.scene.cards.append(card)
+            return True
         if command.name == "set_note_text":
             payload = command.payload or {}
             placement_id = payload.get("placement_id")
@@ -404,16 +448,24 @@ def main(cli_arg: str | None = None) -> int:
 
     # Persist the durable scene into the canvas sidecar after a committed change.
     def persist_now() -> None:
-        # Write the full canvas envelope back so loaded portals and proxies round-trip unchanged.
+        # Derive portal records from the current scene so create/move/resize writes the live state.
+        derived_portals = [
+            portal_card_to_record(card)
+            for card in scene.durable_cards()
+            if is_portal_card(card)
+        ]
+        # Write the full canvas envelope back with scene-derived portals and round-tripped proxies/canvas.
         save_shell_canvas(
             state["folder"],
             ShellCanvasData(
                 canvas=state.get("canvas_doc"),
                 scene=scene,
-                portals=list(state.get("portals") or []),
+                portals=derived_portals,
                 proxies=list(state.get("proxies") or []),
             ),
         )
+        # Keep the in-memory portal cache in sync with the saved scene-derived records.
+        state["portals"] = derived_portals
 
     # Show a read-only info window for one card, built from that card's fields.
     def show_inspect(card: SceneCard) -> None:
@@ -499,7 +551,7 @@ def main(cli_arg: str | None = None) -> int:
             persist_now()
             redraw()
 
-    # Run one canvas menu action, creating a note and opening its editor on success.
+    # Run one canvas menu action, creating a note or portal placeholder on success.
     def run_canvas_action(action: ActionDescriptor) -> None:
         # Close the menu first so the chosen action's popup or result is not covered.
         close_menu()
@@ -515,6 +567,15 @@ def main(cli_arg: str | None = None) -> int:
             redraw()
             if new_card is not None:
                 show_edit_popup(new_card)
+            return
+        # After a committed add, select the new portal and persist/redraw without opening an editor.
+        if result.ok and command.name == "add_portal":
+            placement_id = (command.payload or {}).get("placement_id")
+            new_card = scene.find_card(placement_id) if placement_id else None
+            if new_card is not None:
+                select_only(scene, new_card.placement_id)
+            persist_now()
+            redraw()
             return
         # Persist and redraw for any other committed canvas action.
         if result.ok:

@@ -214,3 +214,116 @@ def test_note_commands_reject_unknown_or_incomplete_targets():
     assert resize_result.ok is False
     assert scene.card_by_id("n1").note_text == "old"
     assert history.entries == []
+
+
+# Build the full payload the adapter is expected to dispatch for a new durable portal placeholder.
+def _add_portal_payload(placement_id="portal:abc123"):
+    return {
+        "placement_id": placement_id,
+        "x": 50.0,
+        "y": 60.0,
+        "w": 200.0,
+        "h": 140.0,
+        "label": "Portal",
+        "kind": "portal",
+        "representation_id": "portal_frame",
+        "ephemeral": False,
+        "source_path": None,
+        "note_text": "",
+        "portal": {
+            "target": {"canvas_id": "stub", "kind": "placeholder"},
+            "mode": "open_in_place",
+            "mutability": "read_only_linked",
+            "view_state": {},
+            "extensions": {},
+        },
+    }
+
+
+# Check that add_portal appends a durable portal card with default metadata and records it in history.
+def test_add_portal_command_creates_durable_portal_card_via_dispatcher():
+    scene = Scene(cards=[])
+    history = History()
+    dispatcher = Dispatcher(SceneState(scene), history=history)
+
+    result = dispatcher.dispatch(_command("add_portal", _add_portal_payload()))
+
+    assert result.ok is True
+    card = scene.card_by_id("portal:abc123")
+    assert card.kind == "portal"
+    assert (card.x, card.y, card.w, card.h) == (50.0, 60.0, 200.0, 140.0)
+    assert card.label == "Portal"
+    assert card.ephemeral is False
+    assert card.source_path is None
+    assert card.portal == {
+        "target": {"canvas_id": "stub", "kind": "placeholder"},
+        "mode": "open_in_place",
+        "mutability": "read_only_linked",
+        "view_state": {},
+        "extensions": {},
+    }
+    assert [entry.name for entry in history.entries] == ["add_portal"]
+
+
+# Check that add_portal refuses a duplicate or missing id without changing the scene or history.
+def test_add_portal_command_rejects_duplicate_or_missing_id():
+    scene = Scene(
+        cards=[
+            SceneCard(
+                "portal:abc123",
+                0,
+                0,
+                200,
+                140,
+                kind="portal",
+                portal={"target": {"canvas_id": "stub"}},
+            )
+        ]
+    )
+    history = History()
+    dispatcher = Dispatcher(SceneState(scene), history=history)
+
+    duplicate = dispatcher.dispatch(_command("add_portal", _add_portal_payload()))
+    missing = _add_portal_payload("portal:new")
+    del missing["placement_id"]
+    missing_result = dispatcher.dispatch(_command("add_portal", missing))
+
+    assert duplicate.ok is False
+    assert missing_result.ok is False
+    assert len(scene.cards) == 1
+    assert history.entries == []
+
+
+# Check that add_portal rejects malformed or non-finite geometry cleanly without appending a card.
+def test_add_portal_command_rejects_malformed_geometry():
+    scene = Scene(cards=[])
+    history = History()
+    dispatcher = Dispatcher(SceneState(scene), history=history)
+    payload = _add_portal_payload()
+    payload["w"] = "wide"
+
+    malformed = dispatcher.dispatch(_command("add_portal", payload))
+    payload2 = _add_portal_payload("portal:bad2")
+    payload2["x"] = float("nan")
+    non_finite = dispatcher.dispatch(_command("add_portal", payload2))
+
+    assert malformed.ok is False
+    assert non_finite.ok is False
+    assert scene.cards == []
+    assert history.entries == []
+
+
+# Check that add_portal grows an undersized portal up to the minimum card size.
+def test_add_portal_command_enforces_minimum_size():
+    scene = Scene(cards=[])
+    dispatcher = Dispatcher(SceneState(scene), history=History())
+    payload = _add_portal_payload()
+    payload["w"] = 10
+    payload["h"] = 10
+
+    result = dispatcher.dispatch(_command("add_portal", payload))
+
+    assert result.ok is True
+    card = scene.card_by_id("portal:abc123")
+    assert card.w >= 120.0
+    assert card.h >= 80.0

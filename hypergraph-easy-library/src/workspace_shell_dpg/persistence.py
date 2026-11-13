@@ -104,6 +104,12 @@ def _is_portal_card(card: SceneCard) -> bool:
     return card.kind == "portal"
 
 
+# Report whether a scene card is a durable runtime portal placeholder.
+def is_portal_card(card: SceneCard) -> bool:
+    # Share the same portal check so adapter and persistence stay in sync.
+    return _is_portal_card(card)
+
+
 # Build a JSON-safe portal metadata dictionary with safe defaults and preserved extra keys.
 def _normalized_portal_metadata(portal: Any) -> dict[str, Any]:
     # Treat non-mapping metadata as empty so missing keys get safe placeholders.
@@ -131,6 +137,12 @@ def _portal_card_to_record(card: SceneCard) -> dict[str, Any]:
         "kind": "portal",
         "portal": _normalized_portal_metadata(card.portal),
     }
+
+
+# Serialize a durable portal scene card into a portals[] record.
+def portal_card_to_record(card: SceneCard) -> dict[str, Any]:
+    # Share the same serialization so adapter persistence writes scene-derived portal records.
+    return _portal_card_to_record(card)
 
 
 # Rebuild a portal scene card from a portals[] record, or None when the record is unusable.
