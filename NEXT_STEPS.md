@@ -2,13 +2,16 @@
 
 Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
-**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` + `docs/superpowers/specs/2026-11-11-plan-3-notes-edit-resize-design.md` + `docs/superpowers/specs/2026-11-11-mime-preview-design.md` + `docs/superpowers/specs/2026-11-12-canvas-portal-scaffolding-design.md` + `docs/superpowers/specs/2026-11-12-image-display-design.md` + `docs/superpowers/specs/2026-11-13-portal-placeholder-frames-design.md` + `docs/superpowers/specs/2026-11-14-properties-representation-design.md` (branch `secondary-main`, 350 tests passing; properties/attributes representation complete).
+**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` + `docs/superpowers/specs/2026-11-11-plan-3-notes-edit-resize-design.md` + `docs/superpowers/specs/2026-11-11-mime-preview-design.md` + `docs/superpowers/specs/2026-11-12-canvas-portal-scaffolding-design.md` + `docs/superpowers/specs/2026-11-12-image-display-design.md` + `docs/superpowers/specs/2026-11-13-portal-placeholder-frames-design.md` + `docs/superpowers/specs/2026-11-14-properties-representation-design.md` + `docs/superpowers/specs/2026-11-13-canvas-helper-styling-design.md` (branch `secondary-main`, 350 tests passing; canvas-only saved helper styling complete).
 
 ## Next (pick one, step by step)
 
-- **1. Ephemeral helper UX** — clearer non-persisted helpers in UI.
-- **2. Canvas/portal UI/behavior (further follow-ups; portal placeholder frames done)** — navigation/enter/open-in-place projection behavior, breadcrumbs, proxy resolution/mirroring, mutability enforcement/gates UI, cycle detection/guards, copy-on-write, target picker, and further portal-specific commands/actions as needed (scaffolding/model+persistence and placeholder frame render/create/select/move/resize + scene-derived `portals[]` persistence done).
+- **1. Canvas/portal UI/behavior (further follow-ups; portal placeholder frames done)** — navigation/enter/open-in-place projection behavior, breadcrumbs, proxy resolution/mirroring, mutability enforcement/gates UI, cycle detection/guards, copy-on-write, target picker, and further portal-specific commands/actions as needed (scaffolding/model+persistence and placeholder frame render/create/select/move/resize + scene-derived `portals[]` persistence done).
 - Deferred (keep consistent): **#3 open portal destination**, **#4 local `.canvas` images**. Targeted `editor/` & `hypergraph_easy/*` vs current comparison remains a follow-up as before.
+
+## Completed — Canvas-only saved helper styling (2026-11-13)
+
+- ✅ Distinct styling for canvas-only saved helpers (not folder files, persisted in `.canvas/`): **virtual notes** warm/amber frame and **portal placeholders** cool teal/blue-green frame (replacing prior portal palette), each distinct from the other and from unchanged neutral folder-backed/regular cards, with consistent selection highlight. UI-only (`adapter_dpg.py` render); no behavior/persistence/command/content changes. Spec/plan `4588a22`; implementation `83c1508`. `./tasks.sh test` → **350 passed** (manual DPG UI smoke not run).
 
 ## Completed — MIME-aware Preview representation (2026-11-11)
 
