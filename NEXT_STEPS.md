@@ -2,12 +2,16 @@
 
 Only the immediate work. Completed items move to `PROJECT_STATE.md`.
 
-**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` + `docs/superpowers/specs/2026-11-11-plan-3-notes-edit-resize-design.md` + `docs/superpowers/specs/2026-11-11-mime-preview-design.md` + `docs/superpowers/specs/2026-11-12-canvas-portal-scaffolding-design.md` + `docs/superpowers/specs/2026-11-12-image-display-design.md` + `docs/superpowers/specs/2026-11-13-portal-placeholder-frames-design.md` + `docs/superpowers/specs/2026-11-14-properties-representation-design.md` + `docs/superpowers/specs/2026-11-13-canvas-helper-styling-design.md` (branch `secondary-main`, 350 tests passing; canvas-only saved helper styling complete).
+**Handoff for new session:** `docs/HANDOFF_2026-11-11-filesystem-cards.md` + `docs/superpowers/specs/2026-11-11-plan-3-notes-edit-resize-design.md` + `docs/superpowers/specs/2026-11-11-mime-preview-design.md` + `docs/superpowers/specs/2026-11-12-canvas-portal-scaffolding-design.md` + `docs/superpowers/specs/2026-11-12-image-display-design.md` + `docs/superpowers/specs/2026-11-13-portal-placeholder-frames-design.md` + `docs/superpowers/specs/2026-11-14-properties-representation-design.md` + `docs/superpowers/specs/2026-11-13-canvas-helper-styling-design.md` + `docs/superpowers/specs/2026-11-14-portal-set-target-design.md` (branch `secondary-main`, 357 tests passing; portal set/pick target slice complete, manual DPG UI smoke not run).
 
 ## Next (pick one, step by step)
 
-- **1. Canvas/portal UI/behavior (further follow-ups; portal placeholder frames done)** — navigation/enter/open-in-place projection behavior, breadcrumbs, proxy resolution/mirroring, mutability enforcement/gates UI, cycle detection/guards, copy-on-write, target picker, and further portal-specific commands/actions as needed (scaffolding/model+persistence and placeholder frame render/create/select/move/resize + scene-derived `portals[]` persistence done).
-- Deferred (keep consistent): **#3 open portal destination**, **#4 local `.canvas` images**. Targeted `editor/` & `hypergraph_easy/*` vs current comparison remains a follow-up as before.
+- **1. Canvas/portal UI/behavior — Slice 2: enter/navigate to destination + breadcrumbs** (portal target can now be set/picked and persisted). Then: 3) open-in-place projection, 4) proxy resolution/mirroring, 5) mutability gates/copy-on-write, 6) cycle guards. Target picker UX exists (type/paste + folder Browse, relative-to-canvas storage, `..`/non-existent allowed, empty clears to stub); no navigation/projection/resolution/validation yet.
+- Deferred (keep consistent): **#3 open portal destination** (now partly unblocked by target setting), **#4 local `.canvas` images**. Targeted `editor/` & `hypergraph_easy/*` vs current comparison remains a follow-up as before.
+
+## Completed — Portal set/pick target (Slice 1, 2026-11-14)
+
+- ✅ Portal “Set target…” dialog (intent `edit_portal_target`) with path text field (prefilled) + Browse directory picker; browsed absolute paths converted via `os.path.relpath(..., state["folder"])`, typed treated as relative, `..` and non-existent paths allowed, no existence/permission validation. Confirm stores trimmed path as `{"path":"<relative>","kind":"folder_canvas"}`; empty/whitespace clears to stub `{"canvas_id":"stub","kind":"placeholder"}`; other portal fields preserved. Portal hints/Inspect show path or “No target”. Reversible view-local `set_portal_target` command applied in `SceneState`; persistence normalization/round-trip preserved. No navigation/enter, open-in-place projection, breadcrumbs, proxy resolution/mirroring, mutability gates/copy-on-write, or cycle guards. Spec/plan `450cb2e`; implementation `7493bbe`, `96c4430`, `1ae9832`, `1eaff0f`. `./tasks.sh test` → **357 passed** (manual DPG UI smoke not run).
 
 ## Completed — Canvas-only saved helper styling (2026-11-13)
 
