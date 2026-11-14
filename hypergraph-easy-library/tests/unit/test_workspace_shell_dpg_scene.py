@@ -194,8 +194,64 @@ def test_portal_hint_lines_include_label_target_and_mode():
     lines = portal_hint_lines(card)
 
     assert lines[0] == "Portal"
-    assert any("target:" in line and "stub" in line for line in lines)
+    assert "target: No target" in lines
     assert "mode: open_in_place" in lines
+
+
+# Show a path target clearly in portal hints when the target points to a folder canvas path.
+def test_portal_hint_lines_show_path_target_when_set():
+    from workspace_shell_dpg.scene import portal_hint_lines
+
+    card = SceneCard(
+        "portal:p2",
+        0,
+        0,
+        200,
+        140,
+        label="Portal",
+        kind="portal",
+        portal={"target": {"path": "../maps", "kind": "folder_canvas"}, "mode": "open_in_place"},
+    )
+
+    lines = portal_hint_lines(card)
+
+    assert lines[0] == "Portal"
+    assert "target: ../maps" in lines
+    assert "mode: open_in_place" in lines
+
+
+# Show a clear no-target indication for stub, missing, or malformed portal targets.
+def test_portal_hint_lines_show_no_target_for_stub_or_missing():
+    from workspace_shell_dpg.scene import portal_hint_lines
+
+    stub_card = SceneCard(
+        "portal:p3",
+        0,
+        0,
+        200,
+        140,
+        label="Portal",
+        kind="portal",
+        portal={"target": {"canvas_id": "stub", "kind": "placeholder"}, "mode": "enter"},
+    )
+    missing_card = SceneCard(
+        "portal:p4",
+        0,
+        0,
+        200,
+        140,
+        label="Portal",
+        kind="portal",
+        portal={"mode": "open_in_place"},
+    )
+
+    stub_lines = portal_hint_lines(stub_card)
+    missing_lines = portal_hint_lines(missing_card)
+
+    assert "target: No target" in stub_lines
+    assert "mode: enter" in stub_lines
+    assert "target: No target" in missing_lines
+    assert "mode: open_in_place" in missing_lines
 
 
 # Treat only portal-kind cards as portals for rendering and hint logic.

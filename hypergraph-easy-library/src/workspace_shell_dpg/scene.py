@@ -89,21 +89,51 @@ class Scene:
         return [card for card in self.cards if not card.ephemeral]
 
 
+# Describe the default stub target for a portal placeholder with no destination chosen yet.
+STUB_PORTAL_TARGET: dict[str, str] = {"canvas_id": "stub", "kind": "placeholder"}
+
+
+# Read the portal metadata mapping from a card or portal dictionary defensively.
+def _portal_metadata(card_or_portal: SceneCard | dict[str, Any] | None) -> dict[str, Any]:
+    # Accept a card and read its portal field, or accept a portal mapping directly.
+    if isinstance(card_or_portal, SceneCard):
+        portal = card_or_portal.portal
+    else:
+        portal = card_or_portal
+    # Fall back to an empty mapping so callers can read hints without crashing on bad data.
+    if not isinstance(portal, dict):
+        return {}
+    return portal
+
+
+# Return the configured portal target path when the target is a folder-canvas path mapping.
+def portal_target_path(card_or_portal: SceneCard | dict[str, Any] | None) -> str | None:
+    # Read target metadata defensively so stub, missing, or malformed targets yield no path.
+    portal = _portal_metadata(card_or_portal)
+    target = portal.get("target")
+    # A set path target stores the relative path string under the "path" key.
+    if isinstance(target, dict):
+        path = target.get("path")
+        if isinstance(path, str):
+            return path
+    return None
+
+
+# Build a readable target label showing the path when set or a clear no-target indication.
+def portal_target_display_text(card: SceneCard) -> str:
+    # Prefer the explicit path target text and fall back to a clear unset indicator.
+    path = portal_target_path(card)
+    if path is not None:
+        return path
+    return "No target"
+
+
 # Build display lines for a portal placeholder showing its label and read-only target/mode hints.
 def portal_hint_lines(card: SceneCard) -> list[str]:
     # Read portal metadata defensively so stub or unknown shapes still produce readable hints.
-    portal = card.portal if isinstance(card.portal, dict) else {}
+    portal = _portal_metadata(card)
     label = card.label or "Portal"
-    target = portal.get("target")
-    # Format the target hint as compact text so mappings and simple values stay readable.
-    if isinstance(target, dict):
-        if target:
-            target_text = ", ".join(f"{key}={value}" for key, value in target.items())
-        else:
-            target_text = "{}"
-    elif target is None:
-        target_text = "unknown"
-    else:
-        target_text = str(target)
+    # Show the readable target path or a clear no-target indication instead of raw dict noise.
+    target_text = portal_target_display_text(card)
     mode = portal.get("mode", "open_in_place")
     return [label, f"target: {target_text}", f"mode: {mode}"]
