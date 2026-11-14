@@ -430,3 +430,68 @@ def test_portal_scene_cards_round_trip_through_save_load(tmp_path: Path):
     assert len(reloaded.portals) == 1
     assert reloaded.portals[0]["placement_id"] == "portal:p1"
 
+
+# Check that a portal path target round-trips through save and load with its other metadata preserved.
+def test_portal_path_target_round_trips_through_save_load(tmp_path: Path):
+    scene = Scene(cards=[
+        SceneCard(
+            "portal:p2",
+            12,
+            14,
+            210,
+            130,
+            label="Portal",
+            kind="portal",
+            representation_id="portal_frame",
+            portal={
+                "target": {"path": "../other", "kind": "folder_canvas"},
+                "mode": "open_in_place",
+                "mutability": "read_only_linked",
+                "view_state": {"zoom": 1.5},
+                "extensions": {"custom": True},
+            },
+            source_path=None,
+        ),
+    ])
+    save_shell_canvas(tmp_path, scene)
+    loaded = load_shell_canvas(tmp_path)
+    card = loaded.scene.find_card("portal:p2")
+    assert card is not None
+    assert card.portal["target"] == {"path": "../other", "kind": "folder_canvas"}
+    assert card.portal["mode"] == "open_in_place"
+    assert card.portal["mutability"] == "read_only_linked"
+    assert card.portal["view_state"] == {"zoom": 1.5}
+    assert card.portal["extensions"] == {"custom": True}
+    assert len(loaded.portals) == 1
+    assert loaded.portals[0]["portal"]["target"] == {"path": "../other", "kind": "folder_canvas"}
+
+
+# Check that a cleared portal target round-trips as the stub placeholder target.
+def test_save_writes_cleared_stub_target(tmp_path: Path):
+    scene = Scene(cards=[
+        SceneCard(
+            "portal:p3",
+            1,
+            2,
+            200,
+            140,
+            label="Portal",
+            kind="portal",
+            representation_id="portal_frame",
+            portal={
+                "target": {"canvas_id": "stub", "kind": "placeholder"},
+                "mode": "open_in_place",
+                "mutability": "read_only_linked",
+                "view_state": {},
+                "extensions": {},
+            },
+            source_path=None,
+        ),
+    ])
+    save_shell_canvas(tmp_path, scene)
+    loaded = load_shell_canvas(tmp_path)
+    card = loaded.scene.find_card("portal:p3")
+    assert card is not None
+    assert card.portal["target"] == {"canvas_id": "stub", "kind": "placeholder"}
+    assert loaded.portals[0]["portal"]["target"] == {"canvas_id": "stub", "kind": "placeholder"}
+
