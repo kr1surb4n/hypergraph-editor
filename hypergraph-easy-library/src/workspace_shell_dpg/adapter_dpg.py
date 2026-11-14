@@ -317,6 +317,27 @@ class SceneState:
                 return False
             card.representation_id = str(representation_id)
             return True
+        if command.name == "set_portal_target":
+            payload = command.payload or {}
+            placement_id = payload.get("placement_id")
+            # Require a target card and a path field before changing portal metadata.
+            if placement_id is None or "path" not in payload:
+                return False
+            card = self.scene.find_card(placement_id)
+            # Leave the scene untouched when the target placement is not a portal card on the canvas.
+            if card is None or card.kind != "portal":
+                return False
+            # Work on a copy of the portal metadata so other keys stay intact.
+            portal = dict(card.portal) if isinstance(card.portal, dict) else {}
+            raw_path = payload.get("path")
+            trimmed = raw_path.strip() if isinstance(raw_path, str) else str(raw_path or "").strip()
+            # Clear the destination to a stub when the chosen path is empty; otherwise store the relative path.
+            if trimmed == "":
+                portal["target"] = {"canvas_id": "stub", "kind": "placeholder"}
+            else:
+                portal["target"] = {"path": trimmed, "kind": "folder_canvas"}
+            card.portal = portal
+            return True
         return False
 
 

@@ -167,6 +167,17 @@ def edit_note_command(placement_id: str | None) -> Command:
     )
 
 
+# Build the command that sets a portal placeholder's destination path.
+def set_portal_target_command(placement_id: str, path: str) -> Command:
+    # Store the chosen path in a reversible view-local command; trimming and clearing happen on apply.
+    return Command(
+        name="set_portal_target",
+        scope=CommandScope.VIEW_LOCAL,
+        reversible=True,
+        payload={"placement_id": placement_id, "path": path},
+    )
+
+
 # Find the object behind a target, unwrapping a representation context when there is one.
 def _target_object(target: Any) -> Any:
     if isinstance(target, RepresentationContext):
