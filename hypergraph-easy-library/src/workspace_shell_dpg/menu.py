@@ -178,6 +178,17 @@ def set_portal_target_command(placement_id: str, path: str) -> Command:
     )
 
 
+# Build the intent command that asks the shell to open the portal target dialog.
+def edit_portal_target_command(placement_id: str | None) -> Command:
+    # This is a request to show the dialog, not a state change, so it is never reversible or persisted.
+    return Command(
+        name="edit_portal_target",
+        scope=CommandScope.VIEW_LOCAL,
+        reversible=False,
+        payload={"placement_id": placement_id},
+    )
+
+
 # Find the object behind a target, unwrapping a representation context when there is one.
 def _target_object(target: Any) -> Any:
     if isinstance(target, RepresentationContext):
@@ -219,6 +230,12 @@ def _is_note_target(target: Any) -> bool:
     )
 
 
+# Check whether the target is a portal placeholder whose destination can be set.
+def _is_portal_target(target: Any) -> bool:
+    # Portal cards are identified by their kind marker.
+    return getattr(_target_object(target), "kind", None) == "portal"
+
+
 # Build one entry per representation that applies to the target.
 def _represent_as_items(
     target: Any,
@@ -258,6 +275,16 @@ def _edit_note_item(placement_id: str | None) -> MenuItem:
 
     action = ActionDescriptor(id="edit_note", label="Edit note", command_factory=build_command)
     return MenuItem(id="edit_note", label="Edit note", action=action)
+
+
+# Build the entry that asks the shell to open the portal target dialog for the target card.
+def _set_portal_target_item(placement_id: str | None) -> MenuItem:
+    # The dialog is opened by intent so no state changes until the user confirms a target.
+    def build_command(**_kwargs: Any) -> Command:
+        return edit_portal_target_command(placement_id)
+
+    action = ActionDescriptor(id="edit_portal_target", label="Set target…", command_factory=build_command)
+    return MenuItem(id="edit_portal_target", label="Set target…", action=action)
 
 
 # Build the empty-canvas menu with the actions that create new canvas objects.
@@ -330,6 +357,9 @@ def build_context_menu(target: Any, registry: RepresentationRegistry) -> MenuMod
     # Notes get an editor entry so an existing note can be reopened without an add flow.
     if placement_id is not None and _is_note_target(target):
         action_items.append(_edit_note_item(placement_id))
+    # Portals get a target dialog entry so the user can choose or clear their destination.
+    if placement_id is not None and _is_portal_target(target):
+        action_items.append(_set_portal_target_item(placement_id))
     action_items.append(_inspect_item(placement_id))
 
     return MenuModel(

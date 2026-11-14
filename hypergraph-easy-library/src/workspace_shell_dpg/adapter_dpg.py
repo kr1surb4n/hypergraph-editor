@@ -27,6 +27,7 @@ from workspace_shell_dpg.menu import (
     add_note_command,
     build_canvas_menu,
     build_context_menu,
+    set_portal_target_command,
 )
 from workspace_shell_dpg.persistence import (
     is_portal_card,
@@ -41,7 +42,7 @@ from workspace_shell_dpg.preview import (
 )
 from workspace_shell_dpg.properties import properties_lines_for_card
 from workspace_shell_dpg.representation_defaults import default_registry
-from workspace_shell_dpg.scene import Scene, SceneCard, portal_hint_lines
+from workspace_shell_dpg.scene import Scene, SceneCard, portal_hint_lines, portal_target_display_text, portal_target_path
 from workspace_shell_dpg.text_layout import layout_note_text, load_note_font
 
 # Smallest world-space size a card may be resized to, enforced again when the command is applied.
@@ -544,7 +545,7 @@ def main(cli_arg: str | None = None) -> int:
             # Show read-only portal metadata hints so the placeholder target and behavior intent are visible.
             if is_portal_card(card):
                 portal = card.portal if isinstance(card.portal, dict) else {}
-                dpg.add_text(f"Target: {portal.get('target', 'unknown')}")
+                dpg.add_text(f"Target: {portal_target_display_text(card)}")
                 dpg.add_text(f"Mode: {portal.get('mode', 'open_in_place')}")
                 dpg.add_text(f"Mutability: {portal.get('mutability', 'read_only_linked')}")
             if card.note_text:
@@ -590,6 +591,82 @@ def main(cli_arg: str | None = None) -> int:
         dpg.set_item_pos(tag, dpg.get_mouse_pos(local=False))
         dpg.configure_item(tag, show=True)
 
+    # Show a dialog for setting or clearing a portal placeholder's destination path.
+    def show_set_portal_target_dialog(card: SceneCard) -> None:
+        tag = "set_portal_target_window"
+        input_tag = f"{tag}_input"
+        file_dialog_tag = f"{tag}_file_dialog"
+        # Remove any previous dialog or file picker so each open starts from the current target.
+        for item_tag in (tag, file_dialog_tag):
+            if dpg.does_item_exist(item_tag):
+                dpg.delete_item(item_tag)
+
+        # Prefill the field with the current path target, or leave it empty when there is no target.
+        initial_path = portal_target_path(card) or ""
+
+        # Turn a browsed absolute folder selection into a path relative to the current canvas folder.
+        def _relative_to_folder(selected_path: str) -> str:
+            return os.path.relpath(selected_path, state["folder"])
+
+        # Fill the path field from the chosen directory and close the file picker.
+        def on_browse_selected(_sender, app_data) -> None:
+            selections = app_data.get("selections") if isinstance(app_data, dict) else None
+            selected = None
+            # Prefer the selected entry; fall back to the picker path when selections are unavailable.
+            if isinstance(selections, dict) and selections:
+                selected = next(iter(selections.values()))
+            elif isinstance(app_data, dict):
+                selected = app_data.get("file_path_name") or app_data.get("current_path")
+            if selected:
+                dpg.set_value(input_tag, _relative_to_folder(str(selected)))
+            if dpg.does_item_exist(file_dialog_tag):
+                dpg.delete_item(file_dialog_tag)
+
+        # Close the file picker without changing the typed path.
+        def on_browse_cancel(_sender, _app_data) -> None:
+            if dpg.does_item_exist(file_dialog_tag):
+                dpg.delete_item(file_dialog_tag)
+
+        # Open a directory picker so the user can browse to a destination folder.
+        def open_browse(_sender, _app_data) -> None:
+            # Remove any previous picker so each browse starts fresh.
+            if dpg.does_item_exist(file_dialog_tag):
+                dpg.delete_item(file_dialog_tag)
+            dpg.add_file_dialog(
+                directory_selector=True,
+                show=True,
+                callback=on_browse_selected,
+                cancel_callback=on_browse_cancel,
+                tag=file_dialog_tag,
+                width=700,
+                height=400,
+                default_path=str(state["folder"]),
+            )
+
+        # Save the chosen path through the dispatcher and close the dialog.
+        def save_target(_sender, _app_data) -> None:
+            entered_path = dpg.get_value(input_tag) or ""
+            result = dispatcher.dispatch(set_portal_target_command(card.placement_id, entered_path))
+            dpg.delete_item(tag)
+            # Persist and redraw only when the target change was actually committed.
+            if result.ok:
+                persist_now()
+                redraw()
+
+        # Close the dialog without changing the portal target.
+        def cancel_target(_sender, _app_data) -> None:
+            dpg.delete_item(tag)
+
+        with dpg.window(tag=tag, label="Set portal target", modal=True, width=520, height=160, no_close=True, show=False):
+            dpg.add_input_text(tag=input_tag, default_value=initial_path, width=-1)
+            with dpg.group(horizontal=True):
+                dpg.add_button(label="Browse", callback=open_browse)
+                dpg.add_button(label="OK", callback=save_target)
+                dpg.add_button(label="Cancel", callback=cancel_target)
+        # Place and show the dialog so the user can edit the target immediately.
+        dpg.set_item_pos(tag, dpg.get_mouse_pos(local=False))
+        dpg.configure_item(tag, show=True)
+
     # Hide the context menu window so it does not stay open after an action.
     def close_menu() -> None:
         tag = state["menu_tag"]
@@ -608,6 +685,10 @@ def main(cli_arg: str | None = None) -> int:
         # Edit note is an intent to open the editor, not a state mutation to dispatch.
         if command.name == "edit_note":
             show_edit_popup(card)
+            return
+        # Edit portal target is an intent to open the target dialog, not a state mutation to dispatch.
+        if command.name == "edit_portal_target":
+            show_set_portal_target_dialog(card)
             return
         result = dispatcher.dispatch(command)
         # Redraw and persist the scene only when the command actually committed.
