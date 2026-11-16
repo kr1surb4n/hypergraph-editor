@@ -495,3 +495,83 @@ def test_save_writes_cleared_stub_target(tmp_path: Path):
     assert card.portal["target"] == {"canvas_id": "stub", "kind": "placeholder"}
     assert loaded.portals[0]["portal"]["target"] == {"canvas_id": "stub", "kind": "placeholder"}
 
+
+
+# Check that portal projection view state round-trips through save and load without loss.
+def test_portal_projection_view_state_round_trips_through_save_load(tmp_path: Path):
+    scene = Scene(cards=[
+        SceneCard(
+            "portal:proj1",
+            10,
+            20,
+            240,
+            180,
+            label="Portal",
+            kind="portal",
+            representation_id="portal_frame",
+            portal={
+                "target": {"path": "child", "kind": "folder_canvas"},
+                "mode": "open_in_place",
+                "mutability": "read_only_linked",
+                "view_state": {
+                    "projection": {"open": True, "pan_x": 12.5, "pan_y": -7.0, "zoom": 1.5},
+                    "other": "keep",
+                },
+                "extensions": {},
+            },
+            source_path=None,
+        ),
+    ])
+    save_shell_canvas(tmp_path, scene)
+    loaded = load_shell_canvas(tmp_path)
+    card = loaded.scene.find_card("portal:proj1")
+    assert card is not None
+    assert card.portal["view_state"]["projection"] == {"open": True, "pan_x": 12.5, "pan_y": -7.0, "zoom": 1.5}
+    assert card.portal["view_state"]["other"] == "keep"
+    assert len(loaded.portals) == 1
+    assert loaded.portals[0]["portal"]["view_state"]["projection"] == {"open": True, "pan_x": 12.5, "pan_y": -7.0, "zoom": 1.5}
+
+
+# Check that a portal projection view state round-trips through save and load without being lost.
+def test_portal_projection_view_state_round_trips_through_save_load(tmp_path: Path):
+    scene = Scene(cards=[
+        SceneCard(
+            "portal:proj",
+            12,
+            14,
+            210,
+            130,
+            label="Portal",
+            kind="portal",
+            representation_id="portal_frame",
+            portal={
+                "target": {"path": "../other", "kind": "folder_canvas"},
+                "mode": "open_in_place",
+                "mutability": "read_only_linked",
+                "view_state": {
+                    "projection": {"open": True, "pan_x": 12.5, "pan_y": -3.0, "zoom": 1.5},
+                    "other": "kept",
+                },
+                "extensions": {},
+            },
+            source_path=None,
+        ),
+    ])
+    save_shell_canvas(tmp_path, scene)
+    loaded = load_shell_canvas(tmp_path)
+    card = loaded.scene.find_card("portal:proj")
+    assert card is not None
+    assert card.portal["view_state"]["projection"] == {
+        "open": True,
+        "pan_x": 12.5,
+        "pan_y": -3.0,
+        "zoom": 1.5,
+    }
+    assert card.portal["view_state"]["other"] == "kept"
+    assert len(loaded.portals) == 1
+    assert loaded.portals[0]["portal"]["view_state"]["projection"] == {
+        "open": True,
+        "pan_x": 12.5,
+        "pan_y": -3.0,
+        "zoom": 1.5,
+    }

@@ -1,0 +1,128 @@
+# Tests for portal projection state normalization and pure geometry helpers.
+
+from __future__ import annotations
+
+import math
+from pathlib import Path
+
+from workspace_shell_dpg.portal_projection import (
+    default_portal_projection,
+    get_portal_projection,
+    is_portal_projection_open,
+    normalized_portal_projection,
+    portal_inner_rect,
+    resolve_projection_folder,
+)
+from workspace_shell_dpg.scene import SceneCard
+
+
+# Build a portal card with optional portal metadata for projection tests.
+def _portal_card(portal=None) -> SceneCard:
+    return SceneCard(
+        "portal:p1",
+        10,
+        20,
+        240,
+        180,
+        label="Portal",
+        kind="portal",
+        representation_id="portal_frame",
+        portal=portal,
+        source_path=None,
+    )
+
+
+# Default projection should describe an open view with identity camera.
+def test_default_portal_projection_is_open_identity_camera():
+    assert default_portal_projection() == {"open": True, "pan_x": 0.0, "pan_y": 0.0, "zoom": 1.0}
+    assert default_portal_projection(open=False) == {"open": False, "pan_x": 0.0, "pan_y": 0.0, "zoom": 1.0}
+
+
+# Missing or invalid projection values should normalize to safe defaults.
+def test_normalized_portal_projection_handles_missing_and_invalid_values():
+    assert normalized_portal_projection(None, default_open=False) == {
+        "open": False,
+        "pan_x": 0.0,
+        "pan_y": 0.0,
+        "zoom": 1.0,
+    }
+    assert normalized_portal_projection({"open": "yes", "pan_x": "bad", "pan_y": None, "zoom": "x"}) == {
+        "open": True,
+        "pan_x": 0.0,
+        "pan_y": 0.0,
+        "zoom": 1.0,
+    }
+    assert normalized_portal_projection("not-a-dict", default_open=True)["open"] is True
+
+
+# Non-finite and out-of-range zoom values should be clamped to safe bounds.
+def test_normalized_portal_projection_clamps_zoom_and_rejects_non_finite_pan_zoom():
+    low = normalized_portal_projection({"open": True, "zoom": 0.01})
+    high = normalized_portal_projection({"open": True, "zoom": 99})
+    nan_zoom = normalized_portal_projection({"open": True, "zoom": math.nan, "pan_x": math.inf, "pan_y": -math.inf})
+
+    assert low["zoom"] == 0.2
+    assert high["zoom"] == 5.0
+    assert nan_zoom == {"open": True, "pan_x": 0.0, "pan_y": 0.0, "zoom": 1.0}
+
+
+# Accessors should read projection state defensively from cards and portal mappings.
+def test_get_portal_projection_and_open_state_for_various_shapes():
+    open_card = _portal_card(
+        {"target": {"path": "child"}, "view_state": {"projection": {"open": True, "pan_x": 5, "pan_y": -3, "zoom": 2}}}
+    )
+    closed_card = _portal_card({"view_state": {"projection": {"open": False, "pan_x": 1, "pan_y": 2, "zoom": 1.5}}})
+    missing_view_state = _portal_card({"target": {"path": "child"}})
+    malformed = _portal_card({"view_state": "bad", "target": {"path": "child"}})
+    malformed_projection = _portal_card({"view_state": {"projection": [1, 2, 3]}})
+
+    assert get_portal_projection(open_card) == {"open": True, "pan_x": 5.0, "pan_y": -3.0, "zoom": 2.0}
+    assert is_portal_projection_open(open_card) is True
+    assert get_portal_projection(closed_card) == {"open": False, "pan_x": 1.0, "pan_y": 2.0, "zoom": 1.5}
+    assert is_portal_projection_open(closed_card) is False
+    assert get_portal_projection(missing_view_state) == {"open": False, "pan_x": 0.0, "pan_y": 0.0, "zoom": 1.0}
+    assert is_portal_projection_open(missing_view_state) is False
+    assert get_portal_projection(malformed) == {"open": False, "pan_x": 0.0, "pan_y": 0.0, "zoom": 1.0}
+    assert is_portal_projection_open(malformed_projection) is False
+
+    # Accept a raw portal mapping as well as a card.
+    assert is_portal_projection_open({"view_state": {"projection": {"open": 1}}}) is True
+
+
+# The inner content rect should stay inside the portal frame with a positive size.
+def test_portal_inner_rect_is_inset_and_non_negative_for_normal_sizes():
+    ix, iy, iw, ih = portal_inner_rect(100.0, 50.0, 300.0, 220.0)
+
+    assert ix > 100.0
+    assert iy > 50.0
+    assert ix + iw < 400.0
+    assert iy + ih < 270.0
+    assert iw > 0.0
+    assert ih > 0.0
+
+
+# Very small portals should never produce a negative inner content size.
+def test_portal_inner_rect_never_returns_negative_size():
+    ix, iy, iw, ih = portal_inner_rect(0.0, 0.0, 10.0, 10.0)
+
+    assert ix >= 0.0
+    assert iy >= 0.0
+    assert iw >= 0.0
+    assert ih >= 0.0
+
+
+# Projection folder resolution should only succeed for string path targets.
+def test_resolve_projection_folder_returns_path_for_target_and_none_for_stub_or_missing(tmp_path: Path):
+    canvas_folder = tmp_path / "canvas"
+    canvas_folder.mkdir()
+    target = canvas_folder / "child"
+    target.mkdir()
+
+    path_portal = {"target": {"path": "child", "kind": "folder_canvas"}}
+    stub_portal = {"target": {"canvas_id": "stub", "kind": "placeholder"}}
+    missing_target = {"view_state": {}}
+
+    assert resolve_projection_folder(canvas_folder, path_portal) == target.resolve()
+    assert resolve_projection_folder(canvas_folder, stub_portal) is None
+    assert resolve_projection_folder(canvas_folder, missing_target) is None
+    assert resolve_projection_folder(canvas_folder, None) is None
