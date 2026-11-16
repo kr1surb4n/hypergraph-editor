@@ -36,7 +36,15 @@ from workspace_shell_dpg.persistence import (
     portal_card_to_record,
     save_shell_canvas,
 )
-from workspace_shell_dpg.portal_projection import normalized_portal_projection
+from workspace_shell_dpg.portal_projection import (
+    get_portal_projection,
+    intersect_screen_rects,
+    is_portal_projection_open,
+    normalized_portal_projection,
+    portal_inner_rect,
+    projected_world_to_screen,
+    resolve_projection_folder,
+)
 from workspace_shell_dpg.preview import (
     DEFAULT_PREVIEW_MAX_BYTES,
     DEFAULT_PREVIEW_MAX_LINES,
@@ -395,6 +403,85 @@ def initial_scene(folder: Path) -> Scene:
     return build_folder_scene(folder, loaded.scene)
 
 
+# Load and cache the projected scene for an open portal, reporting availability and status.
+def _load_portal_projection(projection_cache: dict, folder: Path | None, card: SceneCard) -> dict:
+    # Reuse cached projection data only when it still matches the current target folder.
+    cached = projection_cache.get(card.placement_id) if isinstance(projection_cache, dict) else None
+    target_folder = resolve_projection_folder(folder, card) if folder is not None else None
+    target_key = str(target_folder) if target_folder is not None else None
+    if isinstance(cached, dict) and cached.get("target_key") == target_key:
+        return cached
+
+    # Build a fresh projection entry for the current target path and eligibility.
+    if folder is None or target_folder is None:
+        entry = {"target_key": None, "scene": None, "available": False, "status": "No target"}
+    elif not target_folder.is_dir():
+        entry = {"target_key": target_key, "scene": None, "available": False, "status": "Target folder not found"}
+    else:
+        # Load the destination folder canvas read-only so the projection shows its live saved view.
+        loaded = load_shell_canvas(target_folder)
+        projected_scene = build_folder_scene(target_folder, loaded.scene)
+        entry = {"target_key": target_key, "scene": projected_scene, "available": True, "status": ""}
+
+    if isinstance(projection_cache, dict):
+        projection_cache[card.placement_id] = entry
+    return entry
+
+
+# Draw one projected card inside a portal inner rect using the portal-local camera and screen clipping.
+def _draw_projected_card(
+    drawlist: str,
+    font,
+    card: SceneCard,
+    inner_origin_x: float,
+    inner_origin_y: float,
+    inner_screen_rect: tuple[float, float, float, float],
+    pan_x: float,
+    pan_y: float,
+    zoom: float,
+) -> None:
+    # Map the projected card bounds into screen space using the portal-local camera.
+    px1, py1 = projected_world_to_screen(card.x, card.y, inner_origin_x=inner_origin_x, inner_origin_y=inner_origin_y, pan_x=pan_x, pan_y=pan_y, zoom=zoom)
+    px2, py2 = projected_world_to_screen(card.x + card.w, card.y + card.h, inner_origin_x=inner_origin_x, inner_origin_y=inner_origin_y, pan_x=pan_x, pan_y=pan_y, zoom=zoom)
+    clipped = intersect_screen_rects((px1, py1, px2, py2), inner_screen_rect)
+    # Skip cards that fall completely outside the visible inner projection area.
+    if clipped is None:
+        return
+    cx1, cy1, cx2, cy2 = clipped
+    cw = max(0.0, cx2 - cx1)
+    ch = max(0.0, cy2 - cy1)
+    if cw <= 0.0 or ch <= 0.0:
+        return
+
+    # Choose a simple read-only frame color so projected content is visible without implying interactivity.
+    if is_portal_card(card):
+        fill = (45, 80, 85, 180)
+        border = (100, 210, 200, 220)
+        text = "\n".join(portal_hint_lines(card))
+    elif _is_note_card(card):
+        fill = (90, 75, 45, 180)
+        border = (210, 170, 90, 220)
+        text = card.note_text or NOTE_PLACEHOLDER
+    else:
+        fill = (55, 60, 70, 180)
+        border = (170, 170, 180, 220)
+        text = card.label or card.source_path or card.placement_id
+
+    # Draw the clipped frame and wrap text into the clipped area so content stays contained.
+    dpg.draw_rectangle((cx1, cy1), (cx2, cy2), color=border, fill=fill, thickness=1, parent=drawlist)
+    pad = 4.0
+    inner_w = max(1, int(cw - 2 * pad))
+    inner_h = max(1, int(ch - 2 * pad))
+    wrapped = layout_note_text(text, inner_w, inner_h, font, line_spacing=2)
+    line_y = cy1 + pad
+    # Draw each wrapped line inside the clipped bounds.
+    for line in wrapped:
+        if line_y + NOTE_FONT_SIZE > cy2 - pad:
+            break
+        dpg.draw_text((cx1 + pad, line_y), line, color=(240, 240, 240, 255), size=NOTE_FONT_SIZE, parent=drawlist)
+        line_y += NOTE_FONT_SIZE + 2
+
+
 # Redraw all scene cards onto the drawlist using the current camera transform.
 def render(
     scene: Scene,
@@ -403,16 +490,21 @@ def render(
     folder: Path | None = None,
     preview_cache: dict | None = None,
     image_cache: dict | None = None,
+    projection_cache: dict | None = None,
 ) -> None:
     dpg.delete_item(drawlist, children_only=True)
     font = _note_font()
+    if projection_cache is None:
+        projection_cache = {}
     for card in scene.cards:
         x, y = scene.effective_position(card.placement_id)
         w, h = scene.effective_size(card.placement_id)
         x1, y1 = camera.world_to_screen(x, y)
         x2, y2 = camera.world_to_screen(x + w, y + h)
-        # Draw portal placeholder cards with a distinct teal frame as canvas-only saved helpers.
+        # Draw portal cards with either a live read-only projection, a clear status, or the closed placeholder.
         if is_portal_card(card):
+            projection = get_portal_projection(card)
+            is_open = bool(projection.get("open", False))
             if card.selected:
                 fill = (60, 105, 110, 230)
                 border = (255, 220, 120, 255)
@@ -420,9 +512,38 @@ def render(
                 fill = (45, 80, 85, 230)
                 border = (100, 210, 200, 255)
             dpg.draw_rectangle((x1, y1), (x2, y2), color=border, fill=fill, thickness=2, parent=drawlist)
-            # Draw the portal label and read-only hints as wrapped, clipped placeholder text.
-            hint_text = "\n".join(portal_hint_lines(card))
-            _draw_card_text_lines(drawlist, font, x1, y1, w, h, camera.zoom, hint_text)
+
+            # Compute the inner content area so projected content and status text stay inside the frame.
+            ix, iy, iw, ih = portal_inner_rect(x, y, w, h)
+            inner_x1, inner_y1 = camera.world_to_screen(ix, iy)
+            inner_x2, inner_y2 = camera.world_to_screen(ix + iw, iy + ih)
+            inner_screen_rect = (inner_x1, inner_y1, inner_x2, inner_y2)
+
+            if is_open and iw > 0.0 and ih > 0.0 and inner_x2 > inner_x1 and inner_y2 > inner_y1:
+                loaded_projection = _load_portal_projection(projection_cache, folder, card)
+                # Draw the projected folder contents clipped into the inner area when available.
+                if loaded_projection.get("available") and isinstance(loaded_projection.get("scene"), Scene):
+                    projected_scene: Scene = loaded_projection["scene"]
+                    for projected_card in projected_scene.cards:
+                        _draw_projected_card(
+                            drawlist,
+                            font,
+                            projected_card,
+                            inner_x1,
+                            inner_y1,
+                            inner_screen_rect,
+                            float(projection.get("pan_x", 0.0)),
+                            float(projection.get("pan_y", 0.0)),
+                            float(projection.get("zoom", 1.0)),
+                        )
+                else:
+                    # Show a clear in-frame status when the open projection cannot be rendered.
+                    status = str(loaded_projection.get("status") or "Cannot open projection")
+                    _draw_card_text_lines(drawlist, font, inner_x1, inner_y1, iw, ih, camera.zoom, status)
+            else:
+                # Keep the existing placeholder hints for closed portals.
+                hint_text = "\n".join(portal_hint_lines(card))
+                _draw_card_text_lines(drawlist, font, x1, y1, w, h, camera.zoom, hint_text)
             continue
 
         # Choose frame colors for regular cards or canvas-only virtual note helpers.
@@ -442,13 +563,13 @@ def render(
 
         # Draw image cards from the cached texture or show a clear fallback when the image is unavailable.
         if card.representation_id == "image" and folder is not None and image_cache is not None:
-            tag, iw, ih, reason = _ensure_image_texture(image_cache, folder, card)
+            tag, iw_tex, ih_tex, reason = _ensure_image_texture(image_cache, folder, card)
             target_w = x2 - x1
             target_h = y2 - y1
             uv = None
             # Compute cover UVs from the current draw rect so resize and zoom reflow without re-decoding.
-            if tag is not None and iw is not None and ih is not None and target_w > 0 and target_h > 0:
-                uv = cover_uv(iw, ih, target_w, target_h)
+            if tag is not None and iw_tex is not None and ih_tex is not None and target_w > 0 and target_h > 0:
+                uv = cover_uv(iw_tex, ih_tex, target_w, target_h)
             if tag is not None and uv is not None:
                 dpg.draw_image(tag, (x1, y1), (x2, y2), uv_min=(uv[0], uv[1]), uv_max=(uv[2], uv[3]), parent=drawlist)
             else:
@@ -524,6 +645,8 @@ def main(cli_arg: str | None = None) -> int:
         "preview_cache": {},
         # Cache uploaded image textures by file version for the current session.
         "image_cache": {},
+        # Cache projected portal scenes by placement so open projections do not reload every redraw.
+        "projection_cache": {},
         # Track the navigation trail so the user can see and jump back through entered canvases.
         "nav": [{"folder": str(folder), "label": breadcrumb_label(folder)}],
     }
@@ -541,6 +664,7 @@ def main(cli_arg: str | None = None) -> int:
             state["folder"],
             state["preview_cache"],
             state["image_cache"],
+            state.get("projection_cache"),
         )
 
     # Persist the durable scene into the canvas sidecar after a committed change.
@@ -634,6 +758,7 @@ def main(cli_arg: str | None = None) -> int:
         state["proxies"] = loaded_new.proxies
         state["preview_cache"] = {}
         state["image_cache"] = {}
+        state["projection_cache"] = {}
         # Reset camera and command history for the newly entered canvas.
         camera.pan_x = 0.0
         camera.pan_y = 0.0

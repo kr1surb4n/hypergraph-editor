@@ -8,9 +8,11 @@ from pathlib import Path
 from workspace_shell_dpg.portal_projection import (
     default_portal_projection,
     get_portal_projection,
+    intersect_screen_rects,
     is_portal_projection_open,
     normalized_portal_projection,
     portal_inner_rect,
+    projected_world_to_screen,
     resolve_projection_folder,
 )
 from workspace_shell_dpg.scene import SceneCard
@@ -111,6 +113,22 @@ def test_portal_inner_rect_never_returns_negative_size():
     assert iy >= 0.0
     assert iw >= 0.0
     assert ih >= 0.0
+
+
+# Intersecting screen rectangles should return the overlapping area or None when disjoint.
+def test_intersect_screen_rects_returns_overlap_and_none_for_disjoint():
+    assert intersect_screen_rects((0.0, 0.0, 100.0, 80.0), (20.0, 10.0, 120.0, 90.0)) == (20.0, 10.0, 100.0, 80.0)
+    assert intersect_screen_rects((0.0, 0.0, 50.0, 50.0), (50.0, 0.0, 80.0, 40.0)) is None
+    assert intersect_screen_rects((10.0, 10.0, 20.0, 20.0), (0.0, 0.0, 5.0, 5.0)) is None
+
+
+# Projected world coordinates should map into screen space anchored at the inner origin with local pan and zoom.
+def test_projected_world_to_screen_uses_inner_origin_and_local_camera():
+    # World point (10, 5) in a projected scene at inner origin (100, 200), pan (8, -4), zoom 2.
+    sx, sy = projected_world_to_screen(10.0, 5.0, inner_origin_x=100.0, inner_origin_y=200.0, pan_x=8.0, pan_y=-4.0, zoom=2.0)
+
+    assert sx == 128.0
+    assert sy == 206.0
 
 
 # Projection folder resolution should only succeed for string path targets.

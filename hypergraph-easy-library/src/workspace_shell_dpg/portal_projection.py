@@ -98,3 +98,37 @@ def resolve_projection_folder(canvas_folder: str | Path, portal: Any) -> Path | 
         return None
     # Reuse the same path resolution rules as portal navigation.
     return resolve_portal_target_folder(canvas_folder, target_path)
+
+
+# Intersect two screen-space rectangles and return the overlap, or None when they do not overlap.
+def intersect_screen_rects(
+    a: tuple[float, float, float, float],
+    b: tuple[float, float, float, float],
+) -> tuple[float, float, float, float] | None:
+    # Compute the overlapping bounds from the max of left/top edges and min of right/bottom edges.
+    left = max(float(a[0]), float(b[0]))
+    top = max(float(a[1]), float(b[1]))
+    right = min(float(a[2]), float(b[2]))
+    bottom = min(float(a[3]), float(b[3]))
+    # Return None for empty or edge-touching intersections so clipped drawing is skipped.
+    if right <= left or bottom <= top:
+        return None
+    # Return the overlapping rectangle in screen coordinates.
+    return (left, top, right, bottom)
+
+
+# Map a projected-scene world point into screen space using the portal inner origin and local camera.
+def projected_world_to_screen(
+    world_x: float,
+    world_y: float,
+    *,
+    inner_origin_x: float,
+    inner_origin_y: float,
+    pan_x: float,
+    pan_y: float,
+    zoom: float,
+) -> tuple[float, float]:
+    # Anchor projected world coordinates at the portal inner origin, then apply local pan and zoom.
+    sx = float(inner_origin_x) + float(world_x) * float(zoom) + float(pan_x)
+    sy = float(inner_origin_y) + float(world_y) * float(zoom) + float(pan_y)
+    return (sx, sy)
