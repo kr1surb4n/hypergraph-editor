@@ -189,6 +189,17 @@ def edit_portal_target_command(placement_id: str | None) -> Command:
     )
 
 
+# Build the intent command that asks the shell to enter the portal's destination canvas.
+def enter_portal_command(placement_id: str | None) -> Command:
+    # Entering changes the active view; the adapter handles navigation without a scene mutation command.
+    return Command(
+        name="enter_portal",
+        scope=CommandScope.VIEW_LOCAL,
+        reversible=False,
+        payload={"placement_id": placement_id},
+    )
+
+
 # Find the object behind a target, unwrapping a representation context when there is one.
 def _target_object(target: Any) -> Any:
     if isinstance(target, RepresentationContext):
@@ -287,6 +298,16 @@ def _set_portal_target_item(placement_id: str | None) -> MenuItem:
     return MenuItem(id="edit_portal_target", label="Set target…", action=action)
 
 
+# Build the entry that asks the shell to navigate into the portal's destination canvas.
+def _enter_portal_item(placement_id: str | None) -> MenuItem:
+    # Entering is a navigation intent handled by the adapter, not a persisted scene mutation.
+    def build_command(**_kwargs: Any) -> Command:
+        return enter_portal_command(placement_id)
+
+    action = ActionDescriptor(id="enter_portal", label="Enter", command_factory=build_command)
+    return MenuItem(id="enter_portal", label="Enter", action=action)
+
+
 # Build the empty-canvas menu with the actions that create new canvas objects.
 def build_canvas_menu(
     world_x: float,
@@ -357,8 +378,9 @@ def build_context_menu(target: Any, registry: RepresentationRegistry) -> MenuMod
     # Notes get an editor entry so an existing note can be reopened without an add flow.
     if placement_id is not None and _is_note_target(target):
         action_items.append(_edit_note_item(placement_id))
-    # Portals get a target dialog entry so the user can choose or clear their destination.
+    # Portals get entries to enter their destination and to choose or clear their destination.
     if placement_id is not None and _is_portal_target(target):
+        action_items.append(_enter_portal_item(placement_id))
         action_items.append(_set_portal_target_item(placement_id))
     action_items.append(_inspect_item(placement_id))
 

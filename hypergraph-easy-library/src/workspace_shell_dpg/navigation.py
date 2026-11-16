@@ -1,0 +1,37 @@
+# Pure helpers for resolving portal destinations and building navigation breadcrumbs.
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+
+# Build the absolute folder path for a portal target relative to the current canvas folder.
+def resolve_portal_target_folder(canvas_folder: str | Path, target_path: str) -> Path:
+    # Join the relative target path to the canvas folder so ".." segments stay meaningful.
+    return (Path(canvas_folder) / target_path).resolve()
+
+
+# Return the portal target path string when the portal metadata contains a path target.
+def portal_target_path_value(portal: Any) -> str | None:
+    # Read target metadata defensively so missing or malformed values do not crash navigation.
+    if not isinstance(portal, dict):
+        return None
+    target = portal.get("target")
+    if not isinstance(target, dict):
+        return None
+    path = target.get("path")
+    # Only string path targets can be entered as folder canvases.
+    if isinstance(path, str):
+        return path
+    return None
+
+
+# Build a readable label for one navigation breadcrumb from a folder path.
+def breadcrumb_label(folder: str | Path) -> str:
+    # Use the folder name so breadcrumbs stay compact; fall back to the full path for roots.
+    path = Path(folder)
+    name = path.name
+    if name:
+        return name
+    return str(path)

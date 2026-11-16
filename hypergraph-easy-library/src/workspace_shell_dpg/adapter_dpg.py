@@ -29,6 +29,7 @@ from workspace_shell_dpg.menu import (
     build_context_menu,
     set_portal_target_command,
 )
+from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
 from workspace_shell_dpg.persistence import (
     is_portal_card,
     load_shell_canvas,
@@ -478,6 +479,8 @@ def main(cli_arg: str | None = None) -> int:
         "menu_tag": "canvas_context_menu",
         "inspect_tag": "inspect_window",
         "edit_tag": "note_edit_window",
+        "message_tag": "message_window",
+        "breadcrumb_bar_tag": "breadcrumb_bar",
         "folder": folder,
         "registry": registry,
         # Keep the loaded canvas document and unrendered records so saves can write them back unchanged.
@@ -488,6 +491,8 @@ def main(cli_arg: str | None = None) -> int:
         "preview_cache": {},
         # Cache uploaded image textures by file version for the current session.
         "image_cache": {},
+        # Track the navigation trail so the user can see and jump back through entered canvases.
+        "nav": [{"folder": str(folder), "label": breadcrumb_label(folder)}],
     }
 
     dpg.create_context()
@@ -525,6 +530,122 @@ def main(cli_arg: str | None = None) -> int:
         )
         # Keep the in-memory portal cache in sync with the saved scene-derived records.
         state["portals"] = derived_portals
+
+    # Show a small message window so navigation problems are visible without crashing.
+    def show_message(title: str, message: str) -> None:
+        tag = state["message_tag"]
+        # Replace any previous message window so only the latest message is shown.
+        if dpg.does_item_exist(tag):
+            dpg.delete_item(tag)
+        with dpg.window(tag=tag, label=title, modal=True, no_close=True, autosize=True, show=False):
+            dpg.add_text(message)
+
+            # Close the message window when the user acknowledges it.
+            def close_message(_sender, _app_data) -> None:
+                if dpg.does_item_exist(tag):
+                    dpg.delete_item(tag)
+
+            dpg.add_button(label="OK", callback=close_message)
+        # Place and show the message near the cursor so it is easy to notice.
+        dpg.set_item_pos(tag, dpg.get_mouse_pos(local=False))
+        dpg.configure_item(tag, show=True)
+
+    # Replace the current scene contents while keeping the same scene object for existing references.
+    def replace_scene_contents(new_scene: Scene) -> None:
+        scene.cards[:] = list(new_scene.cards)
+        scene.clear_drag_preview()
+        scene.clear_resize_preview()
+
+    # Rebuild the breadcrumb bar so it reflects the current navigation trail.
+    def render_breadcrumbs() -> None:
+        bar_tag = state["breadcrumb_bar_tag"]
+        if not dpg.does_item_exist(bar_tag):
+            return
+        # Clear old breadcrumb buttons before drawing the current trail.
+        dpg.delete_item(bar_tag, children_only=True)
+        nav = state.get("nav") or []
+        # Draw each crumb as a clickable button that jumps to that location in the trail.
+        for index, entry in enumerate(nav):
+            label = str(entry.get("label") or entry.get("folder") or "")
+            is_current = index == len(nav) - 1
+            button_tag = f"{bar_tag}_btn_{index}"
+
+            # Jump to the chosen breadcrumb location when clicked.
+            def make_jump(i=index):
+                def _jump(_sender, _app_data) -> None:
+                    go_to_nav_index(i)
+
+                return _jump
+
+            dpg.add_button(label=label, tag=button_tag, callback=make_jump(), parent=bar_tag)
+            # Disable the current location so clicking it does not reload unnecessarily.
+            if is_current:
+                dpg.configure_item(button_tag, enabled=False)
+            # Separate crumbs with a simple marker when more locations follow.
+            if not is_current:
+                dpg.add_text(">", parent=bar_tag)
+
+    # Load and activate a folder canvas, updating scene, state, caches, and breadcrumbs.
+    def activate_folder(folder_path: Path) -> None:
+        nonlocal dispatcher, history
+        loaded_new = load_shell_canvas(folder_path)
+        new_scene = build_folder_scene(folder_path, loaded_new.scene)
+        replace_scene_contents(new_scene)
+        # Reset transient interaction state when switching to another canvas.
+        state["drag"] = None
+        state["resize"] = None
+        state["panning"] = False
+        state["folder"] = folder_path
+        state["canvas_doc"] = loaded_new.canvas
+        state["portals"] = loaded_new.portals
+        state["proxies"] = loaded_new.proxies
+        state["preview_cache"] = {}
+        state["image_cache"] = {}
+        # Reset camera and command history for the newly entered canvas.
+        camera.pan_x = 0.0
+        camera.pan_y = 0.0
+        camera.zoom = 1.0
+        history = History()
+        dispatcher = Dispatcher(SceneState(scene), history=history)
+        render_breadcrumbs()
+        redraw()
+
+    # Navigate to a folder canvas by pushing it onto the navigation trail.
+    def navigate_to_folder(folder_path: Path, label: str) -> None:
+        # Persist the current canvas view state before leaving it.
+        persist_now()
+        nav = list(state.get("nav") or [])
+        nav.append({"folder": str(folder_path), "label": label})
+        state["nav"] = nav
+        activate_folder(folder_path)
+
+    # Jump to a breadcrumb location, discarding later trail entries.
+    def go_to_nav_index(index: int) -> None:
+        nav = list(state.get("nav") or [])
+        # Ignore invalid or redundant jumps that do not change the current location.
+        if index < 0 or index >= len(nav) or index == len(nav) - 1:
+            return
+        # Persist the current canvas view state before moving back in the trail.
+        persist_now()
+        state["nav"] = nav[: index + 1]
+        target_folder = Path(str(state["nav"][-1].get("folder")))
+        activate_folder(target_folder)
+
+    # Enter the destination folder canvas referenced by a portal card.
+    def enter_portal(card: SceneCard) -> None:
+        target_path = portal_target_path_value(card.portal)
+        # Show a clear message when the portal does not have a destination to enter.
+        if not target_path:
+            show_message("Cannot enter portal", "This portal has no target. Use Set target… to choose a destination folder.")
+            return
+        resolved = resolve_portal_target_folder(state["folder"], target_path)
+        # Stay put and explain when the resolved destination is missing or not a folder canvas.
+        if not resolved.is_dir():
+            show_message("Cannot enter portal", f"Target folder not found: {resolved}")
+            return
+        # Use the portal label when available so the breadcrumb is recognizable.
+        label = card.label or breadcrumb_label(resolved)
+        navigate_to_folder(resolved, label)
 
     # Show a read-only info window for one card, built from that card's fields.
     def show_inspect(card: SceneCard) -> None:
@@ -689,6 +810,10 @@ def main(cli_arg: str | None = None) -> int:
         # Edit portal target is an intent to open the target dialog, not a state mutation to dispatch.
         if command.name == "edit_portal_target":
             show_set_portal_target_dialog(card)
+            return
+        # Enter portal is an intent to navigate into the portal destination canvas.
+        if command.name == "enter_portal":
+            enter_portal(card)
             return
         result = dispatcher.dispatch(command)
         # Redraw and persist the scene only when the command actually committed.
@@ -896,6 +1021,9 @@ def main(cli_arg: str | None = None) -> int:
         dpg.add_mouse_move_handler(callback=on_mouse_move)
 
     with dpg.window(tag="main_window", label="Workspace Shell (Drawlist Canvas)", width=1000, height=700):
+        # Show navigation breadcrumbs above the canvas so entered locations can be revisited.
+        dpg.add_group(horizontal=True, tag=state["breadcrumb_bar_tag"])
+        dpg.add_separator()
         dpg.add_drawlist(tag="canvas_drawlist", width=1000, height=700)
 
     # Keep the drawlist sized to the window content area.
@@ -903,13 +1031,15 @@ def main(cli_arg: str | None = None) -> int:
         w = dpg.get_item_width("main_window")
         h = dpg.get_item_height("main_window")
         if w and h:
-            dpg.configure_item("canvas_drawlist", width=max(100, w - 16), height=max(100, h - 40))
+            # Reserve space for the breadcrumb bar and separator above the canvas.
+            dpg.configure_item("canvas_drawlist", width=max(100, w - 16), height=max(100, h - 80))
             redraw()
 
     with dpg.item_handler_registry(tag="window_resize_handlers"):
         dpg.add_item_resize_handler(callback=on_resize)
     dpg.bind_item_handler_registry("main_window", "window_resize_handlers")
 
+    render_breadcrumbs()
     dpg.create_viewport(title="Workspace Shell DPG", width=1024, height=768)
     dpg.setup_dearpygui()
     redraw()
