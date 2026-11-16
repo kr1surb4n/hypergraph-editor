@@ -13,6 +13,7 @@ from workspace_core.representations import (
     RepresentationRegistry,
     RepresentationSpec,
 )
+from workspace_shell_dpg.portal_projection import is_portal_projection_open
 
 
 # Default size of a freshly created note, large enough for the placeholder text.
@@ -336,6 +337,21 @@ def _enter_portal_item(placement_id: str | None) -> MenuItem:
     return MenuItem(id="enter_portal", label="Enter", action=action)
 
 
+# Build the entry that opens or closes a portal's in-place projection.
+def _toggle_portal_projection_item(target: Any, placement_id: str | None) -> MenuItem:
+    # Choose the label and next state from whether the portal projection is currently open.
+    open_now = is_portal_projection_open(target)
+    label = "Close projection" if open_now else "Open in place"
+    item_id = "close_portal_projection" if open_now else "open_portal_projection"
+
+    # Build the reversible view-local command that flips the projection open state.
+    def build_command(**_kwargs: Any) -> Command:
+        return set_portal_projection_command(str(placement_id), open=not open_now)
+
+    action = ActionDescriptor(id=item_id, label=label, command_factory=build_command)
+    return MenuItem(id=item_id, label=label, action=action)
+
+
 # Build the empty-canvas menu with the actions that create new canvas objects.
 def build_canvas_menu(
     world_x: float,
@@ -406,9 +422,10 @@ def build_context_menu(target: Any, registry: RepresentationRegistry) -> MenuMod
     # Notes get an editor entry so an existing note can be reopened without an add flow.
     if placement_id is not None and _is_note_target(target):
         action_items.append(_edit_note_item(placement_id))
-    # Portals get entries to enter their destination and to choose or clear their destination.
+    # Portals get entries to enter, toggle projection, and choose or clear their destination.
     if placement_id is not None and _is_portal_target(target):
         action_items.append(_enter_portal_item(placement_id))
+        action_items.append(_toggle_portal_projection_item(target, placement_id))
         action_items.append(_set_portal_target_item(placement_id))
     action_items.append(_inspect_item(placement_id))
 

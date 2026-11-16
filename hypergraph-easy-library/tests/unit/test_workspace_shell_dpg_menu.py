@@ -201,3 +201,63 @@ def test_canvas_menu_add_portal_accepts_id_factory():
     payload = _find_item(model, "Add portal placeholder").action.build_command().payload
 
     assert payload["placement_id"] == "portal:fixed"
+
+
+# Build a portal card with optional projection state for menu tests.
+def _portal_card(projection=None):
+    portal = {
+        "target": {"path": "../maps", "kind": "folder_canvas"},
+        "mode": "open_in_place",
+        "mutability": "read_only_linked",
+        "view_state": {},
+    }
+    if projection is not None:
+        portal["view_state"]["projection"] = projection
+    return SceneCard(
+        "portal:p1",
+        0,
+        0,
+        200,
+        140,
+        label="Portal",
+        kind="portal",
+        representation_id="portal_frame",
+        portal=portal,
+    )
+
+
+# Check that a closed portal offers the action to open its projection in place.
+def test_portal_menu_offers_open_in_place_when_projection_closed():
+    card = _portal_card(projection={"open": False, "pan_x": 1.0, "pan_y": 2.0, "zoom": 1.5})
+
+    model = build_context_menu(target=card, registry=default_registry())
+    cmd = _find_item(model, "Open in place").action.build_command()
+
+    assert cmd.name == "set_portal_projection"
+    assert cmd.scope == CommandScope.VIEW_LOCAL
+    assert cmd.reversible is True
+    assert cmd.payload == {"placement_id": "portal:p1", "open": True}
+    assert "Close projection" not in [item.label for item in model.items]
+
+
+# Check that an open portal offers the action to close its projection.
+def test_portal_menu_offers_close_projection_when_projection_open():
+    card = _portal_card(projection={"open": True, "pan_x": 0.0, "pan_y": 0.0, "zoom": 1.0})
+
+    model = build_context_menu(target=card, registry=default_registry())
+    cmd = _find_item(model, "Close projection").action.build_command()
+
+    assert cmd.name == "set_portal_projection"
+    assert cmd.scope == CommandScope.VIEW_LOCAL
+    assert cmd.reversible is True
+    assert cmd.payload == {"placement_id": "portal:p1", "open": False}
+    assert "Open in place" not in [item.label for item in model.items]
+
+
+# Check that the portal projection toggle appears in a sensible order with other portal actions.
+def test_portal_menu_orders_projection_toggle_with_portal_actions():
+    card = _portal_card()
+
+    labels = [item.label for item in build_context_menu(target=card, registry=default_registry()).items]
+
+    assert labels.index("Enter") < labels.index("Open in place") < labels.index("Set target…") < labels.index("Inspect")
