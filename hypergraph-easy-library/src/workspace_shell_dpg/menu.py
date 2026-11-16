@@ -200,6 +200,34 @@ def enter_portal_command(placement_id: str | None) -> Command:
     )
 
 
+# Build the command that updates a portal projection's open state and camera fields.
+def set_portal_projection_command(
+    placement_id: str,
+    *,
+    open: bool | None = None,
+    pan_x: float | None = None,
+    pan_y: float | None = None,
+    zoom: float | None = None,
+) -> Command:
+    # Include only the projection fields the caller explicitly provided so apply can merge them.
+    payload: dict[str, Any] = {"placement_id": placement_id}
+    if open is not None:
+        payload["open"] = bool(open)
+    if pan_x is not None:
+        payload["pan_x"] = float(pan_x)
+    if pan_y is not None:
+        payload["pan_y"] = float(pan_y)
+    if zoom is not None:
+        payload["zoom"] = float(zoom)
+    # Persist projection changes as a reversible view-local scene command.
+    return Command(
+        name="set_portal_projection",
+        scope=CommandScope.VIEW_LOCAL,
+        reversible=True,
+        payload=payload,
+    )
+
+
 # Find the object behind a target, unwrapping a representation context when there is one.
 def _target_object(target: Any) -> Any:
     if isinstance(target, RepresentationContext):

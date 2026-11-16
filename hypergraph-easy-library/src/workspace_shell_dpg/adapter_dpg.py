@@ -36,6 +36,7 @@ from workspace_shell_dpg.persistence import (
     portal_card_to_record,
     save_shell_canvas,
 )
+from workspace_shell_dpg.portal_projection import normalized_portal_projection
 from workspace_shell_dpg.preview import (
     DEFAULT_PREVIEW_MAX_BYTES,
     DEFAULT_PREVIEW_MAX_LINES,
@@ -338,6 +339,38 @@ class SceneState:
                 portal["target"] = {"canvas_id": "stub", "kind": "placeholder"}
             else:
                 portal["target"] = {"path": trimmed, "kind": "folder_canvas"}
+            card.portal = portal
+            return True
+        if command.name == "set_portal_projection":
+            payload = command.payload or {}
+            placement_id = payload.get("placement_id")
+            # Require a target card and at least one projection field before changing state.
+            if placement_id is None:
+                return False
+            has_projection_field = any(key in payload for key in ("open", "pan_x", "pan_y", "zoom"))
+            if not has_projection_field:
+                return False
+            card = self.scene.find_card(placement_id)
+            # Leave the scene untouched when the target placement is not a portal card on the canvas.
+            if card is None or card.kind != "portal":
+                return False
+            # Work on copies of portal metadata and view state so other keys stay intact.
+            portal = dict(card.portal) if isinstance(card.portal, dict) else {}
+            view_state = dict(portal.get("view_state")) if isinstance(portal.get("view_state"), dict) else {}
+            existing_projection = normalized_portal_projection(view_state.get("projection"), default_open=False)
+            merged = dict(existing_projection)
+            # Merge only the fields provided by the command so omitted camera/state values are preserved.
+            if "open" in payload:
+                merged["open"] = bool(payload.get("open"))
+            if "pan_x" in payload:
+                merged["pan_x"] = payload.get("pan_x")
+            if "pan_y" in payload:
+                merged["pan_y"] = payload.get("pan_y")
+            if "zoom" in payload:
+                merged["zoom"] = payload.get("zoom")
+            # Normalize the merged projection so opening from missing state gets a safe default camera.
+            portal["view_state"] = view_state
+            view_state["projection"] = normalized_portal_projection(merged, default_open=existing_projection.get("open", False))
             card.portal = portal
             return True
         return False
