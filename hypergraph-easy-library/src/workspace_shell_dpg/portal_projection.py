@@ -90,8 +90,8 @@ def portal_inner_rect(card_x: float, card_y: float, card_w: float, card_h: float
 
 # Resolve the folder that an open projection should load, or None when no path target is set.
 def resolve_projection_folder(canvas_folder: str | Path, portal: Any) -> Path | None:
-    # Only string path targets can identify a folder canvas to project.
-    portal_map = _portal_mapping(portal) if not isinstance(portal, dict) or "target" in portal or "view_state" in portal or portal == {} else portal
+    # Read portal metadata defensively so card-like objects and mappings normalize the same way.
+    portal_map = _portal_mapping(portal)
     # Read the path target defensively and resolve it relative to the current canvas folder.
     target_path = portal_target_path_value(portal_map)
     if target_path is None:

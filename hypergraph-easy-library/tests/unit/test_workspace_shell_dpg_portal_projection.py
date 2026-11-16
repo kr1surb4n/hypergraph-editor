@@ -53,6 +53,8 @@ def test_normalized_portal_projection_handles_missing_and_invalid_values():
         "zoom": 1.0,
     }
     assert normalized_portal_projection("not-a-dict", default_open=True)["open"] is True
+    # An explicit closed flag should be preserved even when the default is open.
+    assert normalized_portal_projection({"open": False}, default_open=True)["open"] is False
 
 
 # Non-finite and out-of-range zoom values should be clamped to safe bounds.
