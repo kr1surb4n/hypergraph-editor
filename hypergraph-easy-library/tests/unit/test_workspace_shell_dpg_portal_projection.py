@@ -11,9 +11,11 @@ from workspace_shell_dpg.portal_projection import (
     intersect_screen_rects,
     is_portal_projection_open,
     normalized_portal_projection,
+    point_in_screen_rect,
     portal_inner_rect,
     projected_world_to_screen,
     resolve_projection_folder,
+    zoom_portal_camera_around_point,
 )
 from workspace_shell_dpg.scene import SceneCard
 
@@ -146,3 +148,66 @@ def test_resolve_projection_folder_returns_path_for_target_and_none_for_stub_or_
     assert resolve_projection_folder(canvas_folder, stub_portal) is None
     assert resolve_projection_folder(canvas_folder, missing_target) is None
     assert resolve_projection_folder(canvas_folder, None) is None
+
+
+# Points inside the inner screen rect should be detected, excluding points on the far edge.
+def test_point_in_screen_rect_detects_inside_points():
+    rect = (10.0, 20.0, 110.0, 70.0)
+
+    assert point_in_screen_rect(10.0, 20.0, rect) is True
+    assert point_in_screen_rect(50.0, 40.0, rect) is True
+    assert point_in_screen_rect(110.0, 40.0, rect) is False
+    assert point_in_screen_rect(50.0, 70.0, rect) is False
+    assert point_in_screen_rect(9.0, 40.0, rect) is False
+
+
+# Zooming the portal camera around a cursor should keep that projected point fixed in screen space.
+def test_zoom_portal_camera_around_point_keeps_cursor_world_point_fixed():
+    pan_x, pan_y, zoom = 8.0, -4.0, 2.0
+    inner_origin_x, inner_origin_y = 100.0, 200.0
+    cursor_x, cursor_y = 128.0, 206.0
+
+    new_pan_x, new_pan_y, new_zoom = zoom_portal_camera_around_point(
+        pan_x,
+        pan_y,
+        zoom,
+        cursor_x=cursor_x,
+        cursor_y=cursor_y,
+        inner_origin_x=inner_origin_x,
+        inner_origin_y=inner_origin_y,
+        factor=1.25,
+    )
+
+    before = ((cursor_x - inner_origin_x - pan_x) / zoom, (cursor_y - inner_origin_y - pan_y) / zoom)
+    after = ((cursor_x - inner_origin_x - new_pan_x) / new_zoom, (cursor_y - inner_origin_y - new_pan_y) / new_zoom)
+
+    assert math.isclose(new_zoom, 2.5)
+    assert math.isclose(before[0], after[0])
+    assert math.isclose(before[1], after[1])
+
+
+# Zooming the portal camera should clamp the resulting zoom to the allowed bounds.
+def test_zoom_portal_camera_around_point_clamps_zoom_bounds():
+    _, _, zoom_low = zoom_portal_camera_around_point(
+        0.0,
+        0.0,
+        0.2,
+        cursor_x=50.0,
+        cursor_y=50.0,
+        inner_origin_x=10.0,
+        inner_origin_y=10.0,
+        factor=0.5,
+    )
+    _, _, zoom_high = zoom_portal_camera_around_point(
+        0.0,
+        0.0,
+        5.0,
+        cursor_x=50.0,
+        cursor_y=50.0,
+        inner_origin_x=10.0,
+        inner_origin_y=10.0,
+        factor=2.0,
+    )
+
+    assert zoom_low == 0.2
+    assert zoom_high == 5.0

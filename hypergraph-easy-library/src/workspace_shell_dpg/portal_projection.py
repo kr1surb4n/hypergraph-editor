@@ -132,3 +132,39 @@ def projected_world_to_screen(
     sx = float(inner_origin_x) + float(world_x) * float(zoom) + float(pan_x)
     sy = float(inner_origin_y) + float(world_y) * float(zoom) + float(pan_y)
     return (sx, sy)
+
+
+# Report whether a screen-space point lies inside an axis-aligned screen rectangle.
+def point_in_screen_rect(x: float, y: float, rect: tuple[float, float, float, float]) -> bool:
+    # Treat the rectangle as inclusive on the top-left edge and exclusive on the bottom-right edge.
+    left, top, right, bottom = rect
+    return float(left) <= float(x) < float(right) and float(top) <= float(y) < float(bottom)
+
+
+# Zoom the portal-local camera around a cursor point while keeping the projected world point fixed under it.
+def zoom_portal_camera_around_point(
+    pan_x: float,
+    pan_y: float,
+    zoom: float,
+    *,
+    cursor_x: float,
+    cursor_y: float,
+    inner_origin_x: float,
+    inner_origin_y: float,
+    factor: float,
+    min_zoom: float = 0.2,
+    max_zoom: float = 5.0,
+) -> tuple[float, float, float]:
+    # Clamp the new zoom first so the camera never leaves the allowed visible range.
+    current_zoom = _finite_float(zoom, 1.0)
+    new_zoom = min(max_zoom, max(min_zoom, current_zoom * float(factor)))
+    # Keep the projected world point under the cursor by adjusting pan for the zoom change.
+    if current_zoom == 0.0:
+        current_zoom = 1.0
+    rel_x = float(cursor_x) - float(inner_origin_x) - float(pan_x)
+    rel_y = float(cursor_y) - float(inner_origin_y) - float(pan_y)
+    scale = new_zoom / current_zoom
+    new_pan_x = float(cursor_x) - float(inner_origin_x) - rel_x * scale
+    new_pan_y = float(cursor_y) - float(inner_origin_y) - rel_y * scale
+    # Return the updated portal-local camera values.
+    return (new_pan_x, new_pan_y, new_zoom)

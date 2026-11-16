@@ -27,6 +27,7 @@ from workspace_shell_dpg.menu import (
     add_note_command,
     build_canvas_menu,
     build_context_menu,
+    set_portal_projection_command,
     set_portal_target_command,
 )
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
@@ -41,9 +42,11 @@ from workspace_shell_dpg.portal_projection import (
     intersect_screen_rects,
     is_portal_projection_open,
     normalized_portal_projection,
+    point_in_screen_rect,
     portal_inner_rect,
     projected_world_to_screen,
     resolve_projection_folder,
+    zoom_portal_camera_around_point,
 )
 from workspace_shell_dpg.preview import (
     DEFAULT_PREVIEW_MAX_BYTES,
@@ -403,6 +406,35 @@ def initial_scene(folder: Path) -> Scene:
     return build_folder_scene(folder, loaded.scene)
 
 
+# Compute the portal inner content area in screen space for one card.
+def _portal_projection_inner_screen_rect(scene: Scene, camera: Camera, card: SceneCard) -> tuple[float, float, float, float] | None:
+    # Use the card's effective bounds so transient previews stay aligned with drawn content.
+    x, y = scene.effective_position(card.placement_id)
+    w, h = scene.effective_size(card.placement_id)
+    ix, iy, iw, ih = portal_inner_rect(x, y, w, h)
+    # Skip portals whose inner content area is too small to interact with.
+    if iw <= 0.0 or ih <= 0.0:
+        return None
+    sx1, sy1 = camera.world_to_screen(ix, iy)
+    sx2, sy2 = camera.world_to_screen(ix + iw, iy + ih)
+    # Ignore invalid screen rects that cannot contain a pointer interaction.
+    if sx2 <= sx1 or sy2 <= sy1:
+        return None
+    return (sx1, sy1, sx2, sy2)
+
+
+# Return the topmost open portal card whose inner projection area contains the screen point.
+def _topmost_open_portal_inner_hit(scene: Scene, camera: Camera, screen_x: float, screen_y: float) -> SceneCard | None:
+    # Check cards from topmost to bottommost so the visible portal wins inner interactions.
+    for card in reversed(scene.cards):
+        if not is_portal_card(card) or not is_portal_projection_open(card):
+            continue
+        inner_rect = _portal_projection_inner_screen_rect(scene, camera, card)
+        if inner_rect is not None and point_in_screen_rect(screen_x, screen_y, inner_rect):
+            return card
+    return None
+
+
 # Load and cache the projected scene for an open portal, reporting availability and status.
 def _load_portal_projection(projection_cache: dict, folder: Path | None, card: SceneCard) -> dict:
     # Reuse cached projection data only when it still matches the current target folder.
@@ -630,6 +662,8 @@ def main(cli_arg: str | None = None) -> int:
         "panning": False,
         "pan_start_mouse": (0.0, 0.0),
         "pan_start_cam": (0.0, 0.0),
+        # Track a transient portal inner-pan gesture before committing the camera on release.
+        "inner_pan": None,
         "menu_tag": "canvas_context_menu",
         "inspect_tag": "inspect_window",
         "edit_tag": "note_edit_window",
@@ -712,6 +746,8 @@ def main(cli_arg: str | None = None) -> int:
         scene.cards[:] = list(new_scene.cards)
         scene.clear_drag_preview()
         scene.clear_resize_preview()
+        # Drop any in-progress portal inner pan when the scene contents are replaced.
+        state["inner_pan"] = None
 
     # Rebuild the breadcrumb bar so it reflects the current navigation trail.
     def render_breadcrumbs() -> None:
@@ -752,6 +788,7 @@ def main(cli_arg: str | None = None) -> int:
         state["drag"] = None
         state["resize"] = None
         state["panning"] = False
+        state["inner_pan"] = None
         state["folder"] = folder_path
         state["canvas_doc"] = loaded_new.canvas
         state["portals"] = loaded_new.portals
@@ -1058,18 +1095,50 @@ def main(cli_arg: str | None = None) -> int:
         dpg.set_item_pos(tag, dpg.get_mouse_pos(local=False))
         dpg.configure_item(tag, show=True)
 
-    # Handle mouse wheel input to zoom the camera around the cursor.
+    # Handle mouse wheel input to zoom the main camera or an open portal's local projection camera.
     def on_wheel(sender, app_data):
         mx, my = dpg.get_drawing_mouse_pos()
-        before = camera.screen_to_world(mx, my)
         factor = 1.1 if app_data > 0 else 0.9
+        inner_hit = _topmost_open_portal_inner_hit(scene, camera, mx, my)
+        # Zoom the portal-local camera when the wheel is over open projected content.
+        if inner_hit is not None:
+            inner_rect = _portal_projection_inner_screen_rect(scene, camera, inner_hit)
+            if inner_rect is None:
+                return
+            projection = get_portal_projection(inner_hit)
+            new_pan_x, new_pan_y, new_zoom = zoom_portal_camera_around_point(
+                float(projection.get("pan_x", 0.0)),
+                float(projection.get("pan_y", 0.0)),
+                float(projection.get("zoom", 1.0)),
+                cursor_x=mx,
+                cursor_y=my,
+                inner_origin_x=inner_rect[0],
+                inner_origin_y=inner_rect[1],
+                factor=factor,
+            )
+            # Persist the updated portal camera so inner zoom survives saves and reloads.
+            result = dispatcher.dispatch(
+                set_portal_projection_command(
+                    inner_hit.placement_id,
+                    open=True,
+                    pan_x=new_pan_x,
+                    pan_y=new_pan_y,
+                    zoom=new_zoom,
+                )
+            )
+            if result.ok:
+                persist_now()
+                redraw()
+            return
+        # Fall back to zooming the main canvas camera around the cursor.
+        before = camera.screen_to_world(mx, my)
         camera.zoom = max(0.2, min(5.0, camera.zoom * factor))
         after = camera.screen_to_world(mx, my)
         camera.pan_x += (after[0] - before[0]) * camera.zoom
         camera.pan_y += (after[1] - before[1]) * camera.zoom
         redraw()
 
-    # Handle mouse down for selection, resize, drag start, panning, or context menu.
+    # Handle mouse down for selection, resize, drag start, portal inner panning, or context menu.
     def on_mouse_down(sender, app_data):
         button = app_data
         mx, my = dpg.get_drawing_mouse_pos()
@@ -1106,15 +1175,26 @@ def main(cli_arg: str | None = None) -> int:
             redraw()
             return
         if button != 0:
-            # Only the left button selects, drags/resizes, or pans; other buttons are ignored.
+            # Only the left button selects, drags/resizes, pans, or inner-pans; other buttons are ignored.
             return
 
-        # Prefer the resize handle so a corner drag resizes instead of moving the card.
+        # Prefer the resize handle so a corner drag resizes instead of moving or inner-panning the card.
         handle_hit = hit_test_resize_handle(scene, camera, mx, my)
         if handle_hit is not None:
             select_only(scene, handle_hit)
             state["resize"] = ResizeGesture(scene, camera, handle_hit, mx, my, min_w=MIN_CARD_W, min_h=MIN_CARD_H)
             redraw()
+            return
+
+        # Pan the portal-local camera when dragging inside an open projected portal's content area.
+        inner_hit = _topmost_open_portal_inner_hit(scene, camera, mx, my)
+        if inner_hit is not None:
+            projection = get_portal_projection(inner_hit)
+            state["inner_pan"] = {
+                "placement_id": inner_hit.placement_id,
+                "start_mouse": (mx, my),
+                "start_pan": (float(projection.get("pan_x", 0.0)), float(projection.get("pan_y", 0.0))),
+            }
             return
 
         hit = hit_test(scene, camera, mx, my)
@@ -1127,7 +1207,7 @@ def main(cli_arg: str | None = None) -> int:
             state["pan_start_cam"] = (camera.pan_x, camera.pan_y)
         redraw()
 
-    # Handle mouse movement to update panning or active drag/resize previews.
+    # Handle mouse movement to update panning, inner portal panning, or active drag/resize previews.
     def on_mouse_move(sender, app_data):
         mx, my = dpg.get_drawing_mouse_pos()
         if state["resize"] is not None:
@@ -1138,6 +1218,24 @@ def main(cli_arg: str | None = None) -> int:
             state["drag"].move(mx, my)
             redraw()
             return
+        inner_pan = state.get("inner_pan")
+        # Update the portal-local camera transiently while the inner-pan gesture is active.
+        if isinstance(inner_pan, dict):
+            card = scene.find_card(str(inner_pan.get("placement_id") or ""))
+            if card is not None and is_portal_card(card):
+                sx, sy = inner_pan.get("start_mouse", (mx, my))
+                start_pan_x, start_pan_y = inner_pan.get("start_pan", (0.0, 0.0))
+                portal = dict(card.portal) if isinstance(card.portal, dict) else {}
+                view_state = dict(portal.get("view_state")) if isinstance(portal.get("view_state"), dict) else {}
+                projection = get_portal_projection(card)
+                projection["open"] = True
+                projection["pan_x"] = float(start_pan_x) + (mx - float(sx))
+                projection["pan_y"] = float(start_pan_y) + (my - float(sy))
+                view_state["projection"] = normalized_portal_projection(projection, default_open=True)
+                portal["view_state"] = view_state
+                card.portal = portal
+                redraw()
+            return
         if state["panning"]:
             sx, sy = state["pan_start_mouse"]
             cx, cy = state["pan_start_cam"]
@@ -1145,7 +1243,7 @@ def main(cli_arg: str | None = None) -> int:
             camera.pan_y = cy + (my - sy)
             redraw()
 
-    # Handle mouse release to commit drags/resizes or stop panning.
+    # Handle mouse release to commit drags, resizes, inner portal pans, or stop panning.
     def on_mouse_release(sender, app_data):
         if app_data == 0 and state["resize"] is not None:
             mx, my = dpg.get_drawing_mouse_pos()
@@ -1165,6 +1263,27 @@ def main(cli_arg: str | None = None) -> int:
             if cmd is not None:
                 result = dispatcher.dispatch(cmd)
                 # Persist the moved card once the drag actually committed.
+                if result.ok:
+                    persist_now()
+            redraw()
+            return
+        if app_data == 0 and isinstance(state.get("inner_pan"), dict):
+            inner_pan = state.get("inner_pan") or {}
+            placement_id = str(inner_pan.get("placement_id") or "")
+            card = scene.find_card(placement_id)
+            state["inner_pan"] = None
+            # Persist the final portal-local camera once the inner-pan gesture ends.
+            if card is not None and is_portal_card(card):
+                projection = get_portal_projection(card)
+                result = dispatcher.dispatch(
+                    set_portal_projection_command(
+                        placement_id,
+                        open=True,
+                        pan_x=float(projection.get("pan_x", 0.0)),
+                        pan_y=float(projection.get("pan_y", 0.0)),
+                        zoom=float(projection.get("zoom", 1.0)),
+                    )
+                )
                 if result.ok:
                     persist_now()
             redraw()
