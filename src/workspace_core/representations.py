@@ -85,6 +85,7 @@ def set_representation_command(placement_id: Any, representation_id: str) -> Com
 class RepresentationRegistry:
     # Hold registered representation specs and resolve them deterministically for a target.
 
+    # Start with an empty registry.
     def __init__(self) -> None:
         self._specs: dict[str, RepresentationSpec] = {}
         self._context_defaults: dict[str, str] = {}
@@ -157,6 +158,7 @@ class RepresentationRegistry:
     ) -> ActionDescriptor:
         spec = self.get(representation_id)
 
+        # Build the command when the entry is clicked.
         def build_command(**_kwargs: Any) -> Command:
             return self.set_representation_command(placement_id, representation_id)
 

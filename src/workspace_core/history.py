@@ -79,7 +79,7 @@ class History:
         self._undo_steps.append(self._redo_steps.pop())
         self._gesture_open = False
 
-    @property
     # Return all recorded commands in order.
+    @property
     def entries(self) -> list[Command]:
         return list(self._entries)
