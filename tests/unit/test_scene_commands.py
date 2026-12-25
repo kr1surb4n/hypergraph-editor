@@ -43,6 +43,8 @@ def canvas():
         cmd("remove_placements", placement_ids=["n1", "p1"]),
         cmd("set_hidden", placement_ids=["fs:a.txt"], hidden=True),
         cmd("set_label", placement_id="p1", label="Work"),
+        cmd("change_level", placement_ids=["n1", "p1"], by=1),
+        cmd("change_level", placement_ids=["fs:a.txt"], edge="top"),
         cmd("group_placements", group_id="g1", placement_ids=["n1", "n2"], label="Pair"),
         add_note_command(1, 2, placement_id="n9"),
         add_portal_command(1, 2, placement_id="p9"),

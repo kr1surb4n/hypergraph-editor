@@ -34,6 +34,8 @@ class SceneCard:
     label: str = ""
     kind: str = ""
     selected: bool = False
+    # How high the card lies; inside a group this counts from the group's own level.
+    z: int = 0
     # Remember which representation draws this card; "fallback" is the plain generic card look.
     representation_id: str = "fallback"
     # Mark helper objects that are never written to disk; durable virtual notes leave this False.
@@ -140,29 +142,51 @@ class Scene:
     def index(self) -> dict[str, SceneCard]:
         return {card.placement_id: card for card in self.cards}
 
-    # List what is visible, bottom first: outer groups, inner groups, then the other cards.
+    # Map the name of every grouped card to the group around it.
+    def groups_around(self) -> dict[str, SceneCard]:
+        return {name: card for card in self.cards if card.members is not None for name in card.members}
+
+    # Add up a card's own level and the levels of the groups around it.
+    def level(self, placement_id: str) -> int:
+        around, card, total = self.groups_around(), self.find_card(placement_id), 0
+        # The limit stops a damaged save in which groups hold each other.
+        for _step in range(100):
+            if card is None:
+                break
+            total += card.z
+            card = around.get(card.placement_id)
+        return total
+
+    # List what is visible, bottom first: by level, and on one level outer groups, inner groups, then cards.
     # Drawing and clicking both use this list, so what you see is what you hit.
     def layout(self) -> list[Placed]:
         index = self.index()
-        group_of = {name: card for card in self.cards if card.members is not None for name in card.members}
-        visible: list[tuple[int, SceneCard]] = []
+        group_of = self.groups_around()
+        # Each entry is a level, a place within that level, and the card.
+        visible: dict[str, tuple[int, int, SceneCard]] = {}
         for card in self.cards:
             if card.hidden:
                 continue
             # Walk outwards through the groups; one folded or hidden group hides the card.
-            depth, outer, shown = 0, group_of.get(card.placement_id), True
+            depth, outer, shown, level = 0, group_of.get(card.placement_id), True, card.z
             while outer is not None and depth < 100:
                 if outer.collapsed or outer.hidden:
                     shown = False
                     break
+                level += outer.z
                 depth, outer = depth + 1, group_of.get(outer.placement_id)
             if shown:
                 # Folded groups are ordinary cards; open ones go behind, the outermost first.
                 is_frame = card.members is not None and not card.collapsed
-                visible.append((depth - 1000 if is_frame else 0, card))
-        # Sorting keeps the original order for cards on the same level.
-        visible.sort(key=lambda pair: pair[0])
-        return [Placed(card, *self._bounds(card, index)) for _level, card in visible]
+                visible[card.placement_id] = (level, depth - 1000 if is_frame else 0, card)
+        # A frame never lies above its own members, or no click could reach them. Inner frames settle first.
+        for level, place, card in sorted(visible.values(), key=lambda entry: -entry[1]):
+            if place < 0:
+                lowest = min([level, *(visible[name][0] for name in card.members if name in visible)])
+                visible[card.placement_id] = (lowest, place, card)
+        # Sorting keeps the original order for cards that are otherwise equal.
+        order = sorted(visible.values(), key=lambda entry: entry[:2])
+        return [Placed(card, *self._bounds(card, index)) for _level, _place, card in order]
 
     # Find room for a new card, starting at a place and stepping right past whatever is in the way.
     def free_spot(self, x: float, y: float, w: float, h: float, gap: float = 40.0) -> tuple[float, float]:

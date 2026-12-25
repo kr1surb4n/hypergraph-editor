@@ -27,7 +27,7 @@ SUPPORTED_VERSIONS = (1, 2, 3, 4)
 # Fields of a card record this version understands; everything else is carried along untouched.
 _CARD_FIELDS = {
     "placement_id", "x", "y", "w", "h", "label", "kind", "representation_id", "note_text", "source_path",
-    "ephemeral", "hidden", "missing", "file_id", "origin", "members", "collapsed", "target", "mutability", "portal",
+    "ephemeral", "hidden", "missing", "file_id", "origin", "members", "collapsed", "target", "mutability", "portal", "z",
 }
 
 
@@ -42,6 +42,12 @@ def _finite(record: dict, key: str) -> float:
     if not math.isfinite(value):
         raise ValueError(f"{key} is not a usable number")
     return value
+
+
+# Read the level of a card; a damaged one counts as zero.
+def _level(record: dict) -> int:
+    value = record.get("z", 0)
+    return value if isinstance(value, int) and not isinstance(value, bool) else 0
 
 
 # Turn one durable scene card into a plain dictionary for the versioned canvas document.
@@ -65,6 +71,8 @@ def _card_to_dict(card: SceneCard) -> dict:
     # Write the rarer fields only when they say something, so the file stays easy to read.
     if card.hidden:
         card_dict["hidden"] = True
+    if card.z:
+        card_dict["z"] = card.z
     if card.file_id:
         card_dict["file_id"] = card.file_id
     if card.origin:
@@ -107,6 +115,7 @@ def _card_from_dict(record: dict) -> SceneCard | None:
         # Restore the source path without collapsing an explicit empty string into None.
         source_path=_source_path_from_record(record),
         hidden=bool(record.get("hidden", False)),
+        z=_level(record),
         file_id=record.get("file_id"),
         origin=record.get("origin"),
         members=tuple(str(name) for name in members) if isinstance(members, list) else None,
@@ -171,6 +180,7 @@ def _portal_card_to_record(card: SceneCard) -> dict[str, Any]:
     return {
         **card.extra,
         **({"hidden": True} if card.hidden else {}),
+        **({"z": card.z} if card.z else {}),
         "placement_id": card.placement_id,
         "x": card.x,
         "y": card.y,
@@ -218,6 +228,7 @@ def _portal_card_from_record(record: Any) -> SceneCard | None:
         source_path=None,
         portal=_normalized_portal_metadata(record.get("portal")),
         hidden=bool(record.get("hidden", False)),
+        z=_level(record),
         extra=_unknown_fields(record),
     )
 

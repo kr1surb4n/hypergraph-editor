@@ -23,9 +23,11 @@ from workspace_shell_dpg.menu import (
     build_context_menu,
     group_command,
     label_command,
+    level_command,
     remove_command,
     set_note_text_command,
     set_portal_target_command,
+    to_edge_command,
 )
 from workspace_shell_dpg.painter_dpg import Painter
 from workspace_shell_dpg.persistence import load_shell_canvas
@@ -61,6 +63,8 @@ class ShellWindow:
                 dpg.add_button(label="Redo", callback=lambda: self.act(session.redo))
                 dpg.add_button(label="Fit", callback=lambda: self.act(self.fit))
                 dpg.add_button(label="Reload", callback=lambda: self.act(session.reload))
+                dpg.add_button(label="Up one", callback=lambda: self.change_level(1))
+                dpg.add_button(label="Down one", callback=lambda: self.change_level(-1))
                 dpg.add_text("|", color=(110, 114, 126))
                 dpg.add_group(horizontal=True, tag=TRAIL)
             dpg.add_separator()
@@ -88,6 +92,15 @@ class ShellWindow:
     # Move the view so that every card is on screen.
     def fit(self) -> None:
         self.session.fit(*self.canvas_size())
+
+    # Move the chosen cards up or down one level, or all the way.
+    def change_level(self, by: int, all_the_way: bool = False) -> None:
+        chosen = self.session.scene.selected_ids()
+        if not chosen:
+            self.session.message = "Select a card first"
+            return
+        command = to_edge_command(chosen, top=by > 0) if all_the_way else level_command(chosen, by)
+        self.act(lambda: self.session.run(command))
 
     # ---- mouse ----
 
@@ -151,6 +164,8 @@ class ShellWindow:
             self.act(lambda: session.run(group_command(selected)))
         elif key == dpg.mvKey_Delete and selected:
             self.act(lambda: session.run(remove_command(selected)))
+        elif key in (dpg.mvKey_Close_Brace, dpg.mvKey_Open_Brace):
+            self.change_level(1 if key == dpg.mvKey_Close_Brace else -1, all_the_way=shift)
         elif key == dpg.mvKey_F5:
             self.act(session.reload)
         elif key == dpg.mvKey_Home:
@@ -253,6 +268,7 @@ class ShellWindow:
         if card.source_path:
             lines.append(f"Source path: {card.source_path}")
         lines += [f"Representation: {card.representation_id}", f"Position: {x:g}, {y:g}", f"Size: {w:g} x {h:g}"]
+        lines.append(f"Level: {self.session.scene.level(card.placement_id)}")
         if card.kind == "portal":
             lines.append(f"Target: {portal_target_display_text(card)}")
         if card.proxy is not None:
@@ -286,8 +302,11 @@ class ShellWindow:
         session = self.session
         if session.message:
             return session.message
-        count, selected = len(session.scene.layout()), len(session.scene.selected_ids())
-        chosen = f" · {selected} selected" if selected else ""
+        count, selected = len(session.scene.layout()), session.scene.selected_ids()
+        chosen = f" · {len(selected)} selected" if selected else ""
+        # One chosen card says how high it lies.
+        if len(selected) == 1:
+            chosen += f" · level {session.scene.level(selected[0])}"
         return f"{count} cards{chosen} · zoom {round(session.camera.zoom * 100)}%"
 
     # Fit the drawing area into the window.

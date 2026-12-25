@@ -373,8 +373,55 @@ class SceneState:
         if any(card.kind in ("file", "folder") and card.proxy is None for card in cards):
             return refuse("Files are never deleted here. Use Hide to take one off the canvas.")
         gone = {card.placement_id for card in cards}
+        remembered = self._levels()
         self.scene.cards[:] = [card for card in self.scene.cards if card.placement_id not in gone]
         self._leave_groups(gone)
+        self._keep_levels(remembered)
+        return True
+
+    # Remember which group every card is in and how high the card lies.
+    def _levels(self) -> dict[str, tuple[str | None, int]]:
+        around = self.scene.groups_around()
+        return {
+            card.placement_id: (
+                around[card.placement_id].placement_id if card.placement_id in around else None,
+                self.scene.level(card.placement_id),
+            )
+            for card in self.scene.cards
+        }
+
+    # Cards that changed groups stay as high as they were, though the group's level no longer counts.
+    def _keep_levels(self, remembered: dict[str, tuple[str | None, int]]) -> None:
+        now = self._levels()
+        for card in self.scene.cards:
+            name = card.placement_id
+            if name in remembered and now[name][0] != remembered[name][0]:
+                card.z += remembered[name][1] - self.scene.level(name)
+
+    # Move cards up or down by whole levels, or just above or below everything else.
+    def _change_level(self, payload: dict) -> bool | CommandResult:
+        cards, by, edge = self._targets(payload), _number(payload, "by"), payload.get("edge")
+        if not cards:
+            return False
+        # A card inside another chosen group rises with that group, not twice.
+        inside = {name for card in cards for name in self.scene.with_members(card.members or ())}
+        chosen = [card for card in cards if card.placement_id not in inside]
+        if edge in ("top", "bottom"):
+            moving = set(self.scene.with_members([card.placement_id for card in chosen]))
+            seen = {placed.card.placement_id for placed in self.scene.layout()}
+            others = [self.scene.level(name) for name in seen - moving]
+            mine = [self.scene.level(name) for name in moving]
+            # Only step past the others when that is still needed.
+            if edge == "top":
+                by = max(others) + 1 - min(mine) if others and min(mine) <= max(others) else 0
+            else:
+                by = min(others) - 1 - max(mine) if others and max(mine) >= min(others) else 0
+            if by == 0:
+                return refuse(f"Already at the {edge}")
+        if by is None or int(by) == 0:
+            return False
+        for card in chosen:
+            card.z += int(by)
         return True
 
     # Hide cards, or show them again.
@@ -413,6 +460,7 @@ class SceneState:
         members = tuple(name for name in dict.fromkeys(names) if name not in inside)
         if len(members) < 2:
             return refuse("Choose at least two cards to group (Ctrl+click adds a card)")
+        remembered = self._levels()
         self._leave_groups(set(members))
         self.scene.cards.append(
             SceneCard(
@@ -427,6 +475,7 @@ class SceneState:
                 members=members,
             )
         )
+        self._keep_levels(remembered)
         return True
 
     # Fold a group into one card, or open it again.
@@ -462,6 +511,7 @@ class SceneState:
         "set_portal_projection": _set_portal_projection,
         "remove_placements": _remove,
         "set_hidden": _set_hidden,
+        "change_level": _change_level,
         "group_placements": _group,
         "set_collapsed": _set_collapsed,
         "ungroup": _ungroup,

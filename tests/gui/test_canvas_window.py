@@ -152,3 +152,22 @@ def test_menu_fits_at_the_edge(shell):
     last = shell.widget(text="Inspect")
     assert entry["min"][0] + entry["size"][0] <= 1024
     assert last["min"][1] + last["size"][1] <= 768
+
+
+# The keys and the buttons move a covered card up and down the pile.
+def test_levels_with_keys_and_buttons(shell):
+    level = lambda: (shell.saved_card("alpha.txt") or {}).get("z", 0)
+    # Lay beta.md over the right half of alpha.txt, then choose alpha.txt by its free left edge.
+    shell.drag(BETA, (BETA[0] - 140, BETA[1]))
+    shell.click(60, 110)
+    shell.wait_for(lambda: shell.sees("level 0"), "the level in the status line")
+    shell.key("bracketright")
+    shell.wait_for(lambda: level() == 1, "one step up")
+    shell.press("Up one")
+    shell.wait_for(lambda: level() == 2, "a second step up")
+    shell.press("Down one")
+    shell.wait_for(lambda: level() == 1, "a step down")
+    shell.key("shift+bracketleft")
+    shell.wait_for(lambda: level() == -1, "the bottom")
+    shell.key("shift+bracketleft")
+    shell.wait_for(lambda: shell.sees("Already at the bottom"), "the explanation")

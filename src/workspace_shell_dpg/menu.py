@@ -184,6 +184,16 @@ def hide_command(placement_ids: list[str], hidden: bool = True) -> Command:
     return _view_command("set_hidden", placement_ids=list(placement_ids), hidden=hidden)
 
 
+# Move cards up or down by a number of levels.
+def level_command(placement_ids: list[str], by: int) -> Command:
+    return _view_command("change_level", placement_ids=list(placement_ids), by=by)
+
+
+# Move cards above everything else, or below it.
+def to_edge_command(placement_ids: list[str], top: bool) -> Command:
+    return _view_command("change_level", placement_ids=list(placement_ids), edge="top" if top else "bottom")
+
+
 # Change the words of a note.
 def set_note_text_command(placement_id: str, text: str, linked: bool = False) -> Command:
     command = _view_command("set_note_text", placement_id=placement_id, note_text=text)
@@ -492,6 +502,20 @@ def _link_items(card: Any, placement_id: str) -> list[MenuItem]:
     return items
 
 
+# Build the choices that move the target, or all chosen cards, up and down the pile.
+def _level_item(placement_ids: list[str]) -> MenuItem:
+    return MenuItem(
+        id="level",
+        label="Level",
+        items=(
+            _entry("raise", "Up one   ]", lambda: level_command(placement_ids, 1)),
+            _entry("lower", "Down one   [", lambda: level_command(placement_ids, -1)),
+            _entry("to_top", "To the top   Shift+]", lambda: to_edge_command(placement_ids, top=True)),
+            _entry("to_bottom", "To the bottom   Shift+[", lambda: to_edge_command(placement_ids, top=False)),
+        ),
+    )
+
+
 # Build the entry that takes the target off the canvas: files are hidden, the rest is removed.
 def _take_away_items(card: Any, placement_id: str) -> list[MenuItem]:
     kind = getattr(card, "kind", None)
@@ -605,6 +629,7 @@ def build_context_menu(
     if placement_id is not None:
         action_items.extend(_kind_items(_target_object(target), placement_id))
         action_items.extend(_link_items(_target_object(target), placement_id))
+        action_items.append(_level_item(selected if selected and placement_id in selected else [placement_id]))
         action_items.extend(_take_away_items(_target_object(target), placement_id))
     action_items.append(_inspect_item(placement_id))
 
