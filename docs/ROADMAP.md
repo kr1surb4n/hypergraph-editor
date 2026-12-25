@@ -1,0 +1,45 @@
+# The road, step by step
+
+Each step must work in the real window before the next one starts.
+
+## Part one — the foundation
+
+*You can arrange, inspect, link, look into and group everything in your folders. Files are never changed.*
+
+| Step | What you can do after it | Design |
+|---|---|---|
+| 1. Core | (inside) ids, commands, rules, history | `design/foundation/step-01`, `step-02` |
+| 2. Canvas | pan, zoom, select, move, resize, delete, **undo** | `step-05`, slice A |
+| 3. Representations | show a card as name, preview, image, properties, note | `step-03`, slice B |
+| 4. Safe saving | trust that nothing is lost | `step-06` |
+| 5. Portals and moving around | enter a folder, come back, look inside in place | `step-04`, slice D |
+| 6. Links | use a thing from another canvas; allow editing; make a real copy | `step-04`, slice C |
+| 7. Groups | put cards together and fold them up | `step-04` 4.3a |
+
+## Part two — meaning and power
+
+| Step | What you can do after it | Decide first |
+|---|---|---|
+| 8. Named relations | say "this *implements* that", follow it, search it (two or more ends) | do relations also load from parent folders? |
+| 9. File operations | really move, copy and link files, behind a deliberately awkward gesture and a confirmation | which gesture |
+| 10. Watching the disk | see new files without pressing reload | |
+
+## Part three — the hypergraph
+
+| Step | What you can do after it |
+|---|---|
+| 11. Graph view | relations drawn as arrows and junctions, as one more representation; HIF import and export |
+| 12. Perspectives | the same canvas as canvas, list or table, side by side |
+| 13. Live cards | a script card that shows its latest output; groups that carry values (`${name}`) |
+| 14. Materialize | turn a group into a real folder |
+| 15. Several programs at once | merge edits without conflicts (start from the archive's `merge.py`) |
+| 16. Dogfooding | organise this project inside itself |
+
+## How every step is done
+
+1. Write what a person should be able to do, in one sentence.
+2. Write a test that fails because they cannot.
+3. Put the logic in a module that knows nothing about the window. Make the test pass.
+4. Connect it to the window. Add a test that uses the real mouse and keyboard.
+5. Look at a picture of the result.
+6. Run `./tasks.sh test`. Commit. Update `PROJECT_STATE.md` and `NEXT_STEPS.md`.

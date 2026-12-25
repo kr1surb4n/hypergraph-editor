@@ -13,7 +13,7 @@
 | Session went wrong | `using-superpowers` → `diagnosing-superpowers` → (`report` if bug) |
 | Ready to commit | `verification-before-completion` |
 
-See `docs/superpowers/specs/` for detailed skill workflows.
+See `docs/history/2026-11-04-skill-workflows-design.md` for detailed skill workflows.
 
 ---
 
@@ -45,25 +45,32 @@ See `docs/superpowers/specs/` for detailed skill workflows.
 
 Refer to `~/.config/opencode/agents/global-rules.md` for full policy.
 
-- Work logs: `work_logs/YYYY-MM-DD_HH-MM_task-slug.md`
+- Work logs: `docs/history/work_logs/YYYY-MM-DD_HH-MM_task-slug.md`
 - State sync: `PROJECT_STATE.md`, `NEXT_STEPS.md`
 - No task complete until log + state files updated + committed
 
 ---
 
+## Layout
+
+- `src/workspace_core/` — ids, commands, rules, history, representation registry. No UI.
+- `src/workspace_shell_dpg/` — the canvas. Only `*_dpg.py` files may import DearPyGUI.
+- `tests/unit/` — fast, no window. `tests/gui/` — the real window on a private virtual screen.
+- `docs/` — `PROJECT.md` (what and why), `ROADMAP.md`, `PLAN_PART_ONE.md`, `design/`, `history/`.
+- `archive/first-attempt/` — the old editor. Do not import it, do not extend it.
+
+---
+
 ## Testing
 
-- **Unit**: Strongly isolated (`tmp_path`, no shared state)
-- **Acceptance**: Ordered, run whole (`./tasks.sh test-acceptance`)
-- **Test naming**: `R#` from `docs/superpowers/specs/2026-11-02-test-requirements.md`
-- **No tautologies**: Tests must be able to fail
+- **Unit**: strongly isolated (`tmp_path`, no shared state)
+- **GUI**: `tests/gui/harness.py` moves a real mouse; needs `Xvfb` and `xdotool`
+- **No tautologies**: tests must be able to fail
 - **Gate**: `./tasks.sh test` before any commit
 
 ---
 
 ## Settings
 
-- **Repository**: `/home/kris/00___Castle/07__WorkShops/hypergraph`
-- **Working Dir**: `/home/kris/00___Castle/07__WorkShops/hypergraph`
-- **Python**: 3.13.5
+- **Python**: 3.13
 - **Test Command**: `./tasks.sh test`
