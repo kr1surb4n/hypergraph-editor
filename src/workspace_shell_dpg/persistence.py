@@ -222,6 +222,48 @@ def _portal_card_from_record(record: Any) -> SceneCard | None:
     )
 
 
+# Turn a link into a proxies[] record. Its words are the last known ones, for when the original is gone.
+def _link_to_record(card: SceneCard) -> dict[str, Any]:
+    record = _card_to_dict(card)
+    # Where the file is follows from the target, so it is not written twice.
+    record.pop("source_path", None)
+    record["target"] = {key: value for key, value in card.proxy.items() if key != "mutability"}
+    record["mutability"] = card.proxy.get("mutability", "read_only_linked")
+    return record
+
+
+# Rebuild a link from a proxies[] record, or None when this version cannot use the record.
+def _link_from_record(record: dict[str, Any]) -> SceneCard | None:
+    target = record.get("target")
+    if not record.get("placement_id") or not isinstance(target, dict):
+        return None
+    if not isinstance(target.get("canvas"), str) or not isinstance(target.get("element"), str):
+        return None
+    try:
+        card = _card_from_dict(record)
+    except (TypeError, ValueError):
+        return None
+    if card is not None:
+        card.proxy = {**target, "mutability": str(record.get("mutability") or "read_only_linked")}
+    return card
+
+
+# Write a document into a sidecar folder in one step, so nobody ever sees half of it.
+def write_document(sidecar: Path, document: dict) -> None:
+    target = sidecar / DOC_NAME
+    # Write the finished document to a temp file first, then swap it in one step.
+    handle_fd, temp_path = tempfile.mkstemp(dir=sidecar, prefix="shell_canvas-", suffix=".json")
+    try:
+        with os.fdopen(handle_fd, "w", encoding="utf-8") as handle:
+            json.dump(document, handle, indent=2, sort_keys=True, ensure_ascii=False)
+            handle.write("\n")
+        os.replace(temp_path, target)
+    except BaseException:
+        # Remove the half-written temp file so a crash cannot leave debris behind.
+        Path(temp_path).unlink(missing_ok=True)
+        raise
+
+
 # Write the shell canvas data into the versioned sidecar, atomically, keeping durable cards only.
 def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
     # Accept a bare scene for compatibility and wrap it in default canvas data.
@@ -231,7 +273,8 @@ def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
     sidecar = Path(folder) / SIDECAR_DIR
     sidecar.mkdir(parents=True, exist_ok=True)
     # Split durable portal cards from normal durable cards so portals never enter cards[].
-    durable = list(data.scene.durable_cards())
+    links = [_link_to_record(card) for card in data.scene.durable_cards() if card.proxy is not None]
+    durable = [card for card in data.scene.durable_cards() if card.proxy is None]
     groups = [_card_to_dict(card) for card in durable if card.members is not None]
     card_records = [_card_to_dict(card) for card in durable if not _is_portal_card(card) and card.members is None]
     # Cards whose file is gone are written too, marked, so nothing is forgotten.
@@ -246,20 +289,10 @@ def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
         "cards": card_records,
         "portals": portal_records,
         "groups": groups,
-        "proxies": list(data.proxies),
+        # Records this version could not use go back exactly as they came.
+        "proxies": [*links, *data.proxies],
     }
-    target = sidecar / DOC_NAME
-    # Write the finished document to a temp file first, then swap it in one step.
-    handle_fd, temp_path = tempfile.mkstemp(dir=sidecar, prefix="shell_canvas-", suffix=".json")
-    try:
-        with os.fdopen(handle_fd, "w", encoding="utf-8") as handle:
-            json.dump(document, handle, indent=2, sort_keys=True, ensure_ascii=False)
-            handle.write("\n")
-        os.replace(temp_path, target)
-    except BaseException:
-        # Remove the half-written temp file so a crash cannot leave debris behind.
-        Path(temp_path).unlink(missing_ok=True)
-        raise
+    write_document(sidecar, document)
 
 
 # Sections of the document this version understands.
@@ -322,8 +355,14 @@ def load_shell_canvas(folder: Path) -> ShellCanvasData:
     canvas = document.get("canvas")
     if canvas is None:
         canvas = _minimal_canvas(folder)
-    # Normalize missing proxy sections to an empty list.
-    proxies = _copy_records(document.get("proxies"))
+    # Turn known links into cards and keep every other record as it is.
+    proxies: list[dict[str, Any]] = []
+    for record in _copy_records(document.get("proxies")):
+        card = _link_from_record(record)
+        if card is None or scene.find_card(card.placement_id) is not None:
+            proxies.append(record)
+        else:
+            scene.cards.append(card)
     extra = {key: value for key, value in document.items() if key not in _SECTIONS}
     return ShellCanvasData(canvas=canvas, scene=scene, portals=portals, proxies=proxies, extra=extra)
 

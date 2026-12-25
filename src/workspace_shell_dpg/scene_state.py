@@ -5,11 +5,21 @@ from __future__ import annotations
 import copy
 import math
 from dataclasses import dataclass, field, fields
+from pathlib import Path
 from typing import Any
 
 from workspace_core.commands import Command, CommandResult
 from workspace_shell_dpg.portal_projection import normalized_portal_projection
 from workspace_shell_dpg.scene import STUB_PORTAL_TARGET, Scene, SceneCard
+from workspace_shell_dpg.sources import (
+    READ_ONLY,
+    READ_ONLY_REASON,
+    READ_WRITE,
+    SourceEdit,
+    may_edit_source,
+    refresh_links,
+    write_source_note,
+)
 
 # Smallest world-space size a card may have.
 MIN_CARD_W = 120.0
@@ -61,21 +71,28 @@ class SceneChange:
     cards: dict[str, tuple[SceneCard | None, SceneCard | None]] = field(default_factory=dict)
     # The order of all cards before and after.
     order: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
+    # What was changed on other canvases through links.
+    edits: tuple[SourceEdit, ...] = ()
 
 
 class SceneState:
-    # Wrap one scene so a dispatcher can change it.
-    def __init__(self, scene: Scene):
+    # Wrap one scene so a dispatcher can change it. The folder is needed to follow links.
+    def __init__(self, scene: Scene, folder: Path | None = None):
         self.scene = scene
+        self.folder = folder
+        self._edits: tuple[SourceEdit, ...] = ()
 
-    # Report that shared data writes are allowed for this simple shell state.
+    # Let a command change data on another canvas only through a link that allows it.
     def can_write_shared_data(self, command: Command) -> bool:
-        return True
+        payload = command.payload if isinstance(command.payload, dict) else {}
+        card = self._target(payload)
+        return card is None or card.proxy is None or may_edit_source(card)
 
     # ---- remembering and taking back ----
 
     # Remember every card as it is now.
     def capture(self) -> list[SceneCard]:
+        self._edits = ()
         return [_frozen(card) for card in self.scene.cards]
 
     # Put all cards back the way they were remembered.
@@ -91,14 +108,14 @@ class SceneState:
             for name in {**before, **after}
             if before.get(name) != after.get(name)
         }
-        return SceneChange(differing, (tuple(before), tuple(after)))
+        return SceneChange(differing, (tuple(before), tuple(after)), self._edits)
 
     # Join two changes that follow each other into one.
     def merge_changes(self, first: SceneChange, second: SceneChange) -> SceneChange:
         cards = dict(first.cards)
         for name, (before, after) in second.cards.items():
             cards[name] = (cards[name][0] if name in cards else before, after)
-        return SceneChange(cards, (first.order[0], second.order[1]))
+        return SceneChange(cards, (first.order[0], second.order[1]), first.edits + second.edits)
 
     # Take a change back.
     def undo_change(self, change: SceneChange) -> CommandResult:
@@ -110,6 +127,11 @@ class SceneState:
 
     # Set the changed cards to one side of a change: 0 is before, 1 is after.
     def _replay(self, change: SceneChange, side: int) -> CommandResult:
+        # Other canvases first: when an original cannot be put back, nothing here changes either.
+        for edit in change.edits if side else reversed(change.edits):
+            reason = write_source_note(self.folder, edit, backwards=side == 0)
+            if reason is not None:
+                return refuse(reason)
         wanted = {card.placement_id: card for card in self.scene.cards}
         for name, sides in change.cards.items():
             if sides[side] is None:
@@ -117,6 +139,9 @@ class SceneState:
             else:
                 wanted[name] = sides[side]
         self._become(wanted, change.order[side])
+        # Remembered cards may hold old words of a linked note.
+        if self.folder is not None:
+            refresh_links(self.folder, self.scene)
         return CommandResult(ok=True)
 
     # Make the scene hold exactly these cards, reusing the live card objects where possible.
@@ -238,8 +263,60 @@ class SceneState:
         card = self._target(payload)
         if card is None or "note_text" not in payload:
             return False
-        note_text = payload.get("note_text")
-        card.note_text = "" if note_text is None else str(note_text)
+        note_text = "" if payload.get("note_text") is None else str(payload["note_text"])
+        if card.proxy is not None:
+            return self._edit_original(card, note_text)
+        card.note_text = note_text
+        return True
+
+    # Change a note on another canvas through its link.
+    def _edit_original(self, card: SceneCard, note_text: str) -> bool | CommandResult:
+        if card.kind != "note" or self.folder is None:
+            return refuse("Files cannot be edited here yet")
+        if not may_edit_source(card):
+            return refuse(READ_ONLY_REASON)
+        edit = SourceEdit(card.proxy, card.note_text, note_text)
+        reason = write_source_note(self.folder, edit)
+        if reason is not None:
+            return refuse(reason)
+        self._edits = (edit,)
+        # Other links to the same note show the new words too.
+        refresh_links(self.folder, self.scene)
+        return True
+
+    # Put a link to something on another canvas here.
+    def _add_link(self, payload: dict) -> bool:
+        geometry, target = _geometry(payload), payload.get("target")
+        if geometry is None or not isinstance(target, dict) or not self._is_free(payload.get("placement_id")):
+            return False
+        x, y, w, h = geometry
+        self.scene.cards.append(
+            SceneCard(
+                placement_id=str(payload["placement_id"]),
+                x=x,
+                y=y,
+                w=max(w, MIN_CARD_W),
+                h=max(h, MIN_CARD_H),
+                label=str(payload.get("label") or ""),
+                kind=str(payload.get("kind") or "note"),
+                representation_id=str(payload.get("representation_id") or "fallback"),
+                note_text=str(payload.get("note_text") or ""),
+                proxy={"canvas": str(target["canvas"]), "element": str(target["element"]), "mutability": READ_ONLY},
+            )
+        )
+        if self.folder is not None:
+            refresh_links(self.folder, self.scene)
+        return True
+
+    # Allow or forbid changing the original through a link.
+    def _set_mutability(self, payload: dict) -> bool | CommandResult:
+        card = self._target(payload)
+        if card is None or card.proxy is None or payload.get("mutability") not in (READ_ONLY, READ_WRITE):
+            return False
+        if card.kind != "note" and payload["mutability"] == READ_WRITE:
+            return refuse("Files cannot be edited here yet")
+        # A new dictionary, because remembered steps still hold the old one.
+        card.proxy = {**card.proxy, "mutability": payload["mutability"]}
         return True
 
     # Change how a card is shown.
@@ -376,6 +453,8 @@ class SceneState:
         "resize_placement": _resize,
         "add_note": _add_note,
         "add_portal": _add_portal,
+        "add_link": _add_link,
+        "set_mutability": _set_mutability,
         "set_note_text": _set_note_text,
         "set_representation": _set_representation,
         "set_label": _set_label,

@@ -31,6 +31,7 @@ from workspace_shell_dpg.painter_dpg import Painter
 from workspace_shell_dpg.persistence import load_shell_canvas
 from workspace_shell_dpg.scene import Scene, SceneCard, portal_target_display_text, portal_target_path
 from workspace_shell_dpg.session import CanvasSession
+from workspace_shell_dpg.sources import READ_ONLY_REASON, may_edit_source
 
 DRAWLIST = "canvas_drawlist"
 WINDOW = "main_window"
@@ -170,11 +171,12 @@ class ShellWindow:
             menu = build_canvas_menu(*request.place, hidden_ids=hidden)
             self.dialogs.show_menu(menu, lambda action: self.choose(action, None))
         elif request.kind == "card_menu":
-            menu = build_context_menu(request.card, session.registry, selected=session.scene.selected_ids())
-            self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card))
+            selected = session.scene.selected_ids()
+            menu = build_context_menu(request.card, session.registry, selected=selected, inside=request.inside)
+            self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 
     # Run a chosen menu entry: requests are for the window, everything else is a command.
-    def choose(self, action: ActionDescriptor, card: SceneCard | None) -> None:
+    def choose(self, action: ActionDescriptor, card: SceneCard | None, asked: Request | None = None) -> None:
         command: Command = action.build_command()
         requests = {
             "inspect": lambda: self.inspect(card),
@@ -183,6 +185,9 @@ class ShellWindow:
             "rename": lambda: self.ask_name(card),
             "enter_portal": lambda: self.session.enter_card(card),
             "enter_card": lambda: self.session.enter_card(card),
+            "use_here": lambda: self.use_here(card, asked),
+            "make_real_copy": lambda: self.session.make_real_copy(card),
+            "go_to_source": lambda: self.session.go_to_source(card, *self.canvas_size()),
             "reload": self.session.reload,
             "fit": self.fit,
         }
@@ -201,12 +206,24 @@ class ShellWindow:
             if command.name == "add_note":
                 self.edit_note(self.session.scene.card_by_id(command.payload["placement_id"]))
 
+    # Link the thing that was pointed at inside a portal, beside that portal.
+    def use_here(self, portal: SceneCard, asked: Request) -> None:
+        inside = asked.inside
+        place = self.session.scene.free_spot(portal.x + portal.w + 40.0, portal.y, inside.w, inside.h)
+        if self.session.use_here(inside, asked.inside_folder, place).ok:
+            select_only(self.session.scene, self.session.scene.cards[-1].placement_id)
+
     # Open the words of a note for editing.
     def edit_note(self, card: SceneCard) -> None:
+        # Say no before anything is typed, not after.
+        if card.proxy is not None and not may_edit_source(card):
+            self.session.message = READ_ONLY_REASON
+            return
+
         # Save through a command, so it can be undone like everything else.
         def accept(text: str) -> None:
             if text != card.note_text:
-                self.act(lambda: self.session.run(set_note_text_command(card.placement_id, text)))
+                self.act(lambda: self.session.run(set_note_text_command(card.placement_id, text, linked=card.proxy is not None)))
 
         self.dialogs.ask_text("Edit note", card.note_text, accept, multiline=True)
 
@@ -238,6 +255,11 @@ class ShellWindow:
         lines += [f"Representation: {card.representation_id}", f"Position: {x:g}, {y:g}", f"Size: {w:g} x {h:g}"]
         if card.kind == "portal":
             lines.append(f"Target: {portal_target_display_text(card)}")
+        if card.proxy is not None:
+            lines.append(f"Linked from: {card.proxy['canvas']} ({card.proxy['element']})")
+            lines.append("Editing the original: " + ("allowed" if may_edit_source(card) else "not allowed"))
+        if card.origin:
+            lines.append(f"Copied from: {card.origin.get('canvas')} ({card.origin.get('element')})")
         if card.members is not None:
             lines.append(f"Holds: {len(card.members)} cards")
         self.dialogs.show_text("Inspect", lines)

@@ -34,6 +34,7 @@ STYLES: dict[str, tuple[Color, Color]] = {
     "group": ((255, 255, 255, 10), (150, 150, 165, 200)),
 }
 FOLDED_GROUP: tuple[Color, Color] = ((66, 62, 84, 255), (158, 146, 204, 255))
+LINKED: Color = (186, 146, 230, 255)
 SELECTED: Color = (255, 216, 110, 255)
 BRIGHT: Color = (238, 238, 240, 255)
 DIM: Color = (176, 180, 190, 255)
@@ -171,6 +172,9 @@ def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, cha
 # Say what a card is called on its title line.
 def _title(card: SceneCard) -> str:
     name = card.label or card.source_path or card.placement_id
+    # A link says at once that it comes from elsewhere, and from where.
+    if card.proxy is not None:
+        return f"↗ {name} ({card.proxy['canvas']})"
     if card.kind == "folder":
         return f"{name}/"
     if card.kind == "portal":
@@ -187,16 +191,24 @@ def _draw_card(ops: list, session: CanvasSession, placed: Placed, view: View, ch
     fill, border = STYLES.get(card.kind, STYLES["file"])
     if card.kind == "group" and card.collapsed:
         fill, border = FOLDED_GROUP
+    if card.proxy is not None:
+        border = WARN if card.missing else LINKED
     pen.box(x, y, w, h, fill, SELECTED if card.selected else border, 2.0)
 
     inner_w = w - 2 * PAD
-    if card.kind == "note" and card.representation_id == "virtual_note":
+    if card.kind == "note" and card.representation_id == "virtual_note" and card.proxy is None:
         # A note is all words; it needs no title.
         pen.block(x + PAD, y + PAD, inner_w, h - 2 * PAD, card.note_text or "Empty note", BRIGHT if card.note_text else DIM)
     else:
         pen.words(x + PAD, y + 5, shorten(_title(card), inner_w, TITLE_SIZE), TITLE_SIZE, BRIGHT)
         if card.kind == "portal":
             _draw_portal_inside(ops, session, placed, view, chain)
+        elif card.missing:
+            # Show the last known words, so a broken link is still useful.
+            lost = f"Source not found: {card.proxy['canvas'] if card.proxy else card.source_path}\n{card.note_text}"
+            pen.block(x + PAD, y + TITLE_H, inner_w, h - TITLE_H - PAD, lost, WARN)
+        elif card.kind == "note" and card.representation_id == "virtual_note":
+            pen.block(x + PAD, y + TITLE_H, inner_w, h - TITLE_H - PAD, card.note_text or "Empty note")
         elif card.kind != "group":
             _draw_body(pen, session, card, chain[-1], (x, y + TITLE_H, w, h - TITLE_H))
 

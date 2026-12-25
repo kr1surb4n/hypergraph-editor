@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -12,11 +13,14 @@ from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.folder_scene import build_folder_scene
+from workspace_shell_dpg.hittest import select_only
+from workspace_shell_dpg.menu import add_link_command, add_note_command
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
 from workspace_shell_dpg.persistence import CanvasFile
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.scene import Scene, SceneCard
 from workspace_shell_dpg.scene_state import SceneState
+from workspace_shell_dpg.sources import refresh_links, source_folder, text_to_copy
 
 # How long the canvas rests after a change before it is saved, in seconds.
 SAVE_DELAY = 0.4
@@ -68,10 +72,11 @@ class CanvasSession:
         self._data = self._file.load()
         self._data.scene = build_folder_scene(folder, self._data.scene)
         self.scene = self._data.scene
+        refresh_links(folder, self.scene)
         if self._file.problem:
             self.message = self._file.problem
         self.history = History()
-        self.dispatcher = Dispatcher(SceneState(self.scene), history=self.history)
+        self.dispatcher = Dispatcher(SceneState(self.scene, folder), history=self.history)
         self.camera = self._cameras.setdefault(folder, Camera())
         self._changed_at: float | None = None
 
@@ -94,9 +99,58 @@ class CanvasSession:
         if result.ok:
             self._changed_at = self.clock()
             self.message = ""
+            # A step through a link may have changed what portals show.
+            if any(card.proxy is not None for card in self.scene.cards):
+                self._looks.clear()
         else:
             self.message = result.reason or "That did not work"
         return result
+
+    # Say why something was not done.
+    def _refuse(self, reason: str) -> CommandResult:
+        self.message = reason
+        return CommandResult(ok=False, reason=reason)
+
+    # ---- links ----
+
+    # Put a link to a card from another canvas at a place on this one.
+    def use_here(self, card: SceneCard, folder: Path, place: tuple[float, float]) -> CommandResult:
+        if card.kind not in ("note", "file", "folder"):
+            return self._refuse("Only notes, files and folders can be linked so far")
+        source, element = Path(folder).resolve(), card.placement_id
+        # A link to a link would break twice as easily, so point at the original.
+        if card.proxy is not None:
+            source, element = source_folder(folder, card.proxy), str(card.proxy["element"])
+        if source == self.folder:
+            return self._refuse("The original is already on this canvas")
+        return self.run(add_link_command(card, os.path.relpath(source, self.folder), element, *place))
+
+    # Turn what a link shows into a note that lives here and no longer follows the original.
+    def make_real_copy(self, card: SceneCard) -> CommandResult:
+        if card.proxy is None:
+            return self._refuse("Only linked cards can be copied")
+        text, reason = text_to_copy(self.folder, card)
+        if text is None:
+            return self._refuse(reason)
+        place = self.scene.free_spot(card.x + card.w + 40.0, card.y, card.w, card.h)
+        command = add_note_command(*place, w=card.w, h=card.h, label=card.label, note_text=text)
+        # Remember where the words came from.
+        command.payload["origin"] = {"canvas": card.proxy["canvas"], "element": card.proxy["element"]}
+        return self.run(command)
+
+    # Open the canvas a link comes from and put the original in the middle of the screen.
+    def go_to_source(self, card: SceneCard, width: float, height: float) -> bool:
+        if card.proxy is None or not self.enter(source_folder(self.folder, card.proxy)):
+            return False
+        original = self.scene.find_card(str(card.proxy["element"]))
+        if original is None:
+            self.message = "The original is not on this canvas any more"
+            return True
+        select_only(self.scene, original.placement_id)
+        x, y, w, h = self.scene.bounds(original.placement_id)
+        self.camera.pan_x = width / 2 - (x + w / 2) * self.camera.zoom
+        self.camera.pan_y = height / 2 - (y + h / 2) * self.camera.zoom
+        return True
 
     # ---- saving ----
 
@@ -189,7 +243,9 @@ class CanvasSession:
     # Read another folder's canvas without changing it, once until the next reload.
     def canvas_of(self, folder: Path) -> Scene:
         if folder not in self._looks:
-            self._looks[folder] = build_folder_scene(folder, CanvasFile(folder).load().scene)
+            scene = build_folder_scene(folder, CanvasFile(folder).load().scene)
+            refresh_links(folder, scene)
+            self._looks[folder] = scene
         return self._looks[folder]
 
     # ---- view ----

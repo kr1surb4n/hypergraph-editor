@@ -15,6 +15,7 @@ from workspace_core.representations import (
     set_representation_command,
 )
 from workspace_shell_dpg.portal_projection import is_portal_projection_open
+from workspace_shell_dpg.sources import READ_ONLY, READ_WRITE, may_edit_source
 
 
 # Default size of a freshly created note, large enough for the placeholder text.
@@ -184,8 +185,34 @@ def hide_command(placement_ids: list[str], hidden: bool = True) -> Command:
 
 
 # Change the words of a note.
-def set_note_text_command(placement_id: str, text: str) -> Command:
-    return _view_command("set_note_text", placement_id=placement_id, note_text=text)
+def set_note_text_command(placement_id: str, text: str, linked: bool = False) -> Command:
+    command = _view_command("set_note_text", placement_id=placement_id, note_text=text)
+    # Through a link the words live on another canvas, so the read-only rule has a say.
+    if linked:
+        command.scope = CommandScope.SHARED_DATA
+    return command
+
+
+# Put a link to something on another canvas at a place on this one.
+def add_link_command(source: Any, canvas: str, element: str, x: float, y: float) -> Command:
+    return _view_command(
+        "add_link",
+        placement_id=f"link:{uuid.uuid4().hex}",
+        target={"canvas": canvas, "element": element},
+        x=x,
+        y=y,
+        w=source.w,
+        h=source.h,
+        label=source.label,
+        kind=source.kind,
+        representation_id=source.representation_id,
+        note_text=source.note_text,
+    )
+
+
+# Allow or forbid changing the original through a link.
+def allow_editing_command(placement_id: str, allowed: bool) -> Command:
+    return _view_command("set_mutability", placement_id=placement_id, mutability=READ_WRITE if allowed else READ_ONLY)
 
 
 # Give a card a new name on this canvas.
@@ -367,12 +394,12 @@ def _inspect_item(placement_id: str | None) -> MenuItem:
 
 
 # Build the entry that asks the shell to open the note editor for the target card.
-def _edit_note_item(placement_id: str | None) -> MenuItem:
+def _edit_note_item(placement_id: str | None, enabled: bool = True) -> MenuItem:
     def build_command(**_kwargs: Any) -> Command:
         return edit_note_command(placement_id)
 
     action = ActionDescriptor(id="edit_note", label="Edit note", command_factory=build_command)
-    return MenuItem(id="edit_note", label="Edit note", action=action)
+    return MenuItem(id="edit_note", label="Edit note", action=action, enabled=enabled)
 
 
 # Build the entry that asks the shell to open the portal target dialog for the target card.
@@ -449,11 +476,26 @@ def _kind_items(card: Any, placement_id: str) -> list[MenuItem]:
     return items
 
 
+# Build the entries that only links have.
+def _link_items(card: Any, placement_id: str) -> list[MenuItem]:
+    if getattr(card, "proxy", None) is None:
+        return []
+    items = []
+    if card.kind == "note":
+        allowed = may_edit_source(card)
+        label = "Make read-only" if allowed else "Allow editing the original"
+        items.append(_entry("mutability", label, lambda: allow_editing_command(placement_id, not allowed)))
+    items.append(_entry("real_copy", "Make a real copy", lambda: _request("make_real_copy", placement_id=placement_id)))
+    items.append(_entry("go_to_source", "Go to the source", lambda: _request("go_to_source", placement_id=placement_id)))
+    return items
+
+
 # Build the entry that takes the target off the canvas: files are hidden, the rest is removed.
 def _take_away_items(card: Any, placement_id: str) -> list[MenuItem]:
     kind = getattr(card, "kind", None)
     items = [_entry("hide", "Hide", lambda: hide_command([placement_id]))]
-    if kind in ("note", "portal"):
+    # Removing a link never touches the original, so links to files may go too.
+    if kind in ("note", "portal") or getattr(card, "proxy", None) is not None:
         items.append(_entry("remove", "Remove from canvas", lambda: remove_command([placement_id])))
     return items
 
@@ -526,7 +568,12 @@ def _representation_action_items(spec: RepresentationSpec, target: Any) -> tuple
 
 
 # Build the context menu for one target card from the registry and its representations.
-def build_context_menu(target: Any, registry: RepresentationRegistry, selected: list[str] | None = None) -> MenuModel:
+def build_context_menu(
+    target: Any,
+    registry: RepresentationRegistry,
+    selected: list[str] | None = None,
+    inside: Any = None,
+) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
     current_id = current_representation_id(target, registry)
@@ -545,7 +592,9 @@ def build_context_menu(target: Any, registry: RepresentationRegistry, selected: 
         action_items.extend(_representation_action_items(current_spec, target))
     # Notes get an editor entry so an existing note can be reopened without an add flow.
     if placement_id is not None and _is_note_target(target):
-        action_items.append(_edit_note_item(placement_id))
+        card = _target_object(target)
+        writable = getattr(card, "proxy", None) is None or may_edit_source(card)
+        action_items.append(_edit_note_item(placement_id, enabled=writable))
     # Portals get entries to enter, toggle projection, and choose or clear their destination.
     if placement_id is not None and _is_portal_target(target):
         action_items.append(_enter_portal_item(placement_id))
@@ -553,10 +602,15 @@ def build_context_menu(target: Any, registry: RepresentationRegistry, selected: 
         action_items.append(_set_portal_target_item(placement_id))
     if placement_id is not None:
         action_items.extend(_kind_items(_target_object(target), placement_id))
+        action_items.extend(_link_items(_target_object(target), placement_id))
         action_items.extend(_take_away_items(_target_object(target), placement_id))
     action_items.append(_inspect_item(placement_id))
 
     sections = []
+    # The thing pointed at inside an open portal can be brought here as a link.
+    if inside is not None:
+        use = _entry("use_here", "Use on this canvas", lambda: _request("use_here", placement_id=inside.placement_id))
+        sections.append(MenuSection(id="inside", label=inside.label or "Inside the portal", items=(use,)))
     # With several cards chosen, what can be done with all of them comes first.
     if selected and len(selected) > 1:
         sections.append(MenuSection(id="selection", label="Selection", items=_selection_items(selected)))

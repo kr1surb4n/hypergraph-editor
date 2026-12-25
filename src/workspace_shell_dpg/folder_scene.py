@@ -23,6 +23,9 @@ _AUTO_LAYOUT_ROW_GAP = 100.0
 
 # Decide whether a saved card represents a file or folder on disk rather than a virtual note.
 def _is_file_backed(card: SceneCard) -> bool:
+    # A link points at a file elsewhere, so this folder's listing has no say in it.
+    if card.proxy is not None:
+        return False
     # A non-empty source path marks a filesystem-backed card.
     if card.source_path:
         return True

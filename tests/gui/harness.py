@@ -115,6 +115,15 @@ class ShellWindow:
         cx, cy = self.widget(alias="canvas_drawlist")["min"]
         return round(ox + cx + world_x), round(oy + cy + world_y)
 
+    # Find the middle of a saved card on a canvas that was just fitted into the window (Home key).
+    def on_screen(self, record: dict) -> tuple[float, float]:
+        from workspace_shell_dpg.session import CanvasSession
+
+        # Fit the saved canvas the same way the window did.
+        twin = CanvasSession(self.folder)
+        twin.fit(*self.widget(alias="canvas_drawlist")["size"])
+        return twin.camera.world_to_screen(record["x"] + record["w"] / 2, record["y"] + record["h"] / 2)
+
     # Move the pointer to a canvas place and give the window a moment to notice.
     def move(self, x: float, y: float) -> None:
         self._xdo("mousemove", *self.at(x, y))
