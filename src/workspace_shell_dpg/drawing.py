@@ -9,7 +9,7 @@ from workspace_shell_dpg.image_preview import image_fallback_lines
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect
 from workspace_shell_dpg.preview import DEFAULT_PREVIEW_MAX_BYTES, DEFAULT_PREVIEW_MAX_LINES, cached_preview_lines_for_card
 from workspace_shell_dpg.properties import properties_lines_for_card
-from workspace_shell_dpg.scene import GROUP_TITLE_H, Placed, Scene, SceneCard, portal_target_path
+from workspace_shell_dpg.scene import GROUP_PAD, GROUP_TITLE_H, Placed, Scene, SceneCard, portal_target_path, text_scale
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.text_layout import layout_lines, line_pitch, shorten, text_width
 
@@ -24,6 +24,8 @@ TITLE_H = 26.0
 
 # Letters smaller than this on screen are left out.
 SMALLEST_TEXT = 5.0
+# A name is kept at least this big on screen while its card has room for it.
+READABLE_NAME = 9.0
 
 # Fill and border for each kind of card.
 STYLES: dict[str, tuple[Color, Color]] = {
@@ -187,8 +189,13 @@ def _title(card: SceneCard) -> str:
 
 # Draw one card: frame, title and whatever its representation shows.
 def _draw_card(ops: list, session: CanvasSession, placed: Placed, view: View, chain: tuple[Path, ...]) -> None:
-    card, x, y, w, h = placed.card, placed.x, placed.y, placed.w, placed.h
-    pen = _Pen(ops, view)
+    card = placed.card
+    open_group = card.members is not None and not card.collapsed
+    # Everything on a card is laid out at its normal size and then enlarged, so text grows with the box.
+    scale = text_scale(card.kind, placed.w, placed.h, open_group)
+    left, top, _right, _bottom = view.rect(placed.x, placed.y, 0, 0)
+    pen = _Pen(ops, View(left, top, view.zoom * scale, view.clip))
+    x, y, w, h = 0.0, 0.0, placed.w / scale, placed.h / scale
     fill, border = STYLES.get(card.kind, STYLES["file"])
     if card.kind == "group" and card.collapsed:
         fill, border = FOLDED_GROUP
@@ -201,21 +208,36 @@ def _draw_card(ops: list, session: CanvasSession, placed: Placed, view: View, ch
         # A note is all words; it needs no title.
         pen.block(x + PAD, y + PAD, inner_w, h - 2 * PAD, card.note_text or "Empty note", BRIGHT if card.note_text else DIM)
     else:
-        pen.words(x + PAD, y + 5, shorten(_title(card), inner_w, TITLE_SIZE), TITLE_SIZE, BRIGHT)
+        # In portals and groups something fixed lies below the name, so the name has only that much room.
+        fixed = {"portal": TITLE_H, "group": GROUP_TITLE_H + GROUP_PAD if open_group else h}.get(card.kind)
+        title_h = _draw_name(pen, _title(card), inner_w, h if fixed is None else fixed)
         if card.kind == "portal":
             _draw_portal_inside(ops, session, placed, view, chain)
         elif card.missing:
             # Show the last known words, so a broken link is still useful.
             lost = f"Source not found: {card.proxy['canvas'] if card.proxy else card.source_path}\n{card.note_text}"
-            pen.block(x + PAD, y + TITLE_H, inner_w, h - TITLE_H - PAD, lost, WARN)
+            pen.block(x + PAD, y + title_h, inner_w, h - title_h - PAD, lost, WARN)
         elif card.kind == "note" and card.representation_id == "virtual_note":
-            pen.block(x + PAD, y + TITLE_H, inner_w, h - TITLE_H - PAD, card.note_text or "Empty note")
+            pen.block(x + PAD, y + title_h, inner_w, h - title_h - PAD, card.note_text or "Empty note")
         elif card.kind != "group":
-            _draw_body(pen, session, card, chain[-1], (x, y + TITLE_H, w, h - TITLE_H))
+            _draw_body(pen, session, card, chain[-1], (x, y + title_h, w, h - title_h))
 
-    # Show the resize corner on chosen cards that can be resized.
-    if card.selected and (card.members is None or card.collapsed):
-        pen.box(x + w - 10, y + h - 10, 8, 8, SELECTED, SELECTED)
+    # Show the resize corner on chosen cards that can be resized. It does not grow with the text.
+    if card.selected and not open_group:
+        _Pen(ops, view).box(placed.x + placed.w - 10, placed.y + placed.h - 10, 8, 8, SELECTED, SELECTED)
+
+
+# Draw a card's name and give the height it takes. Far away it shrinks less than the card, to stay readable.
+def _draw_name(pen: _Pen, name: str, width: float, room: float) -> float:
+    zoom = pen.view.zoom
+    size = TITLE_SIZE
+    if size * zoom < READABLE_NAME:
+        # Take the readable size, or the biggest one that fits when there is little room.
+        size = max(size, min(READABLE_NAME / zoom, room / line_pitch(1000.0) * 1000.0 - 2 / zoom))
+    height = line_pitch(size * zoom) / zoom
+    top = min(5.0, max(0.0, (max(TITLE_H, height) - height) / 2))
+    pen.words(PAD, top, shorten(name, width, size), size, BRIGHT)
+    return max(TITLE_H, top + height)
 
 
 # Draw what a file or folder card shows below its title.
@@ -268,7 +290,11 @@ def _draw_portal_inside(ops: list, session: CanvasSession, placed: Placed, view:
     x, y, w, h = portal_inner_rect(placed.x, placed.y, placed.w, placed.h)
     if not projection["open"]:
         hint = "Double-click to enter" if portal_target_path(placed.card) else "Right-click to set a target"
-        _Pen(ops, view).block(placed.x + PAD, placed.y + TITLE_H, placed.w - 2 * PAD, placed.h - TITLE_H - PAD, hint, DIM)
+        # The hint grows with the portal, like its name.
+        scale = text_scale("portal", placed.w, placed.h)
+        left, top, _right, _bottom = view.rect(placed.x, placed.y, 0, 0)
+        pen = _Pen(ops, View(left, top, view.zoom * scale, view.clip))
+        pen.block(PAD, TITLE_H, placed.w / scale - 2 * PAD, placed.h / scale - TITLE_H - PAD, hint, DIM)
         return
     clip = overlap(view.rect(x, y, w, h), view.clip)
     if clip is None:

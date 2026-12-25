@@ -33,16 +33,16 @@ def test_preview_shows_content(session):
 # Zooming scales words and shapes alike, and lines break at the same places.
 def test_text_keeps_its_shape_when_zooming(session):
     session.run(add_note_command(0, 600, placement_id="n", note_text="many small words that need several lines to fit in here"))
-    near = [op for op in draw(session) if isinstance(op, Words)]
+    near = [op for op in draw(session) if isinstance(op, Words) and op.y > 600]
     session.camera.zoom = 0.5
-    far = [op for op in draw(session) if isinstance(op, Words)]
+    far = [op for op in draw(session) if isinstance(op, Words) and op.y > 300]
     assert [op.text for op in near] == [op.text for op in far]
     assert far[0].size == pytest.approx(near[0].size / 2)
 
 
 # Text too small to read is left out instead of becoming noise.
 def test_unreadable_text_is_not_drawn(session):
-    session.camera.zoom = 0.2
+    session.camera.zoom = 0.05
     assert words(draw(session)) == ""
     assert any(isinstance(op, Box) for op in draw(session))
 
@@ -91,9 +91,9 @@ def test_portal_content_scales_with_the_canvas(session, add_portal):
     add_portal(session, "sub", x=100, y=400)
     session.run(set_portal_projection_command("p1", open=True))
     near = next(op for op in draw(session) if isinstance(op, Words) and "inner.txt" in op.text)
-    session.camera.zoom = 0.6
+    session.camera.zoom = 0.7
     far = next(op for op in draw(session) if isinstance(op, Words) and "inner.txt" in op.text)
-    assert far.size == pytest.approx(near.size * 0.6)
+    assert far.size == pytest.approx(near.size * 0.7)
 
 
 # A portal in a loop says so inside its frame.
@@ -119,3 +119,82 @@ def test_portal_title_does_not_repeat_itself(session, add_portal):
     card = add_portal(session, "sub")
     card.label = "sub"
     assert "→ sub" in [op.text for op in draw(session) if isinstance(op, Words)]
+
+
+# Find the drawn line that holds these words.
+def line(ops, text):
+    return next(op for op in ops if isinstance(op, Words) and text in op.text)
+
+
+# Twice the box means twice the letters, in the name and in the content.
+def test_text_grows_with_its_box(session):
+    session.run(look_as("fs:a.txt", "preview"))
+    small = draw(session)
+    card = session.scene.card_by_id("fs:a.txt")
+    card.w, card.h = card.w * 2, card.h * 2
+    big = draw(session)
+    for text in ("a.txt", "alpha"):
+        assert line(big, text).size == pytest.approx(line(small, text).size * 2)
+
+
+# A box made only wider keeps its letters, so they always fit its height.
+def test_text_follows_the_smaller_side(session):
+    before = line(draw(session), "a.txt").size
+    session.scene.card_by_id("fs:a.txt").w *= 4
+    assert line(draw(session), "a.txt").size == before
+
+
+# The words of a note grow, and break into the same lines.
+def test_note_text_grows_with_its_box(session):
+    session.run(add_note_command(0, 600, placement_id="n", w=180, h=120, note_text="many small words that need several lines"))
+    small = [op for op in draw(session) if isinstance(op, Words) and op.y > 600]
+    card = session.scene.card_by_id("n")
+    card.w, card.h = 540, 360
+    big = [op for op in draw(session) if isinstance(op, Words) and op.y > 600]
+    assert [op.text for op in big] == [op.text for op in small]
+    assert big[0].size == pytest.approx(small[0].size * 3)
+
+
+# Zoomed far out, a name stays readable while its content goes away.
+def test_names_stay_readable_when_zoomed_out(session):
+    session.run(look_as("fs:a.txt", "preview"))
+    session.camera.zoom = 0.3
+    ops = draw(session)
+    assert line(ops, "a.t").size >= 8
+    assert "alpha" not in words(ops)
+
+
+# A bigger name never lies on top of the content below it.
+@pytest.mark.parametrize("zoom", [0.42, 0.5, 0.6, 1.0])
+def test_name_and_content_do_not_overlap(session, zoom):
+    from workspace_shell_dpg.text_layout import line_pitch
+
+    session.run(look_as("fs:a.txt", "preview"))
+    session.camera.zoom = zoom
+    ops = draw(session)
+    name = line(ops, "a.txt")
+    if "alpha" in words(ops):
+        assert name.y + line_pitch(name.size) - 2 <= line(ops, "alpha").y
+
+
+# The name of a big group is big, and stays above its members.
+def test_group_name_grows_with_the_group(session):
+    from workspace_shell_dpg.menu import group_command
+
+    session.scene.card_by_id("fs:sub").x, session.scene.card_by_id("fs:sub").y = 1400, 1000
+    session.run(group_command(["fs:a.txt", "fs:sub"], group_id="g", label="Everything"))
+    # The title rises above the first card, so bring it on screen.
+    session.camera.pan_y = 200
+    name = line(draw(session, 3000, 3000), "Everything")
+    assert name.size > 30
+    assert name.y + name.size <= 200 + min(session.scene.card_by_id(n).y for n in ("fs:a.txt", "fs:sub"))
+
+
+# In a big portal the inside starts below its bigger name.
+def test_portal_name_grows_with_the_portal(session, add_portal):
+    add_portal(session, "sub", x=0, y=400, w=1260, h=900)
+    session.run(set_portal_projection_command("p1", open=True))
+    ops = draw(session)
+    name = line(ops, "→ sub")
+    assert name.size == pytest.approx(42)
+    assert line(ops, "inner.txt").y >= name.y + name.size

@@ -10,6 +10,18 @@ from typing import Any
 GROUP_PAD = 16.0
 GROUP_TITLE_H = 26.0
 
+# The box size at which text has its normal size. Everything not listed is like a file card.
+_FILE_BOX = (160.0, 80.0)
+_TEXT_BOXES = {"note": (180.0, 120.0), "portal": (420.0, 300.0)}
+# An open group is measured around its members, first without and then with its title.
+_GROUP_INSIDE = (420.0, 300.0)
+_GROUP_BOX = (_GROUP_INSIDE[0], _GROUP_INSIDE[1] + GROUP_TITLE_H)
+
+
+# Say how many times bigger than normal the text is in a box. The tighter side decides, so text always fits.
+def _text_scale(box: tuple[float, float], w: float, h: float) -> float:
+    return max(1.0, min(w / box[0], h / box[1]))
+
 
 @dataclass
 class SceneCard:
@@ -48,6 +60,11 @@ class SceneCard:
     origin: dict[str, Any] | None = None
     # Carry saved fields this version does not know, so newer data survives.
     extra: dict[str, Any] = field(default_factory=dict)
+
+
+# Say how many times bigger than normal the text of a card of this kind and size is.
+def text_scale(kind: str, w: float, h: float, open_group: bool = False) -> float:
+    return _text_scale(_GROUP_BOX if open_group else _TEXT_BOXES.get(kind, _FILE_BOX), w, h)
 
 
 @dataclass(frozen=True)
@@ -109,10 +126,12 @@ class Scene:
             boxes = [self._bounds(index[name], index) for name in card.members if name in index and not index[name].hidden]
             if boxes:
                 left = min(x for x, _y, _w, _h in boxes) - GROUP_PAD
-                top = min(y for _x, y, _w, _h in boxes) - GROUP_PAD - GROUP_TITLE_H
+                top = min(y for _x, y, _w, _h in boxes) - GROUP_PAD
                 right = max(x + w for x, _y, w, _h in boxes) + GROUP_PAD
                 bottom = max(y + h for _x, y, _w, h in boxes) + GROUP_PAD
-                return (left, top, right - left, bottom - top)
+                # A bigger group has a bigger name, so it needs a higher title.
+                title = GROUP_TITLE_H * _text_scale(_GROUP_INSIDE, right - left, bottom - top)
+                return (left, top - title, right - left, bottom - top + title)
         dx, dy = self._drag_preview.get(card.placement_id, (0.0, 0.0))
         dw, dh = self._resize_preview.get(card.placement_id, (0.0, 0.0))
         return (card.x + dx, card.y + dy, card.w + dw, card.h + dh)

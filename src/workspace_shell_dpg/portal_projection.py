@@ -6,6 +6,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+from workspace_shell_dpg.scene import text_scale
 from workspace_shell_dpg.navigation import portal_target_path_value, resolve_portal_target_folder
 
 
@@ -77,10 +78,12 @@ def is_portal_projection_open(card_or_portal: Any) -> bool:
 # Compute the inner content rectangle inside a portal frame in world space.
 def portal_inner_rect(card_x: float, card_y: float, card_w: float, card_h: float) -> tuple[float, float, float, float]:
     # Inset the frame to leave room for the border, header label, and status hints.
-    left = 8.0
-    right = 8.0
-    top = 28.0
-    bottom = 18.0
+    # A bigger portal has a bigger name, so all of it grows together.
+    scale = text_scale("portal", card_w, card_h)
+    left = 8.0 * scale
+    right = 8.0 * scale
+    top = 28.0 * scale
+    bottom = 18.0 * scale
     # Clamp the available size so tiny portals never produce negative inner dimensions.
     inner_w = max(0.0, float(card_w) - left - right)
     inner_h = max(0.0, float(card_h) - top - bottom)
