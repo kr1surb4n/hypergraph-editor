@@ -31,6 +31,8 @@ Missing from the foundation's own checklist:
 | What does a real copy of a file make? | A text file becomes a note. Pictures and folders are refused, with a reason. | Making files is step 9. |
 | Can a linked file be edited? | No, only linked notes, after "Allow editing". | Same. |
 | Text and zoom | Text grows and shrinks with the canvas. | "Does not lose its shape." |
+| What can be linked? | Notes, files and folders. Portals and groups are refused, with a reason. | A portal can simply be made again; a linked group needs rules nobody has written yet. |
+| What if the original changed before an undo? | The undo is refused and the newer words stay. | Never write over words the user has not seen. |
 
 ## Constraints
 
@@ -50,13 +52,13 @@ Missing from the foundation's own checklist:
 ## Chunks
 
 - [x] **0. Tidy.** Archive the first attempt, new layout, documents.
-- [ ] **1. See the window.** `tests/gui/harness.py`; tests that drag, edit, enter and look inside with a real mouse.
-- [ ] **2. Split the big file.** `scene_state.py`, `session.py`, `drawing.py`, `painter_dpg.py`, `dialogs_dpg.py` out of `adapter_dpg.py`.
-- [ ] **3. Undo, redo, delete, hide.** `Dispatcher.undo()/redo()`, commands `remove_placements`, `set_hidden`.
-- [ ] **4. Safe saving.** Damaged file kept aside, missing files parked, renames followed, unknown fields kept, no write without a change, short autosave delay.
-- [ ] **5. Drawing.** Text scales, wraps and stays in its card; accents and Polish letters work; projections use the same drawing.
-- [ ] **6. Moving around.** Double-click a folder or a portal to enter; open a folder as a portal; nested portals with a loop guard; reload; fit.
-- [ ] **7. Links.** Right-click inside a portal → use it here. Broken links stay and are marked.
-- [ ] **8. Permission and real copies.** `set_mutability`, `set_note_text` through a link, `make_real_copy`.
-- [ ] **9. Groups.** Ctrl-click several, group, fold, ungroup, rename.
-- [ ] **10. Finish.** `USING_IT.md`, a picture tour, the project opened inside itself, state files.
+- [x] **1. See the window.** `tests/gui/harness.py`; tests that drag, edit, enter and look inside with a real mouse.
+- [x] **2. Split the big file.** `scene_state.py`, `session.py`, `drawing.py`, `painter_dpg.py`, `dialogs_dpg.py` out of `adapter_dpg.py`.
+- [x] **3. Undo, redo, delete, hide.** `Dispatcher.undo()/redo()`, commands `remove_placements`, `set_hidden`.
+- [x] **4. Safe saving.** Damaged file kept aside, missing files parked, renames followed, unknown fields kept, no write without a change, short autosave delay.
+- [x] **5. Drawing.** Text scales, wraps and stays in its card; accents and Polish letters work; projections use the same drawing.
+- [x] **6. Moving around.** Double-click a folder or a portal to enter; open a folder as a portal; nested portals with a loop guard; reload; fit.
+- [x] **7. Links.** Right-click inside a portal → use it here. Broken links stay and are marked.
+- [x] **8. Permission and real copies.** `set_mutability`, `set_note_text` through a link, `make_real_copy`.
+- [x] **9. Groups.** Ctrl-click several, group, fold, ungroup, rename.
+- [x] **10. Finish.** `USING_IT.md`, a picture tour, the project opened inside itself, state files.
