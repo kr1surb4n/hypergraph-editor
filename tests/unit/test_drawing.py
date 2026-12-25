@@ -1,0 +1,114 @@
+"""What gets drawn: shapes and words as plain data, checked without a window."""
+
+import pytest
+
+from workspace_shell_dpg.drawing import Box, Picture, Words, draw_canvas
+from workspace_shell_dpg.menu import add_note_command, set_portal_projection_command
+from workspace_shell_dpg.menu import set_representation_command as look_as
+
+
+# Collect all drawn words into one text.
+def words(ops):
+    return "\n".join(op.text for op in ops if isinstance(op, Words))
+
+
+# Draw the whole canvas on a big enough screen.
+def draw(session, w=2000, h=1500):
+    return draw_canvas(session, w, h)
+
+
+# Every card shows its name, whatever it is shown as.
+def test_cards_always_show_their_name(session):
+    for look in ("path_name", "preview", "properties", "fallback"):
+        session.run(look_as("fs:a.txt", look))
+        assert "a.txt" in words(draw(session)), look
+
+
+# The preview shows the file's words.
+def test_preview_shows_content(session):
+    session.run(look_as("fs:a.txt", "preview"))
+    assert "alpha" in words(draw(session))
+
+
+# Zooming scales words and shapes alike, and lines break at the same places.
+def test_text_keeps_its_shape_when_zooming(session):
+    session.run(add_note_command(0, 600, placement_id="n", note_text="many small words that need several lines to fit in here"))
+    near = [op for op in draw(session) if isinstance(op, Words)]
+    session.camera.zoom = 0.5
+    far = [op for op in draw(session) if isinstance(op, Words)]
+    assert [op.text for op in near] == [op.text for op in far]
+    assert far[0].size == pytest.approx(near[0].size / 2)
+
+
+# Text too small to read is left out instead of becoming noise.
+def test_unreadable_text_is_not_drawn(session):
+    session.camera.zoom = 0.2
+    assert words(draw(session)) == ""
+    assert any(isinstance(op, Box) for op in draw(session))
+
+
+# A very long name without spaces stays inside its card.
+def test_long_names_stay_inside(session, world):
+    (world / ("x" * 120 + ".txt")).write_text("")
+    session.reload()
+    from workspace_shell_dpg.text_layout import text_width
+
+    for op in draw(session):
+        if isinstance(op, Words) and "x" * 5 in op.text:
+            assert text_width(op.text, op.size) <= 160
+
+
+# Cards far off screen cost nothing.
+def test_offscreen_cards_are_skipped(session):
+    session.camera.pan_x = -100000
+    assert draw(session) == []
+
+
+# Inside an open portal everything stays within the frame, also when zoomed and moved.
+@pytest.mark.parametrize("zoom", [0.5, 1.0, 3.0])
+def test_open_portal_content_stays_in_the_frame(session, world, add_portal, zoom):
+    for number in range(12):
+        (world / "sub" / f"file{number}.txt").write_text("x")
+    add_portal(session, "sub", x=100, y=400, w=300, h=200)
+    session.run(set_portal_projection_command("p1", open=True, pan_x=-60, pan_y=-20, zoom=zoom))
+    ops = draw(session)
+    # Everything after the portal's own frame belongs to the portal.
+    start = next(i for i, op in enumerate(ops) if isinstance(op, Box) and (op.x1, op.y1) == (100, 400))
+    inside = [op for op in ops[start + 1 :]]
+    assert len(inside) >= 3
+    from workspace_shell_dpg.text_layout import text_width
+
+    for op in inside:
+        if isinstance(op, Words):
+            assert op.x >= 100 and op.x + text_width(op.text, op.size) <= 401
+            assert op.y >= 400 and op.y + op.size <= 600
+        else:
+            assert op.x1 >= 100 and op.x2 <= 400 and op.y1 >= 400 and op.y2 <= 600
+
+
+# What is inside a portal shrinks together with the portal.
+def test_portal_content_scales_with_the_canvas(session, add_portal):
+    add_portal(session, "sub", x=100, y=400)
+    session.run(set_portal_projection_command("p1", open=True))
+    near = next(op for op in draw(session) if isinstance(op, Words) and "inner.txt" in op.text)
+    session.camera.zoom = 0.6
+    far = next(op for op in draw(session) if isinstance(op, Words) and "inner.txt" in op.text)
+    assert far.size == pytest.approx(near.size * 0.6)
+
+
+# A portal in a loop says so inside its frame.
+def test_loop_is_explained_in_the_frame(session, add_portal):
+    add_portal(session, ".")
+    session.run(set_portal_projection_command("p1", open=True))
+    assert "loop" in words(draw(session)).lower()
+
+
+# Pictures cut by the frame show the matching part of the image, not a squeezed one.
+def test_cut_picture_shows_the_matching_part():
+    from workspace_shell_dpg.drawing import cut_picture
+
+    whole = Picture("k", "pic", 0, 0, 100, 100, (0.0, 0.0, 1.0, 1.0))
+    cut = cut_picture(whole, (50, 0, 200, 25))
+    assert (cut.x1, cut.y1, cut.x2, cut.y2) == (50, 0, 100, 25)
+    assert cut.uv == (0.5, 0.0, 1.0, 0.25)
+    assert cut_picture(whole, (200, 200, 300, 300)) is None

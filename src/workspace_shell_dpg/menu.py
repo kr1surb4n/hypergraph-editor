@@ -12,6 +12,7 @@ from workspace_core.representations import (
     RepresentationContext,
     RepresentationRegistry,
     RepresentationSpec,
+    set_representation_command,
 )
 from workspace_shell_dpg.portal_projection import is_portal_projection_open
 
@@ -157,6 +158,61 @@ def add_portal_command(
     )
 
 
+# Build a reversible command that changes only this canvas.
+def _view_command(name: str, **payload: Any) -> Command:
+    return Command(name=name, scope=CommandScope.VIEW_LOCAL, reversible=True, payload=payload)
+
+
+# Build a request for the shell itself, such as opening a dialog. It changes nothing on the canvas.
+def _request(name: str, **payload: Any) -> Command:
+    return Command(name=name, scope=CommandScope.VIEW_LOCAL, reversible=False, payload=payload)
+
+
+# Move cards by a distance.
+def move_command(placement_ids: list[str], dx: float, dy: float) -> Command:
+    return _view_command("move_placement", placement_ids=list(placement_ids), dx=dx, dy=dy)
+
+
+# Take notes, portals, links or group frames off the canvas.
+def remove_command(placement_ids: list[str]) -> Command:
+    return _view_command("remove_placements", placement_ids=list(placement_ids))
+
+
+# Hide cards, or show them again.
+def hide_command(placement_ids: list[str], hidden: bool = True) -> Command:
+    return _view_command("set_hidden", placement_ids=list(placement_ids), hidden=hidden)
+
+
+# Change the words of a note.
+def set_note_text_command(placement_id: str, text: str) -> Command:
+    return _view_command("set_note_text", placement_id=placement_id, note_text=text)
+
+
+# Give a card a new name on this canvas.
+def label_command(placement_id: str, label: str) -> Command:
+    return _view_command("set_label", placement_id=placement_id, label=label)
+
+
+# Put a frame around several cards.
+def group_command(placement_ids: list[str], label: str = "Group", group_id: str | None = None) -> Command:
+    return _view_command(
+        "group_placements",
+        group_id=group_id or f"group:{uuid.uuid4().hex}",
+        placement_ids=list(placement_ids),
+        label=label,
+    )
+
+
+# Fold a group up, or open it.
+def collapse_command(placement_id: str, collapsed: bool) -> Command:
+    return _view_command("set_collapsed", placement_id=placement_id, collapsed=collapsed)
+
+
+# Remove a group's frame and leave its members.
+def ungroup_command(placement_id: str) -> Command:
+    return _view_command("ungroup", placement_id=placement_id)
+
+
 # Build the intent command that asks the shell to open the editor for one note.
 def edit_note_command(placement_id: str | None) -> Command:
     # This is a request to show the editor, not a state change, so it is never reversible or persisted.
@@ -226,6 +282,8 @@ def set_portal_projection_command(
         scope=CommandScope.VIEW_LOCAL,
         reversible=True,
         payload=payload,
+        # Turning the wheel many times is one step back; opening or closing is its own step.
+        coalesce_key=None if open is not None else f"portal_camera:{placement_id}",
     )
 
 
@@ -352,12 +410,71 @@ def _toggle_portal_projection_item(target: Any, placement_id: str | None) -> Men
     return MenuItem(id=item_id, label=label, action=action)
 
 
+# Build one menu entry whose command is ready to run.
+def _entry(entry_id: str, label: str, command: Callable[[], Command], enabled: bool = True) -> MenuItem:
+    # The command is built on click, so ids made for new cards are fresh every time.
+    action = ActionDescriptor(id=entry_id, label=label, command_factory=lambda **_kwargs: command())
+    return MenuItem(id=entry_id, label=label, action=action, enabled=enabled)
+
+
+# Build the command that puts an opened portal to a folder beside its card.
+def _portal_beside_command(card: Any) -> Command:
+    command = add_portal_command(
+        card.x + card.w + 40.0,
+        card.y,
+        w=420.0,
+        h=300.0,
+        label=card.label or card.source_path,
+        target={"path": card.source_path, "kind": "folder_canvas"},
+    )
+    command.payload["portal"]["view_state"] = {"projection": {"open": True, "pan_x": 0.0, "pan_y": 0.0, "zoom": 0.6}}
+    return command
+
+
+# Build the entries that fit the kind of the target card.
+def _kind_items(card: Any, placement_id: str) -> list[MenuItem]:
+    kind = getattr(card, "kind", None)
+    items: list[MenuItem] = []
+    if kind == "folder" and getattr(card, "source_path", None):
+        items.append(_entry("enter_card", "Enter", lambda: _request("enter_card", placement_id=placement_id)))
+        items.append(_entry("open_as_portal", "Open as portal", lambda: _portal_beside_command(card)))
+    if kind == "group":
+        folded = bool(card.collapsed)
+        items.append(
+            _entry("collapse", "Unfold" if folded else "Fold up", lambda: collapse_command(placement_id, not folded))
+        )
+        items.append(_entry("ungroup", "Ungroup", lambda: ungroup_command(placement_id)))
+    if kind in ("group", "portal"):
+        items.append(_entry("rename", "Rename…", lambda: _request("rename", placement_id=placement_id)))
+    return items
+
+
+# Build the entry that takes the target off the canvas: files are hidden, the rest is removed.
+def _take_away_items(card: Any, placement_id: str) -> list[MenuItem]:
+    kind = getattr(card, "kind", None)
+    items = [_entry("hide", "Hide", lambda: hide_command([placement_id]))]
+    if kind in ("note", "portal"):
+        items.append(_entry("remove", "Remove from canvas", lambda: remove_command([placement_id])))
+    return items
+
+
+# Build the entries that act on all chosen cards at once.
+def _selection_items(selected: list[str]) -> tuple[MenuItem, ...]:
+    count = len(selected)
+    return (
+        _entry("group", f"Group {count} cards", lambda: group_command(selected)),
+        _entry("hide_selection", f"Hide {count} cards", lambda: hide_command(selected)),
+        _entry("remove_selection", f"Remove {count} cards", lambda: remove_command(selected)),
+    )
+
+
 # Build the empty-canvas menu with the actions that create new canvas objects.
 def build_canvas_menu(
     world_x: float,
     world_y: float,
     placement_id_factory: Callable[[], str] = new_note_placement_id,
     portal_placement_id_factory: Callable[[], str] = new_portal_placement_id,
+    hidden_ids: list[str] | None = None,
 ) -> MenuModel:
     # The menu only carries the click position; the note id is generated when the action runs.
     def build_note_command(**_kwargs: Any) -> Command:
@@ -373,6 +490,12 @@ def build_canvas_menu(
         label="Add portal placeholder",
         command_factory=build_portal_command,
     )
+    # Hidden cards need a way back, but only when there are any.
+    more = []
+    if hidden_ids:
+        more.append(_entry("show_hidden", f"Show {len(hidden_ids)} hidden", lambda: hide_command(hidden_ids, hidden=False)))
+    more.append(_entry("reload", "Reload folder", lambda: _request("reload")))
+    more.append(_entry("fit", "Fit everything", lambda: _request("fit")))
     return MenuModel(
         target_id=None,
         sections=(
@@ -382,6 +505,7 @@ def build_canvas_menu(
                 items=(
                     MenuItem(id="add_note", label="Add note", action=note_action),
                     MenuItem(id="add_portal", label="Add portal placeholder", action=portal_action),
+                    *more,
                 ),
             ),
         ),
@@ -402,7 +526,7 @@ def _representation_action_items(spec: RepresentationSpec, target: Any) -> tuple
 
 
 # Build the context menu for one target card from the registry and its representations.
-def build_context_menu(target: Any, registry: RepresentationRegistry) -> MenuModel:
+def build_context_menu(target: Any, registry: RepresentationRegistry, selected: list[str] | None = None) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
     current_id = current_representation_id(target, registry)
@@ -427,12 +551,17 @@ def build_context_menu(target: Any, registry: RepresentationRegistry) -> MenuMod
         action_items.append(_enter_portal_item(placement_id))
         action_items.append(_toggle_portal_projection_item(target, placement_id))
         action_items.append(_set_portal_target_item(placement_id))
+    if placement_id is not None:
+        action_items.extend(_kind_items(_target_object(target), placement_id))
+        action_items.extend(_take_away_items(_target_object(target), placement_id))
     action_items.append(_inspect_item(placement_id))
 
-    return MenuModel(
-        target_id=placement_id,
-        sections=(
-            MenuSection(id="representations", label="Representations", items=(represent_as,)),
-            MenuSection(id="actions", label="Actions", items=tuple(action_items)),
-        ),
-    )
+    sections = []
+    # With several cards chosen, what can be done with all of them comes first.
+    if selected and len(selected) > 1:
+        sections.append(MenuSection(id="selection", label="Selection", items=_selection_items(selected)))
+    # A choice of one look is no choice, so it is left out.
+    if len(represent_as.items) > 1:
+        sections.append(MenuSection(id="representations", label="Representations", items=(represent_as,)))
+    sections.append(MenuSection(id="actions", label="Actions", items=tuple(action_items)))
+    return MenuModel(target_id=placement_id, sections=tuple(sections))

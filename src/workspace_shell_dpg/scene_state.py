@@ -1,0 +1,389 @@
+# Applies commands to a scene and remembers what each one changed. No window code here.
+
+from __future__ import annotations
+
+import copy
+import math
+from dataclasses import dataclass, field, fields
+from typing import Any
+
+from workspace_core.commands import Command, CommandResult
+from workspace_shell_dpg.portal_projection import normalized_portal_projection
+from workspace_shell_dpg.scene import STUB_PORTAL_TARGET, Scene, SceneCard
+
+# Smallest world-space size a card may have.
+MIN_CARD_W = 120.0
+MIN_CARD_H = 80.0
+
+# Size of a group once it is folded up.
+FOLDED_W = 180.0
+FOLDED_H = 80.0
+
+
+# Refuse a command with a reason a person can read.
+def refuse(reason: str) -> CommandResult:
+    return CommandResult(ok=False, reason=reason)
+
+
+# Read a numeric payload field as a finite float, or None when it is missing or malformed.
+def _number(payload: dict, key: str) -> float | None:
+    try:
+        value = float(payload.get(key))
+    except (TypeError, ValueError):
+        return None
+    # Reject NaN and infinity so a malformed size can never reach the scene.
+    return value if math.isfinite(value) else None
+
+
+# Read x, y, w and h together, or None when any of them is unusable.
+def _geometry(payload: dict) -> tuple[float, float, float, float] | None:
+    values = [_number(payload, key) for key in ("x", "y", "w", "h")]
+    return None if any(value is None for value in values) else tuple(values)
+
+
+# Copy one card without its selection, which is not part of the canvas.
+def _frozen(card: SceneCard) -> SceneCard:
+    clone = copy.copy(card)
+    clone.selected = False
+    return clone
+
+
+# Pour a remembered card into a live one, keeping the live selection.
+def _pour(source: SceneCard, target: SceneCard) -> None:
+    for item in fields(SceneCard):
+        if item.name != "selected":
+            setattr(target, item.name, getattr(source, item.name))
+
+
+@dataclass
+class SceneChange:
+    # The cards that differ, each as (before, after); None means the card did not exist.
+    cards: dict[str, tuple[SceneCard | None, SceneCard | None]] = field(default_factory=dict)
+    # The order of all cards before and after.
+    order: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
+
+
+class SceneState:
+    # Wrap one scene so a dispatcher can change it.
+    def __init__(self, scene: Scene):
+        self.scene = scene
+
+    # Report that shared data writes are allowed for this simple shell state.
+    def can_write_shared_data(self, command: Command) -> bool:
+        return True
+
+    # ---- remembering and taking back ----
+
+    # Remember every card as it is now.
+    def capture(self) -> list[SceneCard]:
+        return [_frozen(card) for card in self.scene.cards]
+
+    # Put all cards back the way they were remembered.
+    def restore(self, captured: list[SceneCard]) -> None:
+        self._become({card.placement_id: card for card in captured}, tuple(card.placement_id for card in captured))
+
+    # Describe what changed since a moment, keeping only the cards that differ.
+    def change_since(self, captured: list[SceneCard]) -> SceneChange:
+        before = {card.placement_id: card for card in captured}
+        after = {card.placement_id: _frozen(card) for card in self.scene.cards}
+        differing = {
+            name: (before.get(name), after.get(name))
+            for name in {**before, **after}
+            if before.get(name) != after.get(name)
+        }
+        return SceneChange(differing, (tuple(before), tuple(after)))
+
+    # Join two changes that follow each other into one.
+    def merge_changes(self, first: SceneChange, second: SceneChange) -> SceneChange:
+        cards = dict(first.cards)
+        for name, (before, after) in second.cards.items():
+            cards[name] = (cards[name][0] if name in cards else before, after)
+        return SceneChange(cards, (first.order[0], second.order[1]))
+
+    # Take a change back.
+    def undo_change(self, change: SceneChange) -> CommandResult:
+        return self._replay(change, 0)
+
+    # Make a change again.
+    def redo_change(self, change: SceneChange) -> CommandResult:
+        return self._replay(change, 1)
+
+    # Set the changed cards to one side of a change: 0 is before, 1 is after.
+    def _replay(self, change: SceneChange, side: int) -> CommandResult:
+        wanted = {card.placement_id: card for card in self.scene.cards}
+        for name, sides in change.cards.items():
+            if sides[side] is None:
+                wanted.pop(name, None)
+            else:
+                wanted[name] = sides[side]
+        self._become(wanted, change.order[side])
+        return CommandResult(ok=True)
+
+    # Make the scene hold exactly these cards, reusing the live card objects where possible.
+    def _become(self, wanted: dict[str, SceneCard], order: tuple[str, ...]) -> None:
+        live = self.scene.index()
+        cards = []
+        for name in order:
+            source = wanted[name]
+            card = live.get(name)
+            if card is None:
+                card = copy.copy(source)
+            elif card is not source:
+                _pour(source, card)
+            cards.append(card)
+        self.scene.cards[:] = cards
+
+    # ---- commands ----
+
+    # Find the handler for a command and run it.
+    def _apply_command(self, command: Command) -> bool | CommandResult:
+        handler = self._HANDLERS.get(command.name)
+        payload = command.payload if isinstance(command.payload, dict) else {}
+        return handler(self, payload) if handler is not None else False
+
+    # Find the card a payload talks about, optionally only of one kind.
+    def _target(self, payload: dict, kind: str | None = None) -> SceneCard | None:
+        card = self.scene.find_card(payload.get("placement_id"))
+        return card if card is not None and (kind is None or card.kind == kind) else None
+
+    # Find all cards a payload names, or None when one of them is unknown.
+    def _targets(self, payload: dict) -> list[SceneCard] | None:
+        index = self.scene.index()
+        names = payload.get("placement_ids") or [payload.get("placement_id")]
+        return [index[name] for name in names] if all(name in index for name in names) else None
+
+    # Say whether a new card may use this id.
+    def _is_free(self, placement_id: Any) -> bool:
+        return bool(placement_id) and self.scene.find_card(placement_id) is None
+
+    # Move cards, taking along whatever is inside the groups among them.
+    def _move(self, payload: dict) -> bool:
+        cards, dx, dy = self._targets(payload), _number(payload, "dx"), _number(payload, "dy")
+        if cards is None or dx is None or dy is None:
+            return False
+        index = self.scene.index()
+        for name in self.scene.with_members([card.placement_id for card in cards]):
+            index[name].x += dx
+            index[name].y += dy
+        return True
+
+    # Resize a card, never below the smallest size.
+    def _resize(self, payload: dict) -> bool:
+        card, w, h = self._target(payload), _number(payload, "w"), _number(payload, "h")
+        if card is None or w is None or h is None:
+            return False
+        card.w, card.h = max(w, MIN_CARD_W), max(h, MIN_CARD_H)
+        return True
+
+    # Put a new note on the canvas.
+    def _add_note(self, payload: dict) -> bool:
+        geometry = _geometry(payload)
+        # Check everything before adding so a bad payload never half-creates a card.
+        if geometry is None or not self._is_free(payload.get("placement_id")):
+            return False
+        x, y, w, h = geometry
+        source_path, note_text = payload.get("source_path"), payload.get("note_text")
+        self.scene.cards.append(
+            SceneCard(
+                placement_id=str(payload["placement_id"]),
+                x=x,
+                y=y,
+                w=max(w, MIN_CARD_W),
+                h=max(h, MIN_CARD_H),
+                label=str(payload.get("label") or ""),
+                kind=str(payload.get("kind") or "note"),
+                representation_id=str(payload.get("representation_id") or "virtual_note"),
+                # Notes are kept by default; only an explicit flag makes one throwaway.
+                ephemeral=bool(payload.get("ephemeral", False)),
+                note_text="" if note_text is None else str(note_text),
+                source_path=None if source_path is None else str(source_path),
+                origin=payload.get("origin"),
+            )
+        )
+        return True
+
+    # Put a new portal on the canvas.
+    def _add_portal(self, payload: dict) -> bool:
+        geometry = _geometry(payload)
+        if geometry is None or not self._is_free(payload.get("placement_id")):
+            return False
+        x, y, w, h = geometry
+        portal = payload.get("portal")
+        # Fall back to safe portal metadata when the payload brings none.
+        if not isinstance(portal, dict):
+            portal = {
+                "target": dict(STUB_PORTAL_TARGET),
+                "mode": "open_in_place",
+                "mutability": "read_only_linked",
+                "view_state": {},
+                "extensions": {},
+            }
+        self.scene.cards.append(
+            SceneCard(
+                placement_id=str(payload["placement_id"]),
+                x=x,
+                y=y,
+                w=max(w, MIN_CARD_W),
+                h=max(h, MIN_CARD_H),
+                label=str(payload.get("label") or "Portal"),
+                kind="portal",
+                representation_id=str(payload.get("representation_id") or "portal_frame"),
+                portal=portal,
+            )
+        )
+        return True
+
+    # Change the words of a note.
+    def _set_note_text(self, payload: dict) -> bool | CommandResult:
+        card = self._target(payload)
+        if card is None or "note_text" not in payload:
+            return False
+        note_text = payload.get("note_text")
+        card.note_text = "" if note_text is None else str(note_text)
+        return True
+
+    # Change how a card is shown.
+    def _set_representation(self, payload: dict) -> bool:
+        card = self._target(payload)
+        if card is None or payload.get("representation_id") is None:
+            return False
+        card.representation_id = str(payload["representation_id"])
+        return True
+
+    # Give a group, a portal or another card a new name.
+    def _set_label(self, payload: dict) -> bool | CommandResult:
+        card = self._target(payload)
+        label = str(payload.get("label") or "").strip()
+        if card is None:
+            return False
+        if not label:
+            return refuse("A name cannot be empty")
+        card.label = label
+        return True
+
+    # Point a portal at a folder, or clear it when the path is empty.
+    def _set_portal_target(self, payload: dict) -> bool:
+        card = self._target(payload, "portal")
+        if card is None or "path" not in payload:
+            return False
+        path = str(payload.get("path") or "").strip()
+        # Work on a copy so other portal fields and remembered steps stay intact.
+        portal = dict(card.portal) if isinstance(card.portal, dict) else {}
+        portal["target"] = {"path": path, "kind": "folder_canvas"} if path else dict(STUB_PORTAL_TARGET)
+        card.portal = portal
+        return True
+
+    # Open or close the look inside a portal, or move its inner camera.
+    def _set_portal_projection(self, payload: dict) -> bool:
+        card = self._target(payload, "portal")
+        updates = {key: payload[key] for key in ("open", "pan_x", "pan_y", "zoom") if key in payload}
+        if card is None or not updates:
+            return False
+        portal = dict(card.portal) if isinstance(card.portal, dict) else {}
+        view_state = dict(portal["view_state"]) if isinstance(portal.get("view_state"), dict) else {}
+        current = normalized_portal_projection(view_state.get("projection"), default_open=False)
+        # Merge only what the command brings; the rest of the camera stays.
+        view_state["projection"] = normalized_portal_projection({**current, **updates}, default_open=current["open"])
+        portal["view_state"] = view_state
+        card.portal = portal
+        return True
+
+    # Take canvas objects off the canvas. Files stay: they are not ours to remove.
+    def _remove(self, payload: dict) -> bool | CommandResult:
+        cards = self._targets(payload)
+        if cards is None:
+            return False
+        if any(card.kind in ("file", "folder") and card.proxy is None for card in cards):
+            return refuse("Files are never deleted here. Use Hide to take one off the canvas.")
+        gone = {card.placement_id for card in cards}
+        self.scene.cards[:] = [card for card in self.scene.cards if card.placement_id not in gone]
+        self._leave_groups(gone)
+        return True
+
+    # Hide cards, or show them again.
+    def _set_hidden(self, payload: dict) -> bool:
+        cards = self._targets(payload)
+        if not cards:
+            return False
+        for card in cards:
+            card.hidden = bool(payload.get("hidden", True))
+        return True
+
+    # Take cards out of whatever group holds them, and drop groups that end up empty.
+    def _leave_groups(self, names: set[str]) -> None:
+        while names:
+            emptied = set()
+            for card in self.scene.cards:
+                if card.members is None or not names & set(card.members):
+                    continue
+                card.members = tuple(name for name in card.members if name not in names)
+                if not card.members:
+                    emptied.add(card.placement_id)
+            self.scene.cards[:] = [card for card in self.scene.cards if card.placement_id not in emptied]
+            # An empty group leaves its own outer group too.
+            names = emptied
+
+    # Put a frame around cards. The cards themselves do not move.
+    def _group(self, payload: dict) -> bool | CommandResult:
+        cards, group_id = self._targets(payload), payload.get("group_id")
+        if cards is None or not self._is_free(group_id):
+            return False
+        names = [card.placement_id for card in cards]
+        # A card that sits inside another chosen group comes along with that group.
+        inside = {
+            name for card in cards if card.members is not None for name in self.scene.with_members(card.members)
+        }
+        members = tuple(name for name in dict.fromkeys(names) if name not in inside)
+        if len(members) < 2:
+            return refuse("Choose at least two cards to group (Ctrl+click adds a card)")
+        self._leave_groups(set(members))
+        self.scene.cards.append(
+            SceneCard(
+                placement_id=str(group_id),
+                x=min(card.x for card in cards),
+                y=min(card.y for card in cards),
+                w=FOLDED_W,
+                h=FOLDED_H,
+                label=str(payload.get("label") or "Group"),
+                kind="group",
+                representation_id="group",
+                members=members,
+            )
+        )
+        return True
+
+    # Fold a group into one card, or open it again.
+    def _set_collapsed(self, payload: dict) -> bool:
+        card = self._target(payload, "group")
+        if card is None:
+            return False
+        folding = bool(payload.get("collapsed", True))
+        # The folded card appears where the frame's corner was.
+        if folding and not card.collapsed:
+            card.x, card.y = self.scene.effective_position(card.placement_id)
+        card.collapsed = folding
+        return True
+
+    # Take the frame away and leave its members where they are.
+    def _ungroup(self, payload: dict) -> bool:
+        if self._target(payload, "group") is None:
+            return False
+        return self._remove({"placement_ids": [payload["placement_id"]]})
+
+    # Which handler serves which command.
+    _HANDLERS = {
+        "move_placement": _move,
+        "resize_placement": _resize,
+        "add_note": _add_note,
+        "add_portal": _add_portal,
+        "set_note_text": _set_note_text,
+        "set_representation": _set_representation,
+        "set_label": _set_label,
+        "set_portal_target": _set_portal_target,
+        "set_portal_projection": _set_portal_projection,
+        "remove_placements": _remove,
+        "set_hidden": _set_hidden,
+        "group_placements": _group,
+        "set_collapsed": _set_collapsed,
+        "ungroup": _ungroup,
+    }

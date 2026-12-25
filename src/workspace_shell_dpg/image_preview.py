@@ -30,6 +30,19 @@ def _resolve_source_path(folder: Path | str, source_path: str | None) -> Path | 
     return Path(folder) / source_path
 
 
+# The longest side a picture is loaded with. More would only fill memory, not the screen.
+MAX_IMAGE_SIDE = 1024
+
+
+# Shrink a big picture so its longest side fits the limit; small ones stay as they are.
+def _shrunk(image: Image.Image) -> Image.Image:
+    if max(image.size) <= MAX_IMAGE_SIDE:
+        return image
+    small = image.convert("RGBA")
+    small.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE))
+    return small
+
+
 # Flatten RGBA image pixels into a list of channel values scaled to 0..1.
 def _rgba_flat_0_1(image: Image.Image) -> list[float]:
     rgba = image.convert("RGBA")
@@ -48,7 +61,8 @@ def _decode_svg(path: Path) -> tuple[list[float] | None, int | None, int | None,
     try:
         # Rasterize the SVG bytes into PNG bytes, then decode them with Pillow.
         png_bytes = cairosvg.svg2png(url=str(path))
-        with Image.open(io.BytesIO(png_bytes)) as image:
+        with Image.open(io.BytesIO(png_bytes)) as opened:
+            image = _shrunk(opened)
             width, height = image.size
             return (_rgba_flat_0_1(image), width, height, None)
     except Exception:
@@ -67,6 +81,7 @@ def _decode_raster(path: Path) -> tuple[list[float] | None, int | None, int | No
                 first = next(iter(frames))
             except StopIteration:
                 first = image
+            first = _shrunk(first)
             width, height = first.size
             return (_rgba_flat_0_1(first), width, height, None)
     except (OSError, Image.DecompressionBombError, ValueError):

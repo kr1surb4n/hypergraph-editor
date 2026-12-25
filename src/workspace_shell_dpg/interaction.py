@@ -1,0 +1,245 @@
+# Turns mouse and wheel into selections, gestures and commands. No window code here.
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from workspace_shell_dpg.gestures import DragGesture, ResizeGesture
+from workspace_shell_dpg.hittest import hit_test, hit_test_resize_handle, select_only, toggle_selection
+from workspace_shell_dpg.menu import collapse_command, set_portal_projection_command
+from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect, zoom_portal_camera_around_point
+from workspace_shell_dpg.scene import Scene, SceneCard
+from workspace_shell_dpg.scene_state import MIN_CARD_H, MIN_CARD_W
+from workspace_shell_dpg.session import MAX_ZOOM, MIN_ZOOM, CanvasSession
+
+LEFT, RIGHT, MIDDLE = 0, 1, 2
+
+# A press that moves less than this many pixels is a click.
+CLICK_SLOP = 3.0
+
+# One notch of the wheel.
+WHEEL_STEP = 1.1
+
+
+@dataclass
+class Request:
+    # Something only the window can do: show a menu or an editor.
+    kind: str
+    card: SceneCard | None = None
+    # Where on the canvas it was asked for.
+    place: tuple[float, float] = (0.0, 0.0)
+    # The card inside an open portal that was pointed at, if any, and the folder it lives in.
+    inside: SceneCard | None = None
+    inside_folder: Path | None = None
+
+
+@dataclass
+class LookPoint:
+    # A point inside an open portal.
+    portal: SceneCard
+    # The inner area's corner on the main canvas.
+    corner: tuple[float, float]
+    # The same point on the canvas seen through the portal.
+    place: tuple[float, float]
+    scene: Scene | None
+    folder: Path | None
+
+
+class CanvasInput:
+    # Watch one session's canvas.
+    def __init__(self, session: CanvasSession):
+        self.session = session
+        self._forget()
+
+    # Drop whatever gesture was running.
+    def _forget(self) -> None:
+        self._generation = self.session.generation
+        self._start = (0.0, 0.0)
+        self._gesture: DragGesture | ResizeGesture | None = None
+        self._clicked: str | None = None
+        self._pan_from: tuple[float, float] | None = None
+        self._inner_pan: tuple[str, float, float] | None = None
+        self._moved = False
+
+    # Report whether the canvas changed under a running gesture, and drop it if so.
+    def _is_stale(self) -> bool:
+        if self._generation == self.session.generation:
+            return False
+        self._forget()
+        return True
+
+    # Report whether a mouse button is doing something right now.
+    @property
+    def busy(self) -> bool:
+        return self._gesture is not None or self._pan_from is not None or self._inner_pan is not None
+
+    # Find what an open portal shows under the pointer, or None when there is no open portal on top.
+    def look_at(self, x: float, y: float) -> LookPoint | None:
+        session = self.session
+        card = session.scene.find_card(hit_test(session.scene, session.camera, x, y))
+        if card is None or card.kind != "portal":
+            return None
+        projection = get_portal_projection(card)
+        wx, wy = session.camera.screen_to_world(x, y)
+        left, top, wide, tall = portal_inner_rect(*session.scene.bounds(card.placement_id))
+        if not projection["open"] or not (left <= wx < left + wide and top <= wy < top + tall):
+            return None
+        look = session.look_inside(card)
+        place = (
+            (wx - left - projection["pan_x"]) / projection["zoom"],
+            (wy - top - projection["pan_y"]) / projection["zoom"],
+        )
+        return LookPoint(card, (left, top), place, look.scene, look.folder)
+
+    # Handle a mouse button going down. Adding means Ctrl is held.
+    def press(self, button: int, x: float, y: float, adding: bool = False) -> Request | None:
+        session = self.session
+        self.cancel()
+        self._forget()
+        self._start = (x, y)
+        if button == MIDDLE:
+            self._pan_from = (session.camera.pan_x, session.camera.pan_y)
+            return None
+        hit = hit_test(session.scene, session.camera, x, y)
+        if button == RIGHT:
+            return self._ask_for_menu(hit, x, y)
+        if button != LEFT:
+            return None
+        if adding and hit is not None:
+            toggle_selection(session.scene, hit)
+            return None
+
+        # The corner handle wins over everything else on the card.
+        handle = hit_test_resize_handle(session.scene, session.camera, x, y)
+        if handle is not None:
+            select_only(session.scene, handle)
+            self._gesture = ResizeGesture(session.scene, session.camera, handle, x, y, min_w=MIN_CARD_W, min_h=MIN_CARD_H)
+            return None
+
+        # Inside an open portal the drag moves what is inside.
+        look = self.look_at(x, y)
+        if look is not None:
+            select_only(session.scene, look.portal.placement_id)
+            projection = get_portal_projection(look.portal)
+            self._inner_pan = (look.portal.placement_id, projection["pan_x"], projection["pan_y"])
+            return None
+
+        if hit is None:
+            select_only(session.scene, None)
+            self._pan_from = (session.camera.pan_x, session.camera.pan_y)
+            return None
+        # Pressing a card that is already chosen may start dragging the whole selection.
+        if not session.scene.card_by_id(hit).selected:
+            select_only(session.scene, hit)
+        self._clicked = hit
+        self._gesture = DragGesture(session.scene, session.camera, hit, x, y, session.scene.selected_ids())
+        return None
+
+    # Choose the right menu for a place, keeping a selection that was hit.
+    def _ask_for_menu(self, hit: str | None, x: float, y: float) -> Request:
+        session = self.session
+        place = session.camera.screen_to_world(x, y)
+        if hit is None:
+            select_only(session.scene, None)
+            return Request("canvas_menu", place=place)
+        card = session.scene.card_by_id(hit)
+        if not card.selected:
+            select_only(session.scene, hit)
+        request = Request("card_menu", card, place)
+        look = self.look_at(x, y)
+        if look is not None and look.scene is not None:
+            # Find the card seen through the portal at this very point.
+            for placed in reversed(look.scene.layout()):
+                px, py = look.place
+                if placed.x <= px <= placed.x + placed.w and placed.y <= py <= placed.y + placed.h:
+                    request.inside, request.inside_folder = placed.card, look.folder
+                    break
+        return request
+
+    # Follow the pointer. Say whether anything needs to be drawn again.
+    def move(self, x: float, y: float) -> bool:
+        if self._is_stale() or not self.busy:
+            return False
+        dx, dy = x - self._start[0], y - self._start[1]
+        if not self._moved and max(abs(dx), abs(dy)) < CLICK_SLOP:
+            return False
+        self._moved = True
+        camera = self.session.camera
+        if self._gesture is not None:
+            self._gesture.move(x, y)
+        elif self._pan_from is not None:
+            camera.pan_x, camera.pan_y = self._pan_from[0] + dx, self._pan_from[1] + dy
+        elif self._inner_pan is not None:
+            name, pan_x, pan_y = self._inner_pan
+            # The inside moves in steps of one gesture, which undo treats as a single step.
+            self.session.run(
+                set_portal_projection_command(name, pan_x=pan_x + dx / camera.zoom, pan_y=pan_y + dy / camera.zoom)
+            )
+        return True
+
+    # Handle a mouse button going up: finish the gesture, or treat it as a click.
+    def release(self, button: int, x: float, y: float) -> None:
+        if self._is_stale() or button not in (LEFT, MIDDLE):
+            return
+        self.move(x, y)
+        gesture, clicked, moved = self._gesture, self._clicked, self._moved
+        self._forget()
+        if gesture is None:
+            return
+        if moved:
+            command = gesture.end(x, y)
+            if command is not None:
+                self.session.run(command)
+            return
+        gesture.cancel()
+        # A plain click on one of several chosen cards chooses just that one.
+        if clicked is not None:
+            select_only(self.session.scene, clicked)
+
+    # Drop a running gesture and put its preview back.
+    def cancel(self) -> None:
+        if self._gesture is not None:
+            self._gesture.cancel()
+        self._forget()
+
+    # Do the natural thing for the card under a double-click.
+    def double_click(self, x: float, y: float) -> Request | None:
+        self.cancel()
+        session = self.session
+        card = session.scene.find_card(hit_test(session.scene, session.camera, x, y))
+        if card is None:
+            return None
+        if card.kind == "group":
+            session.run(collapse_command(card.placement_id, not card.collapsed))
+        elif card.kind == "note":
+            return Request("edit_note", card)
+        elif card.kind in ("folder", "portal"):
+            session.enter_card(card)
+        return None
+
+    # Zoom around the pointer, inside a portal when the pointer is over one.
+    def wheel(self, x: float, y: float, up: bool) -> None:
+        session, camera = self.session, self.session.camera
+        factor = WHEEL_STEP if up else 1 / WHEEL_STEP
+        look = self.look_at(x, y)
+        if look is not None:
+            projection = get_portal_projection(look.portal)
+            wx, wy = camera.screen_to_world(x, y)
+            pan_x, pan_y, zoom = zoom_portal_camera_around_point(
+                projection["pan_x"],
+                projection["pan_y"],
+                projection["zoom"],
+                cursor_x=wx,
+                cursor_y=wy,
+                inner_origin_x=look.corner[0],
+                inner_origin_y=look.corner[1],
+                factor=factor,
+            )
+            session.run(set_portal_projection_command(look.portal.placement_id, pan_x=pan_x, pan_y=pan_y, zoom=zoom))
+            return
+        wx, wy = camera.screen_to_world(x, y)
+        # A view that Fit made smaller than the limit may stay small, but not shrink further.
+        lowest = min(MIN_ZOOM, camera.zoom)
+        camera.zoom = max(lowest, min(MAX_ZOOM, camera.zoom * factor))
+        camera.pan_x, camera.pan_y = x - wx * camera.zoom, y - wy * camera.zoom

@@ -1,7 +1,7 @@
 from workspace_core.commands import CommandScope
 from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
-from workspace_shell_dpg.adapter_dpg import SceneState
+from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.menu import build_canvas_menu, build_context_menu
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.scene import Scene, SceneCard

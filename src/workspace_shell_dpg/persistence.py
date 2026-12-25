@@ -3,8 +3,11 @@
 from __future__ import annotations
 
 import json
+import math
 import os
+import shutil
 import tempfile
+import time
 from pathlib import Path
 from typing import Any
 
@@ -16,15 +19,36 @@ SIDECAR_DIR = ".canvas"
 # The versioned document name for the shell canvas sidecar.
 DOC_NAME = "shell_canvas.json"
 # The document version this persistence layer writes for new shell canvas saves.
-VERSION = 3
+VERSION = 4
 # Older sidecar versions this layer still reads, so saved virtual notes keep loading after an upgrade.
-SUPPORTED_VERSIONS = (1, 2, 3)
+SUPPORTED_VERSIONS = (1, 2, 3, 4)
+
+
+# Fields of a card record this version understands; everything else is carried along untouched.
+_CARD_FIELDS = {
+    "placement_id", "x", "y", "w", "h", "label", "kind", "representation_id", "note_text", "source_path",
+    "ephemeral", "hidden", "missing", "file_id", "origin", "members", "collapsed", "target", "mutability", "portal",
+}
+
+
+# Collect the fields of a record that this version does not know.
+def _unknown_fields(record: dict) -> dict:
+    return {key: value for key, value in record.items() if key not in _CARD_FIELDS}
+
+
+# Read a finite number from a record, refusing text, NaN and infinity.
+def _finite(record: dict, key: str) -> float:
+    value = float(record.get(key, 0.0))
+    if not math.isfinite(value):
+        raise ValueError(f"{key} is not a usable number")
+    return value
 
 
 # Turn one durable scene card into a plain dictionary for the versioned canvas document.
 def _card_to_dict(card: SceneCard) -> dict:
     # Only durable cards arrive here, so ephemeral helpers never get a saved record.
     card_dict = {
+        **card.extra,
         "placement_id": card.placement_id,
         "x": card.x,
         "y": card.y,
@@ -38,6 +62,16 @@ def _card_to_dict(card: SceneCard) -> dict:
     # Remember the file-backed source path whenever it is present, even when empty, so loading stays non-lossy.
     if card.source_path is not None:
         card_dict["source_path"] = card.source_path
+    # Write the rarer fields only when they say something, so the file stays easy to read.
+    if card.hidden:
+        card_dict["hidden"] = True
+    if card.file_id:
+        card_dict["file_id"] = card.file_id
+    if card.origin:
+        card_dict["origin"] = card.origin
+    if card.members is not None:
+        card_dict["members"] = list(card.members)
+        card_dict["collapsed"] = card.collapsed
     return card_dict
 
 
@@ -58,19 +92,26 @@ def _card_from_dict(record: dict) -> SceneCard | None:
     # Throwaway helpers are marked ephemeral, and loading must never resurrect them.
     if bool(record.get("ephemeral", False)):
         return None
+    members = record.get("members")
     # Rebuild the card with its saved placement, view data, source path, and durable note text.
     return SceneCard(
         placement_id=str(record.get("placement_id", "")),
-        x=float(record.get("x", 0.0)),
-        y=float(record.get("y", 0.0)),
-        w=float(record.get("w", 0.0)),
-        h=float(record.get("h", 0.0)),
+        x=_finite(record, "x"),
+        y=_finite(record, "y"),
+        w=_finite(record, "w"),
+        h=_finite(record, "h"),
         label=str(record.get("label", "")),
         kind=str(record.get("kind", "")),
         representation_id=str(record.get("representation_id") or "fallback"),
         note_text=str(record.get("note_text") or ""),
         # Restore the source path without collapsing an explicit empty string into None.
         source_path=_source_path_from_record(record),
+        hidden=bool(record.get("hidden", False)),
+        file_id=record.get("file_id"),
+        origin=record.get("origin"),
+        members=tuple(str(name) for name in members) if isinstance(members, list) else None,
+        collapsed=bool(record.get("collapsed", False)),
+        extra=_unknown_fields(record),
     )
 
 
@@ -128,6 +169,8 @@ def _normalized_portal_metadata(portal: Any) -> dict[str, Any]:
 def _portal_card_to_record(card: SceneCard) -> dict[str, Any]:
     # Store geometry, identity, label, and normalized portal metadata for the placeholder.
     return {
+        **card.extra,
+        **({"hidden": True} if card.hidden else {}),
         "placement_id": card.placement_id,
         "x": card.x,
         "y": card.y,
@@ -174,6 +217,8 @@ def _portal_card_from_record(record: Any) -> SceneCard | None:
         ephemeral=False,
         source_path=None,
         portal=_normalized_portal_metadata(record.get("portal")),
+        hidden=bool(record.get("hidden", False)),
+        extra=_unknown_fields(record),
     )
 
 
@@ -187,15 +232,20 @@ def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
     sidecar.mkdir(parents=True, exist_ok=True)
     # Split durable portal cards from normal durable cards so portals never enter cards[].
     durable = list(data.scene.durable_cards())
-    card_records = [_card_to_dict(card) for card in durable if not _is_portal_card(card)]
+    groups = [_card_to_dict(card) for card in durable if card.members is not None]
+    card_records = [_card_to_dict(card) for card in durable if not _is_portal_card(card) and card.members is None]
+    # Cards whose file is gone are written too, marked, so nothing is forgotten.
+    card_records += [{**_card_to_dict(card), "missing": True} for card in data.scene.parked]
     derived_portals = [_portal_card_to_record(card) for card in durable if _is_portal_card(card)]
     # Always derive portals from the current scene so stale supplied portal records cannot be resurrected.
     portal_records = derived_portals
     document = {
+        **data.extra,
         "version": VERSION,
         "canvas": data.canvas if data.canvas is not None else _minimal_canvas(folder),
         "cards": card_records,
         "portals": portal_records,
+        "groups": groups,
         "proxies": list(data.proxies),
     }
     target = sidecar / DOC_NAME
@@ -212,13 +262,33 @@ def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
         raise
 
 
+# Sections of the document this version understands.
+_SECTIONS = {"version", "canvas", "cards", "portals", "groups", "proxies"}
+
+
+# Refuse NaN and infinity, which are not valid places on a canvas.
+def _refuse_constant(name: str) -> float:
+    raise ValueError(f"{name} is not a usable number")
+
+
+# Make sure the document has the outline of a canvas before reading its parts.
+def _check_shape(document: Any) -> None:
+    if not isinstance(document, dict):
+        raise ValueError("this is not a canvas document")
+    for section in ("cards", "groups"):
+        records = document.get(section) or []
+        if not isinstance(records, list) or not all(isinstance(record, dict) for record in records):
+            raise ValueError(f"the {section} section is damaged")
+
+
 # Read the versioned shell canvas sidecar back into canvas data, or empty data when absent.
 def load_shell_canvas(folder: Path) -> ShellCanvasData:
     path = Path(folder) / SIDECAR_DIR / DOC_NAME
     # A folder without a sidecar has no saved shell canvas yet, so start with minimal canvas data.
     if not path.is_file():
         return ShellCanvasData(canvas=_minimal_canvas(folder), scene=Scene(), portals=[], proxies=[])
-    document = json.loads(path.read_text(encoding="utf-8"))
+    document = json.loads(path.read_text(encoding="utf-8"), parse_constant=_refuse_constant)
+    _check_shape(document)
     # Read sidecars from older or current versions so saved virtual notes keep loading.
     raw_version = document.get("version")
     # Missing, null, zero, or other falsy versions keep the historical version-1 default.
@@ -233,7 +303,7 @@ def load_shell_canvas(folder: Path) -> ShellCanvasData:
         raise ValueError(f"unsupported shell canvas version: {version}")
     scene = Scene()
     # Restore every saved durable card, skipping any helper the save step left out.
-    for record in document.get("cards", []):
+    for record in [*(document.get("cards") or []), *(document.get("groups") or [])]:
         card = _card_from_dict(record)
         if card is not None:
             scene.cards.append(card)
@@ -254,4 +324,56 @@ def load_shell_canvas(folder: Path) -> ShellCanvasData:
         canvas = _minimal_canvas(folder)
     # Normalize missing proxy sections to an empty list.
     proxies = _copy_records(document.get("proxies"))
-    return ShellCanvasData(canvas=canvas, scene=scene, portals=portals, proxies=proxies)
+    extra = {key: value for key, value in document.items() if key not in _SECTIONS}
+    return ShellCanvasData(canvas=canvas, scene=scene, portals=portals, proxies=proxies, extra=extra)
+
+
+class CanvasFile:
+    # The saved canvas of one folder, opened gently and never overwritten blindly.
+    def __init__(self, folder: Path):
+        self.folder = Path(folder)
+        self.path = self.folder / SIDECAR_DIR / DOC_NAME
+        # Says in plain words why the saved canvas could not be used, or None when all is well.
+        self.problem: str | None = None
+        self._seen = self._stamp()
+
+    # Describe the file on disk closely enough to notice when someone else writes it.
+    def _stamp(self) -> tuple[int, int, int] | None:
+        try:
+            info = self.path.stat()
+        except OSError:
+            return None
+        return (info.st_ino, info.st_mtime_ns, info.st_size)
+
+    # Load the saved canvas. A damaged one gives an empty canvas and a problem, never a crash.
+    def load(self) -> ShellCanvasData:
+        self.problem = None
+        self._seen = self._stamp()
+        try:
+            return load_shell_canvas(self.folder)
+        except (ValueError, TypeError, AttributeError, OSError) as error:
+            self.problem = f"The saved canvas could not be read ({error}). It will be kept when you change something."
+            return ShellCanvasData(canvas=_minimal_canvas(self.folder))
+
+    # Save the canvas. Give back the path of a kept copy when a file we did not write was in the way.
+    def save(self, data: ShellCanvasData) -> Path | None:
+        in_the_way = self.path.exists() and (self.problem is not None or self._stamp() != self._seen)
+        kept = self._keep_aside() if in_the_way else None
+        save_shell_canvas(self.folder, data)
+        self.problem = None
+        self._seen = self._stamp()
+        return kept
+
+    # Give the current file a second name, so writing over it loses nothing.
+    def _keep_aside(self) -> Path:
+        base = f"shell_canvas.kept-{time.strftime('%Y%m%d-%H%M%S')}"
+        target, number = self.path.with_name(f"{base}.json"), 1
+        while target.exists():
+            number += 1
+            target = self.path.with_name(f"{base}-{number}.json")
+        try:
+            os.link(self.path, target)
+        except OSError:
+            # Some disks know no second names; a copy does the same job.
+            shutil.copy2(self.path, target)
+        return target

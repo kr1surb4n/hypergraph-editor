@@ -16,5 +16,7 @@ class ShellCanvasData:
     scene: Scene = field(default_factory=Scene)
     # Hold portal placement records that round-trip without being rendered.
     portals: list[dict[str, Any]] = field(default_factory=list)
-    # Hold proxy reference records that round-trip without being rendered.
+    # Hold reference records this version cannot draw; they are written back untouched.
     proxies: list[dict[str, Any]] = field(default_factory=list)
+    # Hold top-level sections this version does not know; they are written back untouched.
+    extra: dict[str, Any] = field(default_factory=dict)

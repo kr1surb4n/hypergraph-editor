@@ -45,7 +45,8 @@ class ShellWindow:
     def __init__(self, screen: VirtualScreen, folder: Path) -> None:
         self.folder = Path(folder)
         self.display = screen.name
-        env = dict(os.environ, DISPLAY=screen.name, LIBGL_ALWAYS_SOFTWARE="1")
+        # Draw in software on one thread, so several windows can run side by side without fighting.
+        env = dict(os.environ, DISPLAY=screen.name, LIBGL_ALWAYS_SOFTWARE="1", LP_NUM_THREADS="1")
         env.pop("WAYLAND_DISPLAY", None)
         self.errors = open(self.folder.parent / f"{self.folder.name}.stderr.txt", "w+")
         self.process = subprocess.Popen(
@@ -60,7 +61,7 @@ class ShellWindow:
         self.wait_for(lambda: self.window_origin() is not None, "the window to open")
         self.wait_for(lambda: self.widget(alias="canvas_drawlist") is not None, "the canvas to draw")
         # There is no window manager on the private screen, so hand over the keyboard ourselves.
-        self._xdo("search", "--onlyvisible", "--name", "Workspace", "windowfocus")
+        self._xdo("search", "--onlyvisible", "--name", "Hypergraph Workspace", "windowfocus")
         # Let the first frames settle before touching anything.
         time.sleep(0.3)
 
@@ -71,7 +72,7 @@ class ShellWindow:
 
     # Say where the shell window sits on the screen, or None before it exists.
     def window_origin(self) -> tuple[int, int] | None:
-        out = self._xdo("search", "--onlyvisible", "--name", "Workspace", "getwindowgeometry", "--shell")
+        out = self._xdo("search", "--onlyvisible", "--name", "Hypergraph Workspace", "getwindowgeometry", "--shell")
         values = dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
         return (int(values["X"]), int(values["Y"])) if "X" in values else None
 

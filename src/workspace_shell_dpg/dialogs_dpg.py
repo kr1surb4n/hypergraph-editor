@@ -1,0 +1,128 @@
+# Popup windows: menus, text questions and information.
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Callable
+
+import dearpygui.dearpygui as dpg
+
+from workspace_core.representations import ActionDescriptor
+from workspace_shell_dpg.menu import MenuModel
+
+MENU = "popup_menu"
+DIALOG = "popup_dialog"
+FILE_PICKER = "popup_file_picker"
+ANSWER = "popup_answer"
+
+
+class Dialogs:
+    # Say whether a dialog has the user's attention, so canvas keys must wait.
+    @property
+    def open(self) -> bool:
+        return dpg.does_item_exist(DIALOG) or dpg.does_item_exist(FILE_PICKER)
+
+    # Close one popup if it is there.
+    def _close(self, tag: str) -> None:
+        if dpg.does_item_exist(tag):
+            dpg.delete_item(tag)
+
+    # Close the menu.
+    def close_menu(self) -> None:
+        self._close(MENU)
+
+    # Close whatever dialog is open.
+    def close_dialog(self) -> None:
+        self._close(FILE_PICKER)
+        self._close(DIALOG)
+
+    # Find a place near the pointer where a popup of this size fits on the window.
+    def _place(self, width: float, height: float) -> tuple[int, int]:
+        x, y = dpg.get_mouse_pos(local=False)
+        return (
+            int(max(0, min(x, dpg.get_viewport_client_width() - width))),
+            int(max(0, min(y, dpg.get_viewport_client_height() - height))),
+        )
+
+    # Show a menu at the pointer and report the chosen action.
+    def show_menu(self, menu: MenuModel, choose: Callable[[ActionDescriptor], None]) -> None:
+        self.close_menu()
+
+        # Add one entry as a button that closes the menu and runs its action.
+        def add(item, indent: int = 0) -> None:
+            def chosen() -> None:
+                self.close_menu()
+                choose(item.action)
+
+            mark = "• " if item.checked else ""
+            dpg.add_button(label=mark + item.label, enabled=item.enabled, callback=chosen, width=230, indent=indent)
+
+        rows = sum(1 + sum(1 + len(item.items) for item in section.items) for section in menu.sections)
+        with dpg.window(tag=MENU, no_title_bar=True, no_resize=True, no_move=True, autosize=True, pos=self._place(250, rows * 27 + 16)):
+            for section in menu.sections:
+                dpg.add_text(section.label, color=(150, 156, 170))
+                for item in section.items:
+                    # An entry with sub-entries is a heading followed by its choices.
+                    if item.items:
+                        dpg.add_text(item.label)
+                        for sub in item.items:
+                            add(sub, indent=12)
+                    else:
+                        add(item)
+
+    # Show some lines and a button to close them.
+    def show_text(self, title: str, lines: list[str]) -> None:
+        self.close_dialog()
+        with dpg.window(tag=DIALOG, label=title, no_collapse=True, autosize=True, pos=self._place(420, 60 + 24 * len(lines)), on_close=self.close_dialog):
+            for line in lines:
+                dpg.add_text(line, wrap=560)
+            dpg.add_button(label="Close", callback=lambda: self.close_dialog())
+
+    # Ask for a text. The keyboard is ready at once; a single line is also accepted with Enter.
+    def ask_text(
+        self,
+        title: str,
+        initial: str,
+        accept: Callable[[str], None],
+        multiline: bool = False,
+        browse_from: Path | None = None,
+        browsed: Callable[[str], str] | None = None,
+    ) -> None:
+        self.close_dialog()
+
+        # Hand over the answer and close.
+        def save() -> None:
+            text = dpg.get_value(ANSWER)
+            self.close_dialog()
+            accept(text)
+
+        # Open a folder picker that fills in the answer.
+        def browse() -> None:
+            self._close(FILE_PICKER)
+
+            def picked(_sender, data) -> None:
+                chosen = next(iter((data.get("selections") or {}).values()), None) or data.get("file_path_name")
+                self._close(FILE_PICKER)
+                if chosen:
+                    dpg.set_value(ANSWER, browsed(str(chosen)) if browsed else str(chosen))
+
+            dpg.add_file_dialog(
+                tag=FILE_PICKER,
+                directory_selector=True,
+                default_path=str(browse_from),
+                callback=picked,
+                cancel_callback=lambda: self._close(FILE_PICKER),
+                width=700,
+                height=400,
+            )
+
+        width, height = (460, 320) if multiline else (520, 110)
+        with dpg.window(tag=DIALOG, label=title, modal=True, no_close=True, no_collapse=True, width=width, height=height, pos=self._place(width, height)):
+            options = {"multiline": True, "height": 230} if multiline else {"on_enter": True, "callback": save}
+            dpg.add_input_text(tag=ANSWER, default_value=initial, width=-1, **options)
+            with dpg.group(horizontal=True):
+                dpg.add_button(label="Save", callback=save)
+                if browse_from is not None:
+                    dpg.add_button(label="Browse", callback=browse)
+                dpg.add_button(label="Cancel", callback=lambda: self.close_dialog())
+        dpg.focus_item(ANSWER)

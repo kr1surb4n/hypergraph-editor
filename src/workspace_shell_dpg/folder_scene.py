@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import copy
 import math
 from pathlib import Path
 
@@ -51,24 +52,14 @@ def _find_saved_for_entry(entry_rel: str, saved_cards: list[SceneCard], used: se
     return None
 
 
-# Copy one durable non-file-backed card out of the saved scene without mutating the original.
-def _copy_card(card: SceneCard) -> SceneCard:
-    # Rebuild the card so the merged scene owns its own record.
-    return SceneCard(
-        placement_id=card.placement_id,
-        x=card.x,
-        y=card.y,
-        w=card.w,
-        h=card.h,
-        label=card.label,
-        kind=card.kind,
-        selected=card.selected,
-        representation_id=card.representation_id,
-        ephemeral=card.ephemeral,
-        note_text=card.note_text,
-        source_path=card.source_path,
-        portal=card.portal,
-    )
+# Name a file by its slot on the disk and the time it was last written.
+# A rename changes neither, while a new file in a reused slot has another time.
+def _file_id(path: Path) -> str | None:
+    try:
+        info = path.lstat()
+    except OSError:
+        return None
+    return f"{info.st_ino}:{info.st_mtime_ns}"
 
 
 # Merge the current folder listing with saved view state into one scene.
@@ -93,6 +84,21 @@ def build_folder_scene(folder: Path, saved: Scene | None = None, include_hidden:
         if saved_index is not None:
             used_indices.add(saved_index)
         planned.append((entry, saved_index))
+
+    # Give unmatched entries the card of a vanished file that was the very same file on disk.
+    file_ids = {entry.rel_path: _file_id(folder / entry.rel_path) for entry in entries}
+    lost = {
+        card.file_id: index
+        for index, card in enumerate(saved_cards)
+        if index not in used_indices and card.file_id and _is_file_backed(card)
+    }
+    renamed: dict[str, str] = {}
+    for position, (entry, saved_index) in enumerate(planned):
+        found = lost.pop(file_ids[entry.rel_path], None) if saved_index is None else None
+        if found is not None:
+            used_indices.add(found)
+            planned[position] = (entry, found)
+            renamed[saved_cards[found].placement_id] = _entry_id(entry.rel_path)
 
     # Auto-layout only the entries that have no saved view state.
     new_entries = [item for item in planned if item[1] is None]
@@ -126,51 +132,41 @@ def build_folder_scene(folder: Path, saved: Scene | None = None, include_hidden:
                 kind=kind,
                 representation_id="path_name",
                 source_path=entry.rel_path,
+                file_id=file_ids[entry.rel_path],
             )
         else:
             saved_card = saved_cards[saved_index]
-            # Restore saved placement and view fields, but keep the stable id and current kind.
-            label = saved_card.label if saved_card.label else entry.rel_path
-            representation_id = saved_card.representation_id if saved_card.representation_id else "path_name"
-            # Restore the saved size verbatim, including a literal zero, instead of falling back to defaults.
-            w = saved_card.w
-            h = saved_card.h
-            card = SceneCard(
-                placement_id=placement_id,
-                x=saved_card.x,
-                y=saved_card.y,
-                w=w,
-                h=h,
-                label=label,
-                kind=kind,
-                selected=saved_card.selected,
-                representation_id=representation_id,
-                # File-backed cards are durable view state and must never be treated as ephemeral.
-                ephemeral=False,
-                note_text=saved_card.note_text,
-                source_path=entry.rel_path,
-            )
+            # Restore everything the user arranged, but take name, kind and file facts from the disk.
+            was_renamed = saved_card.placement_id in renamed
+            card = copy.copy(saved_card)
+            card.placement_id = placement_id
+            card.kind = kind
+            card.label = entry.rel_path if was_renamed or not saved_card.label else saved_card.label
+            card.representation_id = saved_card.representation_id or "path_name"
+            card.source_path = entry.rel_path
+            card.file_id = file_ids[entry.rel_path]
+            # File-backed cards are durable view state and must never be treated as ephemeral.
+            card.ephemeral = False
         result_cards.append(card)
         used_ids.add(placement_id)
 
-    # Preserve durable virtual notes from the saved scene, without duplicates.
-    for card in saved_cards:
-        # File-backed cards are already represented by the current listing or omitted.
+    # Keep everything else that lives on the canvas, without duplicates.
+    parked: list[SceneCard] = list(saved.parked)
+    for index, card in enumerate(saved_cards):
         if _is_file_backed(card):
+            # A file that is not there now keeps its saved place for when it returns.
+            if index not in used_indices and _entry_id(card.source_path or "") not in used_ids:
+                parked.append(copy.copy(card))
             continue
-        # Throwaway helpers are never kept on the merged canvas.
-        if card.ephemeral:
+        # Throwaway helpers are never kept, and an id can be on the canvas only once.
+        if card.ephemeral or card.placement_id in used_ids:
             continue
-        # Skip notes that collide with an already placed card id.
-        if card.placement_id in used_ids:
-            continue
-        result_cards.append(_copy_card(card))
+        kept = copy.copy(card)
+        # Groups follow members that were renamed.
+        if kept.members is not None:
+            kept.members = tuple(renamed.get(name, name) for name in kept.members)
+        result_cards.append(kept)
         used_ids.add(card.placement_id)
 
-    return Scene(cards=result_cards)
+    return Scene(cards=result_cards, parked=parked)
 
-
-# Backward/alternative friendly aliases for callers.
-build_scene = build_folder_scene
-merge_folder_scene = build_folder_scene
-merge_scene = build_folder_scene

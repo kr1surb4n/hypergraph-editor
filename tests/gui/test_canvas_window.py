@@ -1,6 +1,6 @@
 """The canvas in the real window: moving, sizing, looks, notes and popups.
 
-Grid of the small folder: alpha.txt (50,50), beta.md (270,50), other (490,50)... in name order.
+Places in the small folder: alpha.txt (50,50), beta.md (270,50), other (50,150), red.png (270,150).
 """
 
 ALPHA = (70, 110)
@@ -31,16 +31,8 @@ def test_corner_drag_resizes(shell):
 
 # A picture card really shows the picture's own colour.
 def test_image_look_draws_the_picture(shell):
-    # Cards sit in name order: alpha.txt, beta.md / other, red.png.
-    x, y = next((x, y) for x, y in ((290, 190), (510, 110), (70, 190)) if _menu_offers(shell, x, y, "Image"))
-    shell.press("Image")
-    shell.wait_for(lambda: shell.colour(x + 20, y) == (200, 30, 30), "the red picture")
-
-
-# Say whether the menu of the card at this place has an entry.
-def _menu_offers(shell, x, y, label):
-    shell.click(x, y, button=3)
-    return shell.widget(text=label) is not None
+    shell.choose(290, 190, "Image")
+    shell.wait_for(lambda: shell.colour(340, 200) == (200, 30, 30), "the red picture")
 
 
 # A new note opens its editor with the keyboard ready, and the words are saved.
@@ -50,27 +42,101 @@ def test_new_note_can_be_typed_right_away(shell):
     shell.key("ctrl+a")
     shell.type("remember the milk")
     shell.press("Save")
-    shell.wait_for(lambda: any("remember the milk" == c["note_text"] for c in shell.saved()["cards"]), "the note")
+    shell.wait_for(lambda: any("remember the milk" == c["note_text"] for c in (shell.saved() or {"cards": []})["cards"]), "the note")
 
 
-# Pressing a menu button that floats above a card must not grab the card.
-def test_menu_click_does_not_reach_the_card_below(shell):
-    # The menu of alpha covers beta's left part once it opens near beta.
-    shell.click(200, 60, button=3)
-    item = shell.wait_for(lambda: shell.widget(text="Inspect"), "the menu")
-    shell.press("Inspect")
-    shell.wait_for(lambda: shell.sees("Placement: fs:alpha.txt"), "the info window")
-    # Drag on the info window: whatever card lies below must stay put.
-    info = shell.widget(text="Kind: file")
-    cx, cy = shell.widget(alias="canvas_drawlist")["min"]
-    start = (info["min"][0] - cx + 5, info["min"][1] - cy + 5)
-    shell.drag(start, (start[0] + 60, start[1] + 200))
-    assert shell.saved() is None, "a card moved under the popup"
-    assert item is not None
+# A window floating above a card takes the mouse; the card below must not move.
+def test_popup_shields_the_card_below(shell):
+    # Make alpha.txt so big that the info window has to open above it.
+    shell.drag((205, 125), (700, 600))
+    big = shell.wait_for(lambda: shell.saved_card("alpha.txt"), "the big card")
+    shell.choose(60, 400, "Inspect")
+    info = shell.wait_for(lambda: shell.widget(text="Kind: file"), "the info window")
+    corner = shell.widget(alias="canvas_drawlist")["min"]
+    start = (info["min"][0] - corner[0] + 5, info["min"][1] - corner[1] + 5)
+    assert big["x"] < start[0] < big["x"] + big["w"] and big["y"] < start[1] < big["y"] + big["h"]
+    shell.drag(start, (start[0] + 60, start[1] - 100))
+    shell.press("Close")
+    # The next real change is saved together with whatever the drag did.
+    shell.choose(720, 620, "Add note")
+    shell.wait_for(lambda: len(shell.saved()["cards"]) == 5, "the note")
+    after = shell.saved_card("alpha.txt")
+    assert (after["x"], after["y"]) == (big["x"], big["y"])
 
 
 # The wheel zooms around the pointer: what is under it stays under it.
 def test_wheel_zooms_around_the_pointer(shell):
-    shell.wheel(50, 50, 3)
-    # The corner of alpha is still at the pointer, and its right edge moved out.
-    assert shell.colour(230, 60) != shell.colour(700, 600)
+    empty = shell.colour(700, 600)
+    assert shell.colour(230, 90) == empty
+    # Pointing at the corner of alpha.txt, its right edge grows past where it was.
+    shell.wheel(52, 52, 3)
+    assert shell.colour(230, 90) != empty
+    assert shell.colour(40, 40) == empty
+
+
+# Ctrl+Z takes a move back and Ctrl+Y makes it again.
+def test_undo_and_redo_with_the_keyboard(shell):
+    shell.drag(ALPHA, (170, 410))
+    shell.wait_for(lambda: shell.saved_card("alpha.txt")["x"] == 150 if shell.saved() else False, "the move")
+    shell.key("ctrl+z")
+    shell.wait_for(lambda: shell.saved_card("alpha.txt")["x"] == 50, "the undo")
+    shell.key("ctrl+y")
+    shell.wait_for(lambda: shell.saved_card("alpha.txt")["x"] == 150, "the redo")
+
+
+# Delete removes a note but never a file.
+def test_delete_key(shell):
+    shell.click(*ALPHA)
+    shell.key("Delete")
+    shell.wait_for(lambda: shell.sees("never deleted"), "the reason")
+    assert (shell.folder / "alpha.txt").exists()
+    shell.choose(500, 400, "Add note")
+    shell.press("Save")
+    shell.click(510, 410)
+    shell.key("Delete")
+    shell.wait_for(lambda: shell.sees("4 cards"), "the note to go")
+
+
+# While words are typed, Delete and Ctrl+Z belong to the words.
+def test_keys_in_a_dialog_do_not_touch_the_canvas(shell):
+    shell.choose(500, 400, "Add note")
+    shell.wait_for(lambda: shell.widget(text="Save"), "the editor")
+    shell.key("ctrl+a")
+    shell.key("Delete")
+    shell.type("kept")
+    shell.key("ctrl+z")
+    shell.press("Save")
+    shell.wait_for(lambda: shell.sees("5 cards"), "the note")
+
+
+# Several cards are chosen with Ctrl, grouped, folded up and opened again.
+def test_group_fold_and_unfold(shell):
+    shell.click(*ALPHA)
+    shell._xdo("keydown", "ctrl")
+    shell.click(*BETA)
+    shell._xdo("keyup", "ctrl")
+    shell.wait_for(lambda: shell.sees("2 selected"), "both chosen")
+    shell.key("ctrl+g")
+    shell.wait_for(lambda: (shell.saved() or {}).get("groups"), "the group")
+    # The title of the frame sits above the first card.
+    shell.double_click(60, 20)
+    shell.wait_for(lambda: shell.saved()["groups"][0]["collapsed"], "the fold")
+    shell.wait_for(lambda: shell.sees("3 cards"), "the members to hide")
+    shell.double_click(60, 30)
+    shell.wait_for(lambda: not shell.saved()["groups"][0]["collapsed"], "the unfold")
+
+
+# A hidden card can be brought back from the canvas menu.
+def test_hide_and_show_again(shell):
+    shell.choose(*ALPHA, "Hide")
+    shell.wait_for(lambda: shell.sees("3 cards"), "the card to hide")
+    shell.choose(600, 500, "Show 1 hidden")
+    shell.wait_for(lambda: shell.sees("4 cards"), "the card to return")
+
+
+# Closing right after a change still saves it.
+def test_closing_saves_the_last_change(shell):
+    shell.drag(ALPHA, (170, 410))
+    shell.process.terminate()
+    shell.process.wait(timeout=10)
+    assert shell.saved_card("alpha.txt")["x"] == 150

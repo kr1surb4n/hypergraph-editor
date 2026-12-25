@@ -19,7 +19,7 @@ def test_drag_end_produces_view_local_move_command():
     assert cmd.name == "move_placement"
     assert cmd.scope == CommandScope.VIEW_LOCAL
     assert cmd.reversible is True
-    assert cmd.payload == {"placement_id": "p1", "dx": 10.0, "dy": 5.0}
+    assert cmd.payload == {"placement_id": "p1", "placement_ids": ["p1"], "dx": 10.0, "dy": 5.0}
     assert scene.effective_position("p1") == (10.0, 20.0)
 
 

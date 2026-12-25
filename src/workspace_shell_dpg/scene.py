@@ -6,6 +6,11 @@ from dataclasses import dataclass, field
 from typing import Any
 
 
+# Space between an open group's frame and its members, and the height of the frame's title.
+GROUP_PAD = 16.0
+GROUP_TITLE_H = 26.0
+
+
 @dataclass
 class SceneCard:
     # Store the committed world-space placement and display data for one card.
@@ -27,12 +32,40 @@ class SceneCard:
     source_path: str | None = None
     # Store portal metadata for runtime placeholder portals; None for ordinary cards.
     portal: dict[str, Any] | None = None
+    # Keep a card the user chose not to see.
+    hidden: bool = False
+    # Name the cards inside a group; None for everything that is not a group.
+    members: tuple[str, ...] | None = None
+    # Say whether a group is folded up into one card.
+    collapsed: bool = False
+    # Say where a linked card gets its data from; None for cards that live here.
+    proxy: dict[str, Any] | None = None
+    # Mark a card whose file or source cannot be found right now.
+    missing: bool = False
+    # Remember which file on disk this card was, so a renamed file can be followed.
+    file_id: str | None = None
+    # Remember where a real copy came from.
+    origin: dict[str, Any] | None = None
+    # Carry saved fields this version does not know, so newer data survives.
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Placed:
+    # One visible card with the place it is drawn at right now.
+    card: SceneCard
+    x: float
+    y: float
+    w: float
+    h: float
 
 
 @dataclass
 class Scene:
     # Hold the cards to render and any transient preview state for interactions.
     cards: list[SceneCard] = field(default_factory=list)
+    # Keep saved cards whose file is gone, so their place comes back when the file does.
+    parked: list[SceneCard] = field(default_factory=list)
     _drag_preview: dict[str, tuple[float, float]] = field(default_factory=dict, init=False, repr=False)
     _resize_preview: dict[str, tuple[float, float]] = field(default_factory=dict, init=False, repr=False)
 
@@ -47,12 +80,6 @@ class Scene:
         else:
             self._drag_preview.pop(placement_id, None)
 
-    # Return the card's world position including any active drag preview offset.
-    def effective_position(self, placement_id: str) -> tuple[float, float]:
-        card = self.card_by_id(placement_id)
-        dx, dy = self._drag_preview.get(placement_id, (0.0, 0.0))
-        return (card.x + dx, card.y + dy)
-
     # Record a temporary size delta for a card without changing its committed size.
     def set_resize_preview(self, placement_id: str, dw: float, dh: float) -> None:
         self._resize_preview[placement_id] = (dw, dh)
@@ -64,11 +91,89 @@ class Scene:
         else:
             self._resize_preview.pop(placement_id, None)
 
+    # Return the card's world position including any active drag preview offset.
+    def effective_position(self, placement_id: str) -> tuple[float, float]:
+        return self.bounds(placement_id)[:2]
+
     # Return the card's world size including any active resize preview delta.
     def effective_size(self, placement_id: str) -> tuple[float, float]:
-        card = self.card_by_id(placement_id)
-        dw, dh = self._resize_preview.get(placement_id, (0.0, 0.0))
-        return (card.w + dw, card.h + dh)
+        return self.bounds(placement_id)[2:]
+
+    # Return where a card is right now as x, y, width, height.
+    def bounds(self, placement_id: str) -> tuple[float, float, float, float]:
+        return self._bounds(self.card_by_id(placement_id), self.index())
+
+    # Work out one card's place, letting an open group wrap around its visible members.
+    def _bounds(self, card: SceneCard, index: dict[str, SceneCard]) -> tuple[float, float, float, float]:
+        if card.members is not None and not card.collapsed:
+            boxes = [self._bounds(index[name], index) for name in card.members if name in index and not index[name].hidden]
+            if boxes:
+                left = min(x for x, _y, _w, _h in boxes) - GROUP_PAD
+                top = min(y for _x, y, _w, _h in boxes) - GROUP_PAD - GROUP_TITLE_H
+                right = max(x + w for x, _y, w, _h in boxes) + GROUP_PAD
+                bottom = max(y + h for _x, y, _w, h in boxes) + GROUP_PAD
+                return (left, top, right - left, bottom - top)
+        dx, dy = self._drag_preview.get(card.placement_id, (0.0, 0.0))
+        dw, dh = self._resize_preview.get(card.placement_id, (0.0, 0.0))
+        return (card.x + dx, card.y + dy, card.w + dw, card.h + dh)
+
+    # Map every placement id to its card, for quick lookups.
+    def index(self) -> dict[str, SceneCard]:
+        return {card.placement_id: card for card in self.cards}
+
+    # List what is visible, bottom first: outer groups, inner groups, then the other cards.
+    # Drawing and clicking both use this list, so what you see is what you hit.
+    def layout(self) -> list[Placed]:
+        index = self.index()
+        group_of = {name: card for card in self.cards if card.members is not None for name in card.members}
+        visible: list[tuple[int, SceneCard]] = []
+        for card in self.cards:
+            if card.hidden:
+                continue
+            # Walk outwards through the groups; one folded or hidden group hides the card.
+            depth, outer, shown = 0, group_of.get(card.placement_id), True
+            while outer is not None and depth < 100:
+                if outer.collapsed or outer.hidden:
+                    shown = False
+                    break
+                depth, outer = depth + 1, group_of.get(outer.placement_id)
+            if shown:
+                # Folded groups are ordinary cards; open ones go behind, the outermost first.
+                is_frame = card.members is not None and not card.collapsed
+                visible.append((depth - 1000 if is_frame else 0, card))
+        # Sorting keeps the original order for cards on the same level.
+        visible.sort(key=lambda pair: pair[0])
+        return [Placed(card, *self._bounds(card, index)) for _level, card in visible]
+
+    # Find room for a new card, starting at a place and stepping right past whatever is in the way.
+    def free_spot(self, x: float, y: float, w: float, h: float, gap: float = 40.0) -> tuple[float, float]:
+        placed = self.layout()
+        while True:
+            blocking = [p for p in placed if p.x < x + w and x < p.x + p.w and p.y < y + h and y < p.y + p.h]
+            if not blocking:
+                return (x, y)
+            x = max(p.x + p.w for p in blocking) + gap
+
+    # List the given cards together with everything inside the groups among them, each once.
+    def with_members(self, placement_ids) -> list[str]:
+        index = self.index()
+        found: dict[str, None] = {}
+
+        # Add one card and then whatever it holds.
+        def add(name: str) -> None:
+            if name in found or name not in index:
+                return
+            found[name] = None
+            for member in index[name].members or ():
+                add(member)
+
+        for name in placement_ids:
+            add(name)
+        return list(found)
+
+    # List the ids of the selected cards.
+    def selected_ids(self) -> list[str]:
+        return [card.placement_id for card in self.cards if card.selected]
 
     # Find a card by its placement id, or return None when the placement is unknown.
     def find_card(self, placement_id: str) -> SceneCard | None:

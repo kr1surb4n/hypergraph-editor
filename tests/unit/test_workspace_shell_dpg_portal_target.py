@@ -3,7 +3,7 @@
 from workspace_core.commands import CommandScope
 from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
-from workspace_shell_dpg.adapter_dpg import SceneState
+from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.menu import set_portal_target_command
 from workspace_shell_dpg.scene import Scene, SceneCard
 

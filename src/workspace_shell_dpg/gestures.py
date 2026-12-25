@@ -8,13 +8,16 @@ from workspace_shell_dpg.scene import Scene
 
 
 class DragGesture:
-    # Track a drag interaction for one placement and convert it into a move command.
-    def __init__(self, scene: Scene, camera: Camera, placement_id: str, start_sx: float, start_sy: float):
+    # Track a drag of one card, or of several chosen cards together, and turn it into a move command.
+    def __init__(self, scene: Scene, camera: Camera, placement_id: str, start_sx: float, start_sy: float, placement_ids=None):
         self.scene = scene
         self.camera = camera
         self.placement_id = placement_id
+        self.placement_ids = list(placement_ids or [placement_id])
         self.start_sx = start_sx
         self.start_sy = start_sy
+        # Whatever is inside a dragged group moves along in the preview.
+        self._moving = scene.with_members(self.placement_ids)
         self._dx = 0.0
         self._dy = 0.0
 
@@ -22,20 +25,26 @@ class DragGesture:
     def move(self, sx: float, sy: float) -> None:
         self._dx = (sx - self.start_sx) / self.camera.zoom
         self._dy = (sy - self.start_sy) / self.camera.zoom
-        self.scene.set_drag_preview(self.placement_id, self._dx, self._dy)
+        for name in self._moving:
+            self.scene.set_drag_preview(name, self._dx, self._dy)
+
+    # Forget the drag without moving anything.
+    def cancel(self) -> None:
+        for name in self._moving:
+            self.scene.clear_drag_preview(name)
 
     # Finish the drag, clear preview, and return a move command when there was movement.
     def end(self, sx: float, sy: float):
         self.move(sx, sy)
         dx, dy = self._dx, self._dy
-        self.scene.clear_drag_preview(self.placement_id)
+        self.cancel()
         if dx == 0.0 and dy == 0.0:
             return None
         return Command(
             name="move_placement",
             scope=CommandScope.VIEW_LOCAL,
             reversible=True,
-            payload={"placement_id": self.placement_id, "dx": dx, "dy": dy},
+            payload={"placement_id": self.placement_id, "placement_ids": self.placement_ids, "dx": dx, "dy": dy},
         )
 
 
@@ -75,6 +84,10 @@ class ResizeGesture:
         self._dw = dw
         self._dh = dh
         self.scene.set_resize_preview(self.placement_id, self._dw, self._dh)
+
+    # Forget the resize without changing anything.
+    def cancel(self) -> None:
+        self.scene.clear_resize_preview(self.placement_id)
 
     # Finish the resize, clear preview, and return a resize command when the size changed.
     def end(self, sx: float, sy: float):

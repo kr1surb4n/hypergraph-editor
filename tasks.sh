@@ -30,12 +30,42 @@ run_tests() {
     "$VENV/bin/pytest" -q "$@"
 }
 
+# Run the window tests in four independent groups side by side, each on its own screen.
+run_gui_tests() {
+    setup_venv
+    cd "$HERE"
+    local logs status=0 pids=()
+    logs="$(mktemp -d)"
+    # Collect the test names once and deal them out like cards.
+    "$VENV/bin/pytest" -q -m gui --collect-only | grep '::' > "$logs/all"
+    split -n r/4 "$logs/all" "$logs/group."
+    for group in "$logs"/group.*; do
+        [ -s "$group" ] || continue
+        xargs -d '\n' "$VENV/bin/pytest" -q -p no:cacheprovider < "$group" > "$group.log" 2>&1 &
+        pids+=("$!")
+    done
+    for pid in "${pids[@]}"; do wait "$pid" || status=1; done
+    cat "$logs"/*.log
+    rm -r "$logs"
+    return "$status"
+}
+
+# Run the quick tests and the window tests at the same time; fail when either fails.
+run_all_tests() {
+    setup_venv
+    local status=0
+    run_gui_tests & local gui=$!
+    run_tests -m "not gui" || status=1
+    wait "$gui" || status=1
+    return "$status"
+}
+
 case "${1:-}" in
     venv)         setup_venv ;;
     run)          setup_venv; shift; exec "$VENV/bin/python" -m workspace_shell_dpg "$@" ;;
-    test)         run_tests ;;
+    test)         run_all_tests ;;
     test-unit)    run_tests -m "not gui" ;;
-    test-gui)     run_tests -m gui ;;
+    test-gui)     run_gui_tests ;;
     # The old code is not installed, so its own pytest settings find it.
     test-archive) setup_venv; cd "$OLD"; "$VENV/bin/pytest" -q tests ;;
     *) echo "usage: $0 {venv|run [FOLDER]|test|test-unit|test-gui|test-archive}" >&2; exit 2 ;;

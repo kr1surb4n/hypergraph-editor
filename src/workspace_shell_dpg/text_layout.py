@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
+
 from PIL import ImageFont
 
 # Font files we try in order before falling back to Pillow's built-in font.
@@ -66,22 +68,40 @@ def _line_height(font) -> int:
         return int(size) if isinstance(size, int) and size > 0 else 12
 
 
+# Cut one word that is wider than a whole line into pieces that fit.
+def _break_word(word: str, max_width_px: float, font) -> list[str]:
+    pieces, current = [], ""
+    for letter in word:
+        # Always keep at least one letter per line, even when nothing really fits.
+        if current and _text_width(font, current + letter) > max_width_px:
+            pieces.append(current)
+            current = ""
+        current += letter
+    return [*pieces, current]
+
+
 # Wrap one paragraph, which has no newlines, into lines that fit the pixel width.
-def _wrap_paragraph(paragraph: str, max_width_px: int, font) -> list[str]:
-    words = paragraph.split()
+def _wrap_paragraph(paragraph: str, max_width_px: float, font) -> list[str]:
     # Keep an empty paragraph as an empty line so blank lines in notes survive wrapping.
-    if not words:
+    if not paragraph.strip():
         return [""]
+    paragraph = paragraph.expandtabs(4).rstrip()
+    # A line that fits is kept as it is, so indented code keeps its shape.
+    if _text_width(font, paragraph) <= max_width_px:
+        return [paragraph]
+    indent = paragraph[: len(paragraph) - len(paragraph.lstrip())]
     lines: list[str] = []
-    current = words[0]
-    for word in words[1:]:
-        candidate = f"{current} {word}"
+    current = ""
+    for number, word in enumerate(paragraph.split()):
+        candidate = f"{current} {word}" if number else indent + word
         # Add the word to this line when it still fits, otherwise start a new line.
         if _text_width(font, candidate) <= max_width_px:
             current = candidate
-        else:
+            continue
+        if current:
             lines.append(current)
-            current = word
+        *full, current = _break_word(word, max_width_px, font)
+        lines.extend(full)
     lines.append(current)
     return lines
 
@@ -122,3 +142,61 @@ def layout_note_text(
         visible.append(line)
         used_height += step
     return visible
+
+
+# The size at which letters are really measured; every other size is scaled from it.
+_REFERENCE_SIZE = 64
+
+
+# Load the font once at the reference size.
+@lru_cache(maxsize=1)
+def _reference_font():
+    return load_note_font(_REFERENCE_SIZE)
+
+
+# Find the font file that is really in use, so the window can draw with the same one.
+def font_file() -> str | None:
+    path = getattr(_reference_font(), "path", None)
+    return path if isinstance(path, str) else None
+
+
+class ScaledFont:
+    # A font of any size whose widths grow exactly with the size, so zooming never moves a line break.
+    def __init__(self, size: float):
+        self.size = size
+
+    # Measure a text at this size.
+    def getlength(self, text: str) -> float:
+        return text_width(text, self.size)
+
+    # Give the height above and below the line at this size.
+    def getmetrics(self) -> tuple[int, int]:
+        ascent, descent = _reference_font().getmetrics()
+        return (round(ascent * self.size / _REFERENCE_SIZE), round(descent * self.size / _REFERENCE_SIZE))
+
+
+# Measure a text at a size without loading that size.
+def text_width(text: str, size: float) -> float:
+    return _text_width(_reference_font(), text) * size / _REFERENCE_SIZE
+
+
+# Wrap and clip a text, remembering the answer because the same card is drawn many times.
+@lru_cache(maxsize=4096)
+def layout_lines(text: str, width: float, height: float, size: float) -> tuple[str, ...]:
+    return tuple(layout_note_text(text, max(1.0, width), height, ScaledFont(size), line_spacing=2))
+
+
+# Give the distance from one line to the next at a size.
+def line_pitch(size: float) -> float:
+    return sum(ScaledFont(size).getmetrics()) + 2
+
+
+# Cut a text that is too wide and mark the cut with an ellipsis.
+@lru_cache(maxsize=4096)
+def shorten(text: str, width: float, size: float) -> str:
+    text = text.replace("\n", " ")
+    if text_width(text, size) <= width:
+        return text
+    while text and text_width(text + "…", size) > width:
+        text = text[:-1]
+    return text + "…" if text else ""

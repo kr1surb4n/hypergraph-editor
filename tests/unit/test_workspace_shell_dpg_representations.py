@@ -8,7 +8,7 @@ from workspace_core.representations import (
     RepresentationSpec,
     set_representation_command,
 )
-from workspace_shell_dpg.adapter_dpg import SceneState
+from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.menu import build_context_menu
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.scene import Scene, SceneCard

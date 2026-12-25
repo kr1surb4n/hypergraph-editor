@@ -3,7 +3,7 @@ from pathlib import Path
 
 from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.folder_scene import build_folder_scene
-from workspace_shell_dpg.persistence import load_shell_canvas, save_shell_canvas
+from workspace_shell_dpg.persistence import VERSION, load_shell_canvas, save_shell_canvas
 from workspace_shell_dpg.scene import Scene, SceneCard
 
 
@@ -141,7 +141,7 @@ def test_loads_version_1_virtual_note_without_source_path(tmp_path: Path):
 def test_saved_canvas_document_writes_current_version(tmp_path: Path):
     save_shell_canvas(tmp_path, Scene())
     document = json.loads((tmp_path / ".canvas" / "shell_canvas.json").read_text(encoding="utf-8"))
-    assert document["version"] == 3
+    assert document["version"] == VERSION
 
 
 # Check that a note created, edited, and resized through commands persists with its final fields.
@@ -149,7 +149,7 @@ def test_note_add_edit_resize_persist_round_trip(tmp_path: Path):
     from workspace_core.commands import Command, CommandScope
     from workspace_core.dispatcher import Dispatcher
     from workspace_core.history import History
-    from workspace_shell_dpg.adapter_dpg import SceneState
+    from workspace_shell_dpg.scene_state import SceneState
 
     scene = Scene(cards=[])
     dispatcher = Dispatcher(SceneState(scene), history=History())
@@ -245,16 +245,16 @@ def test_v3_round_trip_canvas_portals_proxies_lossless(tmp_path: Path):
     assert loaded.portals[0]["placement_id"] == "port1"
     assert loaded.proxies == proxies
     document = json.loads((tmp_path / ".canvas" / "shell_canvas.json").read_text(encoding="utf-8"))
-    assert document["version"] == 3
+    assert document["version"] == VERSION
     assert [card["placement_id"] for card in document["cards"]] == ["n1"]
     assert len(document["portals"]) == 1 and document["portals"][0]["placement_id"] == "port1"
 
 
-# Check that saving always writes a version 3 shell canvas document.
-def test_save_always_writes_version_3(tmp_path: Path):
+# Check that saving always writes the current version of the document.
+def test_save_always_writes_the_current_version(tmp_path: Path):
     save_shell_canvas(tmp_path, Scene())
     document = json.loads((tmp_path / ".canvas" / "shell_canvas.json").read_text(encoding="utf-8"))
-    assert document["version"] == 3
+    assert document["version"] == VERSION
     assert "canvas" in document
     assert "portals" in document
     assert "proxies" in document
@@ -285,7 +285,7 @@ def test_save_writes_portal_scene_cards_to_portals_and_excludes_from_cards(tmp_p
     ])
     save_shell_canvas(tmp_path, scene)
     document = json.loads((tmp_path / ".canvas" / "shell_canvas.json").read_text(encoding="utf-8"))
-    assert document["version"] == 3
+    assert document["version"] == VERSION
     assert [card["placement_id"] for card in document["cards"]] == ["n1"]
     assert len(document["portals"]) == 1
     record = document["portals"][0]
