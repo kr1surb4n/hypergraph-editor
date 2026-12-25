@@ -1,0 +1,26 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hypergraph-workspace"
+version = "0.1.0"
+description = "Your folders as an infinite canvas where one thing can be shown in many ways"
+requires-python = ">=3.13"
+dependencies = ["Pillow>=10", "dearpygui==2.3.1"]
+
+[project.optional-dependencies]
+dev = ["pytest>=8"]
+
+[project.scripts]
+hypergraph-workspace = "workspace_shell_dpg.__main__:run"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+markers = [
+    "gui: drives the real window on a private virtual screen; needs Xvfb and xdotool",
+]

@@ -9,7 +9,7 @@ from pathlib import Path
 
 import dearpygui.dearpygui as dpg
 
-from editor.entry import resolve_folder
+from workspace_shell_dpg.entry import resolve_folder
 from workspace_core.commands import Command, CommandScope
 from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History

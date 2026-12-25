@@ -12,7 +12,7 @@ _tasks() {
     cur="${COMP_WORDS[COMP_CWORD]}"
     prev="${COMP_WORDS[COMP_CWORD-1]}"
 
-    local commands="test test-unit test-acceptance venv demo all sync-init sync-add sync-up sync sync-down pull-sync sync-tree sync-keep sync-replace"
+    local commands="venv run test test-unit test-gui test-archive"
 
     if [ "$COMP_CWORD" -eq 1 ]; then
         COMPREPLY=( $(compgen -W "$commands" -- "$cur") )

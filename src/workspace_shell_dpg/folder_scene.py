@@ -5,7 +5,7 @@ from __future__ import annotations
 import math
 from pathlib import Path
 
-from hypergraph_easy.listing import list_entries
+from workspace_shell_dpg.listing import list_entries
 
 from workspace_shell_dpg.scene import Scene, SceneCard
 
