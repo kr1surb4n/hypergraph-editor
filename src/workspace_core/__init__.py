@@ -1,4 +1,4 @@
-# A new, isolated workspace core that coexists with the legacy app and has no UI imports.
+# The workspace core: ids, commands, rules, history and representations. It never imports a UI.
 
 from workspace_core.attributes import (
     DataAttrs,

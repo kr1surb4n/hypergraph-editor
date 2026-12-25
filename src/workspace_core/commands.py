@@ -24,6 +24,8 @@ class Command:
     payload: Any = None
     actor: str | None = None
     clock: Any = None
+    # Commands in a row with the same key are one gesture and undo together.
+    coalesce_key: str | None = None
 
 
 @dataclass
