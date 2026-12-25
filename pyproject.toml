@@ -20,7 +20,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "tests/gui"]
 markers = [
     "gui: drives the real window on a private virtual screen; needs Xvfb and xdotool",
 ]

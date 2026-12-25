@@ -59,6 +59,8 @@ class ShellWindow:
         self.env = env
         self.wait_for(lambda: self.window_origin() is not None, "the window to open")
         self.wait_for(lambda: self.widget(alias="canvas_drawlist") is not None, "the canvas to draw")
+        # There is no window manager on the private screen, so hand over the keyboard ourselves.
+        self._xdo("search", "--onlyvisible", "--name", "Workspace", "windowfocus")
         # Let the first frames settle before touching anything.
         time.sleep(0.3)
 
