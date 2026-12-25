@@ -83,3 +83,16 @@ def test_free_spot_avoids_other_cards():
     x, y = scene.free_spot(20, 10, 100, 50)
     assert y == 10 and x >= 250
     assert scene.free_spot(0, 200, 100, 50) == (0, 200)
+
+
+# A file that appears later is put below what is already arranged, not on top of it.
+def test_new_file_does_not_cover_arranged_cards(tmp_path):
+    from workspace_shell_dpg.folder_scene import build_folder_scene
+
+    (tmp_path / "a.txt").write_text("a")
+    arranged = build_folder_scene(tmp_path)
+    arranged.cards[0].h = 400
+    arranged.cards.append(note("mine", 50, 500))
+    (tmp_path / "b.txt").write_text("b")
+    placed = {p.card.placement_id: p for p in build_folder_scene(tmp_path, arranged).layout()}
+    assert placed["fs:b.txt"].y >= placed["mine"].y + placed["mine"].h

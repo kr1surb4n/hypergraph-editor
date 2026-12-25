@@ -110,10 +110,15 @@ def build_folder_scene(folder: Path, saved: Scene | None = None, include_hidden:
         count = len(new_entries)
         # A square-ish grid keeps the layout deterministic and compact.
         cols = max(1, math.ceil(math.sqrt(count)))
+        # New files go below everything already arranged, never on top of it.
+        arranged = [saved_cards[index] for _, index in planned if index is not None]
+        arranged += [card for card in saved_cards if not _is_file_backed(card) and not card.ephemeral]
+        bottom = max((placed.y + placed.h for placed in Scene(cards=arranged).layout()), default=None)
+        top = _AUTO_LAYOUT_ORIGIN_Y if bottom is None else bottom + _AUTO_LAYOUT_ROW_GAP - _DEFAULT_CARD_H
         for index, (entry, _) in enumerate(new_entries):
             auto_positions[entry.rel_path] = (
                 _AUTO_LAYOUT_ORIGIN_X + (index % cols) * _AUTO_LAYOUT_COL_GAP,
-                _AUTO_LAYOUT_ORIGIN_Y + (index // cols) * _AUTO_LAYOUT_ROW_GAP,
+                top + (index // cols) * _AUTO_LAYOUT_ROW_GAP,
             )
 
     # Build file-backed cards in listing order, overlaying saved view state when matched.
