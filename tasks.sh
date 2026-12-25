@@ -8,6 +8,7 @@
 #   ./tasks.sh test-unit     # run the fast tests that need no window
 #   ./tasks.sh test-gui      # drive the real window on a private virtual screen
 #   ./tasks.sh test-archive  # run the first attempt's own tests
+#   ./tasks.sh tour          # take fresh pictures of the window for the docs
 
 set -euo pipefail
 
@@ -30,7 +31,7 @@ run_tests() {
     "$VENV/bin/pytest" -q "$@"
 }
 
-# Run the window tests in four independent groups side by side, each on its own screen.
+# Run the window tests in twelve independent groups side by side, each on its own screen.
 run_gui_tests() {
     setup_venv
     cd "$HERE"
@@ -38,7 +39,7 @@ run_gui_tests() {
     logs="$(mktemp -d)"
     # Collect the test names once and deal them out like cards.
     "$VENV/bin/pytest" -q -m gui --collect-only | grep '::' > "$logs/all"
-    split -n r/4 "$logs/all" "$logs/group."
+    split -n r/12 "$logs/all" "$logs/group."
     for group in "$logs"/group.*; do
         [ -s "$group" ] || continue
         xargs -d '\n' "$VENV/bin/pytest" -q -p no:cacheprovider < "$group" > "$group.log" 2>&1 &
@@ -66,7 +67,9 @@ case "${1:-}" in
     test)         run_all_tests ;;
     test-unit)    run_tests -m "not gui" ;;
     test-gui)     run_gui_tests ;;
+    # Take fresh pictures of the real window for the documents.
+    tour)         setup_venv; exec "$VENV/bin/python" "$HERE/tests/gui/tour.py" "$HERE/docs/pictures" ;;
     # The old code is not installed, so its own pytest settings find it.
     test-archive) setup_venv; cd "$OLD"; "$VENV/bin/pytest" -q tests ;;
-    *) echo "usage: $0 {venv|run [FOLDER]|test|test-unit|test-gui|test-archive}" >&2; exit 2 ;;
+    *) echo "usage: $0 {venv|run [FOLDER]|test|test-unit|test-gui|test-archive|tour}" >&2; exit 2 ;;
 esac

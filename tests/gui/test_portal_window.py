@@ -9,7 +9,7 @@ def portal(shell):
     shell.choose(500, 400, "Add portal placeholder")
     shell.wait_for(lambda: (shell.saved() or {}).get("portals"), "the portal")
     shell.choose(520, 420, "Set target…")
-    shell.wait_for(lambda: shell.widget(text="Browse"), "the dialog")
+    shell.wait_for_editor()
     shell.type("other")
     shell.press("Save")
     shell.wait_for(lambda: target(shell).get("path") == "other", "the target")

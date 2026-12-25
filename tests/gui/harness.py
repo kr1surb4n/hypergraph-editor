@@ -6,10 +6,13 @@ desktop of the person running the tests.
 
 from __future__ import annotations
 
+import contextlib
+import fcntl
 import json
 import os
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 
@@ -19,12 +22,27 @@ APP = Path(__file__).with_name("app_under_test.py")
 SCREEN_W, SCREEN_H = 1200, 900
 
 
+# Let only one screen start or stop at a time, because two at once may take the same number.
+@contextlib.contextmanager
+def _one_at_a_time():
+    with open(Path(tempfile.gettempdir()) / f"hypergraph-screens-{os.getuid()}.lock", "w") as handle:
+        fcntl.flock(handle, fcntl.LOCK_EX)
+        yield
+
+
 class VirtualScreen:
     # Start a private X display on a number the server picks itself.
     def __init__(self) -> None:
+        with _one_at_a_time():
+            self._start()
+
+    # Start the server and wait until it says its number.
+    def _start(self) -> None:
         read_fd, write_fd = os.pipe()
+        # Without -noreset the server starts over whenever its last client leaves, which every xdotool call does.
+        size = f"{SCREEN_W}x{SCREEN_H}x24"
         self.process = subprocess.Popen(
-            ["Xvfb", "-displayfd", str(write_fd), "-screen", "0", f"{SCREEN_W}x{SCREEN_H}x24", "-nolisten", "tcp"],
+            ["Xvfb", "-displayfd", str(write_fd), "-screen", "0", size, "-nolisten", "tcp", "-noreset"],
             pass_fds=[write_fd],
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
@@ -36,8 +54,9 @@ class VirtualScreen:
 
     # Stop the private display.
     def close(self) -> None:
-        self.process.terminate()
-        self.process.wait(timeout=10)
+        with _one_at_a_time():
+            self.process.terminate()
+            self.process.wait(timeout=10)
 
 
 class ShellWindow:
@@ -108,6 +127,10 @@ class ShellWindow:
     # Say whether some visible widget contains these words.
     def sees(self, words: str) -> bool:
         return any(words in item["text"] for item in self.widgets())
+
+    # Wait until a dialog's text field really has the keyboard; it is visible a few frames earlier.
+    def wait_for_editor(self) -> None:
+        self.wait_for(lambda: (self.widget(alias="popup_answer") or {}).get("active"), "the text field to take the keyboard")
 
     # Turn a place on the unmoved, unzoomed canvas into a place on the screen.
     def at(self, world_x: float, world_y: float) -> tuple[int, int]:
@@ -183,8 +206,16 @@ class ShellWindow:
 
     # Press a key or a key combination such as ctrl+z.
     def key(self, combo: str) -> None:
-        self._xdo("key", "--delay", 40, combo)
-        time.sleep(0.2)
+        *held, last = combo.split("+")
+        # Hold Ctrl or Shift for a few frames like a finger does; released within one frame, the window may miss it.
+        for name in held:
+            self._xdo("keydown", name)
+            time.sleep(0.1)
+        self._xdo("key", "--delay", 40, last)
+        time.sleep(0.1)
+        for name in reversed(held):
+            self._xdo("keyup", name)
+        time.sleep(0.1)
 
     # Type text into whatever has the focus.
     def type(self, text: str) -> None:

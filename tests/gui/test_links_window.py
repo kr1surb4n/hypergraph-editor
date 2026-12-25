@@ -48,7 +48,7 @@ def test_edit_the_original_on_purpose(shell, link):
     shell.choose(*spot, "Allow editing the original")
     shell.wait_for(lambda: shell.saved()["proxies"][0]["mutability"] == "read_write_linked", "the permission")
     shell.double_click(*spot)
-    shell.wait_for(lambda: shell.widget(text="Save"), "the editor")
+    shell.wait_for_editor()
     shell.key("ctrl+a")
     shell.type("better idea")
     shell.press("Save")

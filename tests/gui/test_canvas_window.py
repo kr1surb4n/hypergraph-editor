@@ -38,7 +38,7 @@ def test_image_look_draws_the_picture(shell):
 # A new note opens its editor with the keyboard ready, and the words are saved.
 def test_new_note_can_be_typed_right_away(shell):
     shell.choose(500, 400, "Add note")
-    shell.wait_for(lambda: shell.widget(text="Save"), "the editor")
+    shell.wait_for_editor()
     shell.key("ctrl+a")
     shell.type("remember the milk")
     shell.press("Save")
@@ -100,7 +100,7 @@ def test_delete_key(shell):
 # While words are typed, Delete and Ctrl+Z belong to the words.
 def test_keys_in_a_dialog_do_not_touch_the_canvas(shell):
     shell.choose(500, 400, "Add note")
-    shell.wait_for(lambda: shell.widget(text="Save"), "the editor")
+    shell.wait_for_editor()
     shell.key("ctrl+a")
     shell.key("Delete")
     shell.type("kept")
@@ -140,3 +140,15 @@ def test_closing_saves_the_last_change(shell):
     shell.process.terminate()
     shell.process.wait(timeout=10)
     assert shell.saved_card("alpha.txt")["x"] == 150
+
+
+# A menu asked for near the edge still fits on the window, sub-entries included.
+def test_menu_fits_at_the_edge(shell):
+    # Move alpha.txt to the lower right corner and ask there.
+    shell.drag(ALPHA, (920, 600))
+    shell.wait_for(lambda: shell.saved_card("alpha.txt")["x"] == 900 if shell.saved() else False, "the move")
+    shell.click(940, 620, button=3)
+    entry = shell.wait_for(lambda: shell.widget(text="Preview"), "the menu")
+    last = shell.widget(text="Inspect")
+    assert entry["min"][0] + entry["size"][0] <= 1024
+    assert last["min"][1] + last["size"][1] <= 768

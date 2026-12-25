@@ -31,6 +31,8 @@ def _visible_widgets() -> list[dict]:
                     "kind": kind,
                     "min": state.get("rect_min") or state.get("pos"),
                     "size": state.get("rect_size") or [0, 0],
+                    # An input is active once the keyboard writes into it.
+                    "active": bool(state.get("active", False)),
                     "enabled": bool(dpg.get_item_configuration(item).get("enabled", True)),
                 }
             )
