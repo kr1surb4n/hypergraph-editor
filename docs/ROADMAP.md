@@ -1,5 +1,7 @@
 # The road, step by step
 
+Every single planned feature, with a mark for done or not: `FEATURES.md`.
+
 Each step must work in the real window before the next one starts.
 
 ## Part one — the foundation
@@ -21,7 +23,7 @@ Each step must work in the real window before the next one starts.
 | Step | What you can do after it | Decide first |
 |---|---|---|
 | 8. Named relations | say "this *implements* that", follow it, search it (two or more ends) | do relations also load from parent folders? |
-| 9. File operations | really move, copy and link files, behind a deliberately awkward gesture and a confirmation | which gesture |
+| 9. File operations | really move, copy, link and delete files | decided 2026-12-25: every file is locked; you unlock the one card you want to work on |
 | 10. Watching the disk | see new files without pressing reload | |
 
 ## Part three — the hypergraph

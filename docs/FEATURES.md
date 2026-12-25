@@ -1,0 +1,136 @@
+# Every planned feature, and whether it exists
+
+*Checked against the code on 2026-12-25. Gathered from the design documents of both attempts.*
+
+| Mark | Meaning |
+|---|---|
+| ✅ | works now, in the second version |
+| 🟡 | partly: the note says what is missing |
+| ⬜ | planned, not built |
+| ✖ | left out on purpose |
+
+**First version** says what the archived program had: **yes** = in its window, **code** = only in its library, with no button, **–** = no.
+
+## 1. Canvas
+
+| | Feature | First version | Note |
+|---|---|---|---|
+| ✅ | Open any folder as a canvas (argument, `PROJECT_FOLDER`, `.env`, current folder) | yes | |
+| ✅ | Drag cards; the place is remembered | yes | |
+| ✅ | Zoom around the pointer, move the view, fit everything | – | the first one could only scroll |
+| ✅ | Resize any card | – | the first one could resize boxes only |
+| ✅ | Select several cards with Ctrl+click | yes | |
+| ⬜ | Select several cards by drawing a rectangle | yes | the old node editor did this by itself |
+| ✅ | Undo and redo | – | |
+| ✅ | Hide cards and show them again | code | |
+| ✅ | Levels: move a card up or down the pile | – | |
+| ✅ | Text grows with its box | – | |
+| ✅ | Colour per kind of card | yes | |
+| ⬜ | Choose the colour or style of one card | – | |
+
+## 2. Files and folders
+
+| | Feature | First version | Note |
+|---|---|---|---|
+| ✅ | A card for every file and folder | yes | |
+| 🟡 | Dotfiles hidden, with a switch to show them | code | hidden, but there is no switch |
+| ⬜ | Show symbolic links as links | – | they are skipped |
+| ✅ | A renamed file keeps its place | yes | |
+| ✅ | A deleted file's place is kept for its return | yes | |
+| ⬜ | Notice new files without F5 | – | step 10 |
+| ⬜ | Move, copy, rename and delete real files | – | step 9: locked until unlocked on that card |
+| ⬜ | Drag a file card to move, copy or link the file | – | step 9 |
+| ⬜ | Make a new real file or folder | – | step 9 |
+
+## 3. Ways to show a card
+
+| | Feature | First version | Note |
+|---|---|---|---|
+| ✅ | Name, text preview, picture, properties, raw properties, plain card | – | the first one showed names only |
+| ✅ | Choose the look per card with a right-click | – | |
+| 🟡 | Add a new look without changing the core | – | works in code; no plug-in folder, no settings per look |
+| ⬜ | Edit text files and code | – | |
+| ⬜ | Edit file properties and picture data (EXIF) | – | |
+| ⬜ | Show raw bytes (hex) | – | |
+| ⬜ | Live card: a script that shows its latest output | – | step 13 |
+| ⬜ | Run and stop programs from a card | – | |
+
+## 4. Notes
+
+| | Feature | First version | Note |
+|---|---|---|---|
+| ✅ | Notes that live on the canvas, not as files | yes | |
+| ✅ | Edit a note | yes | in a small window; the first one edited in place |
+| ⬜ | Type directly on the card | yes | |
+
+## 5. Groups and boxes
+
+| | Feature | First version | Note |
+|---|---|---|---|
+| ✅ | Group cards, name, fold, open, ungroup | yes | giving a name is new |
+| ✅ | Groups inside groups | code | |
+| ⬜ | Take one card out of a group, or add one to it | yes | today: ungroup and group again |
+| ✖ | Members cannot leave the box when dragged | yes | the frame grows around them instead |
+| ⬜ | A group with a canvas of its own that you can enter | – | |
+| ⬜ | A group that carries values (`${name}`) for what is inside | – | step 13 |
+| ⬜ | A group with inputs and outputs | – | |
+| ⬜ | Turn a group into a real folder | – | step 14 |
+
+## 6. Portals, moving around, links
+
+| | Feature | First version | Note |
+|---|---|---|---|
+| ✅ | Enter a folder and come back along the trail | 🟡 | tabs instead of a trail |
+| ✅ | Look into another folder on this canvas (portal), also nested; loops are stopped | 🟡 | a floating window instead |
+| ⬜ | Several folders open in tabs | yes | |
+| ✅ | Use a note, file or folder from another canvas here (link) | – | |
+| ⬜ | Link a portal or a group | – | |
+| ✅ | Links are read-only until you allow editing | – | |
+| 🟡 | Edit the original through a link | – | notes only, not files |
+| ✅ | Make a real copy | – | notes and text files |
+| ✅ | A broken link stays, marked, and heals when the original returns | – | |
+| ⬜ | A link follows an original that was renamed | – | |
+| ⬜ | Move things on the other canvas through the portal | – | |
+| ⬜ | Drag something out of a portal with a key held | – | today: right-click, *Use on this canvas* |
+
+## 7. Relations: the hypergraph itself
+
+| | Feature | First version | Note |
+|---|---|---|---|
+| ⬜ | Named relation between two things ("this *implements* that") | code | step 8 |
+| ⬜ | One relation between three or more things | code | step 8 |
+| ⬜ | Follow and search relations | – | step 8 |
+| ⬜ | Relations drawn as arrows and junctions | – | step 11 |
+| ⬜ | A relation that points at another relation | – | step 11 |
+| ⬜ | Relations from parent folders also show below | code | to be decided |
+| ⬜ | Exchange with other hypergraph programs (HIF) | – | step 11 |
+| ⬜ | Calculations, such as "what is most connected" | – | step 11 |
+
+## 8. Several views
+
+| | Feature | First version | Note |
+|---|---|---|---|
+| ⬜ | The same canvas as list, table or text | – | step 12 |
+| ⬜ | Several views side by side; a change in one shows in all | – | step 12 |
+| ⬜ | Saved arrangements of views | – | step 12 |
+
+## 9. Saving
+
+| | Feature | First version | Note |
+|---|---|---|---|
+| ✅ | Saves by itself, as readable text inside the folder | yes | |
+| ✅ | Looking around writes nothing | yes | |
+| ✅ | Damaged or foreign save files are kept, never overwritten | – | |
+| ✅ | A copied or moved folder keeps its canvas | yes | |
+| ⬜ | Two programs edit one canvas and the changes are merged | code | step 15; today the other version is kept aside |
+| ✖ | Undo history survives closing the program | – | |
+
+## 10. The dream
+
+| | Feature | First version | Note |
+|---|---|---|---|
+| 🟡 | Build this program inside itself | – | the project opens in itself; not yet used that way (step 16) |
+
+## Not planned at all
+
+Accounts, cloud, many users at once, games and themes.

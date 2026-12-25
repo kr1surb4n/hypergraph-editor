@@ -25,6 +25,8 @@ Your files are never changed. Everything you arrange is kept in `.canvas/shell_c
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | undo / redo |
 | Ctrl+G | group the selected cards |
 | Delete | remove notes, portals, links and group frames (files are refused; hide them instead) |
+| ] / [ | move the selected cards up / down one level |
+| Shift+] / Shift+[ | put them on top of everything / below everything |
 | Home / F5 / Esc | fit everything / read the folder again / close and deselect |
 
 ## Cards
@@ -33,6 +35,10 @@ Your files are never changed. Everything you arrange is kept in `.canvas/shell_c
 
 Right-click → *Represent as…* shows a file as its name, a preview, a picture or its properties.
 *Hide* takes a card away; right-click the empty canvas → *Show hidden* brings it back.
+
+**Text grows with its box.** Twice the box, twice the letters. The tighter side decides, so making a card only wider or only taller shows more text instead. A name stays readable when you zoom out, as long as its card has room for it.
+
+**Levels.** Everything starts on level 0; between equals, the newer card lies on top. Move cards with the keys above, the *Up one* and *Down one* buttons, or the menu. The line at the bottom shows the level of the selected card. A group moves up and down with everything in it.
 
 ## Portals and links
 

@@ -36,6 +36,8 @@ A desktop program that shows a folder as an **infinite canvas**. Files, folders,
 7. **New looks are added, not wired in.** A representation is registered; the core does not know file types.
 8. **No node editor.** The canvas draws itself, so it never loses its shape.
 
+9. **Real files are locked.** Moving or deleting one must first be unlocked, on that one card. (Decided 2026-12-25; built in step 9.)
+
 ## Not part of this
 
 Accounts, cloud, many users at once, a sandbox for untrusted content, graph lines as the default look, games or themes.
