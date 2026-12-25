@@ -112,3 +112,10 @@ def test_cut_picture_shows_the_matching_part():
     assert (cut.x1, cut.y1, cut.x2, cut.y2) == (50, 0, 100, 25)
     assert cut.uv == (0.5, 0.0, 1.0, 0.25)
     assert cut_picture(whole, (200, 200, 300, 300)) is None
+
+
+# A portal named like its target says the name once.
+def test_portal_title_does_not_repeat_itself(session, add_portal):
+    card = add_portal(session, "sub")
+    card.label = "sub"
+    assert "→ sub" in [op.text for op in draw(session) if isinstance(op, Words)]

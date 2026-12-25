@@ -178,7 +178,8 @@ def _title(card: SceneCard) -> str:
     if card.kind == "folder":
         return f"{name}/"
     if card.kind == "portal":
-        return f"{name} → {portal_target_path(card) or 'no target'}"
+        target = portal_target_path(card) or "no target"
+        return f"→ {target}" if name == target else f"{name} → {target}"
     if card.kind == "group":
         return f"{name} ({len(card.members or ())})"
     return name

@@ -386,6 +386,7 @@ def _represent_as_items(
 
 # Build the entry that opens the read-only info surface of the target card.
 def _inspect_item(placement_id: str | None) -> MenuItem:
+    # Build the command when the entry is clicked.
     def build_command(**_kwargs: Any) -> Command:
         return inspect_command(placement_id)
 
@@ -395,6 +396,7 @@ def _inspect_item(placement_id: str | None) -> MenuItem:
 
 # Build the entry that asks the shell to open the note editor for the target card.
 def _edit_note_item(placement_id: str | None, enabled: bool = True) -> MenuItem:
+    # Build the command when the entry is clicked.
     def build_command(**_kwargs: Any) -> Command:
         return edit_note_command(placement_id)
 

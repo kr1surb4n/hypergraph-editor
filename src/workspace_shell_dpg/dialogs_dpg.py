@@ -16,7 +16,20 @@ FILE_PICKER = "popup_file_picker"
 ANSWER = "popup_answer"
 
 
+# Widths of a menu and of the step its sub-entries are moved in.
+MENU_W = 230
+MENU_INDENT = 12
+
+
 class Dialogs:
+    # Make entries that cannot be used look that way.
+    def __init__(self) -> None:
+        with dpg.theme() as self._theme, dpg.theme_component(dpg.mvButton, enabled_state=False):
+            dpg.add_theme_color(dpg.mvThemeCol_Text, (110, 114, 124))
+            # A button that does nothing must not light up under the pointer either.
+            for part in (dpg.mvThemeCol_Button, dpg.mvThemeCol_ButtonHovered, dpg.mvThemeCol_ButtonActive):
+                dpg.add_theme_color(part, (40, 40, 43))
+
     # Say whether a dialog has the user's attention, so canvas keys must wait.
     @property
     def open(self) -> bool:
@@ -50,15 +63,16 @@ class Dialogs:
 
         # Add one entry as a button that closes the menu and runs its action.
         def add(item, indent: int = 0) -> None:
+            # Close the menu and run the entry.
             def chosen() -> None:
                 self.close_menu()
                 choose(item.action)
 
             mark = "• " if item.checked else ""
-            dpg.add_button(label=mark + item.label, enabled=item.enabled, callback=chosen, width=230, indent=indent)
+            dpg.add_button(label=mark + item.label, enabled=item.enabled, callback=chosen, width=MENU_W - indent, indent=indent)
 
         rows = sum(1 + sum(1 + len(item.items) for item in section.items) for section in menu.sections)
-        with dpg.window(tag=MENU, no_title_bar=True, no_resize=True, no_move=True, autosize=True, pos=self._place(250, rows * 27 + 16)):
+        with dpg.window(tag=MENU, no_title_bar=True, no_resize=True, no_move=True, autosize=True, pos=self._place(MENU_W + 20, rows * 27 + 16)):
             for section in menu.sections:
                 dpg.add_text(section.label, color=(150, 156, 170))
                 for item in section.items:
@@ -66,9 +80,10 @@ class Dialogs:
                     if item.items:
                         dpg.add_text(item.label)
                         for sub in item.items:
-                            add(sub, indent=12)
+                            add(sub, indent=MENU_INDENT)
                     else:
                         add(item)
+        dpg.bind_item_theme(MENU, self._theme)
 
     # Show some lines and a button to close them.
     def show_text(self, title: str, lines: list[str]) -> None:
@@ -100,6 +115,7 @@ class Dialogs:
         def browse() -> None:
             self._close(FILE_PICKER)
 
+            # Put the chosen folder into the answer.
             def picked(_sender, data) -> None:
                 chosen = next(iter((data.get("selections") or {}).values()), None) or data.get("file_path_name")
                 self._close(FILE_PICKER)
