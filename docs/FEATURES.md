@@ -115,7 +115,7 @@
 |---|---|---|---|
 | ⬜ | The same canvas as list, table or text | – | step 12 |
 | ⬜ | Several windows on one canvas; a change in one shows in all | – | steps 15 and 17 |
-| ⬜ | Saved arrangements of views | – | from the old split-pane plan; not decided whether it is still wanted |
+| ✖ | Saved arrangements of views | – | dropped by the user on 2026-12-28 |
 
 ## 9. Saving
 
