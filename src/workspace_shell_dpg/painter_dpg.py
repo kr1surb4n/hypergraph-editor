@@ -6,7 +6,7 @@ from pathlib import Path
 
 import dearpygui.dearpygui as dpg
 
-from workspace_shell_dpg.drawing import Box, Picture, Words, cut_picture
+from workspace_shell_dpg.drawing import Box, Head, Line, Picture, Words, cut_picture
 from workspace_shell_dpg.image_preview import cover_uv, decode_image_for_card, image_fallback_lines
 from workspace_shell_dpg.text_layout import ScaledFont, font_file
 
@@ -52,6 +52,12 @@ class Painter:
                 )
             elif isinstance(op, Words):
                 dpg.draw_text((op.x, op.y), op.text, color=op.color, size=op.size * _SIZE_FACTOR, parent=self.drawlist)
+            elif isinstance(op, Line):
+                dpg.draw_line((op.x1, op.y1), (op.x2, op.y2), color=op.color, thickness=op.thickness, parent=self.drawlist)
+            elif isinstance(op, Head):
+                dpg.draw_triangle(
+                    (op.x1, op.y1), (op.x2, op.y2), (op.x3, op.y3), color=op.color, fill=op.color, parent=self.drawlist
+                )
             elif isinstance(op, Picture):
                 used.add(op.key)
                 self._paint_picture(op)

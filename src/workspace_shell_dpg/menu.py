@@ -540,6 +540,7 @@ def _take_away_items(card: Any, placement_id: str) -> list[MenuItem]:
 def _selection_items(selected: list[str]) -> tuple[MenuItem, ...]:
     count = len(selected)
     return (
+        _entry("relate", f"Relate {count} cards…", lambda: _request("relate", placement_ids=list(selected))),
         _entry("group", f"Group {count} cards", lambda: group_command(selected)),
         _entry("hide_selection", f"Hide {count} cards", lambda: hide_command(selected)),
         _entry("remove_selection", f"Remove {count} cards", lambda: remove_command(selected)),
@@ -603,12 +604,38 @@ def _representation_action_items(spec: RepresentationSpec, target: Any) -> tuple
     )
 
 
+# Build the menu of a relation. The ends are given as (id, name), because the relation knows only their ids.
+def build_relation_menu(card: Any, ends: list[tuple[str, str]]) -> MenuModel:
+    name = card.placement_id
+
+    # Build the entry that follows the relation to one of its ends.
+    def follow(end: str, label: str) -> MenuItem:
+        return _entry(f"go_to:{end}", f"Go to {label}", lambda: _request("go_to_card", placement_id=end))
+
+    items = [follow(end, label) for end, label in ends]
+    if card.written_in is not None:
+        # A relation from above can only be changed at its home.
+        home = card.written_in.rstrip("/").rsplit("/", 1)[-1] or card.written_in
+        items.append(
+            _entry("go_to_home", f"Go to {home}, where it was written", lambda: _request("go_to_home", placement_id=name))
+        )
+    else:
+        items += [
+            _entry("rename", "Change the words…", lambda: _request("rename", placement_id=name)),
+            _entry("turn", "Turn around", lambda: turn_relation_command(name)),
+            _entry("hide", "Hide", lambda: hide_command([name])),
+            _entry("remove", "Remove from canvas", lambda: remove_command([name])),
+        ]
+    return MenuModel(target_id=name, sections=(MenuSection(id="relation", label=f"Relation: {card.label}", items=tuple(items)),))
+
+
 # Build the context menu for one target card from the registry and its representations.
 def build_context_menu(
     target: Any,
     registry: RepresentationRegistry,
     selected: list[str] | None = None,
     inside: Any = None,
+    relations: int = 0,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -639,6 +666,9 @@ def build_context_menu(
     if placement_id is not None:
         action_items.extend(_kind_items(_target_object(target), placement_id))
         action_items.extend(_link_items(_target_object(target), placement_id))
+        if relations:
+            open_list = _entry("relations", f"Relations ({relations})…", lambda: _request("relations", placement_id=placement_id))
+            action_items.append(open_list)
         action_items.append(_level_item(selected if selected and placement_id in selected else [placement_id]))
         action_items.extend(_take_away_items(_target_object(target), placement_id))
     action_items.append(_inspect_item(placement_id))

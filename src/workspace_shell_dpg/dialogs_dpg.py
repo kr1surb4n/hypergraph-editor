@@ -102,8 +102,14 @@ class Dialogs:
         multiline: bool = False,
         browse_from: Path | None = None,
         browsed: Callable[[str], str] | None = None,
+        suggestions: list[str] | None = None,
     ) -> None:
         self.close_dialog()
+
+        # Take a suggested answer as it is.
+        def take(_sender, _data, words: str) -> None:
+            self.close_dialog()
+            accept(words)
 
         # Hand over the answer and close.
         def save() -> None:
@@ -132,7 +138,7 @@ class Dialogs:
                 height=400,
             )
 
-        width, height = (460, 320) if multiline else (520, 110)
+        width, height = (460, 320) if multiline else (520, 110 + 27 * len(suggestions or ()))
         with dpg.window(tag=DIALOG, label=title, modal=True, no_close=True, no_collapse=True, width=width, height=height, pos=self._place(width, height)):
             options = {"multiline": True, "height": 230} if multiline else {"on_enter": True, "callback": save}
             dpg.add_input_text(tag=ANSWER, default_value=initial, width=-1, **options)
@@ -141,4 +147,29 @@ class Dialogs:
                 if browse_from is not None:
                     dpg.add_button(label="Browse", callback=browse)
                 dpg.add_button(label="Cancel", callback=lambda: self.close_dialog())
+            for words in suggestions or ():
+                dpg.add_button(label=words, user_data=words, callback=take, width=-1)
+        dpg.focus_item(ANSWER)
+
+    # Show a list that gets shorter while typing. A click on an entry reports its number.
+    def show_list(self, title: str, entries: list[str], choose: Callable[[int], None]) -> None:
+        self.close_dialog()
+
+        # Close the list and report the clicked entry.
+        def chosen(_sender, _data, number: int) -> None:
+            self.close_dialog()
+            choose(number)
+
+        # Keep only the entries that contain every typed word.
+        def narrow(_sender, typed: str) -> None:
+            for number, entry in enumerate(entries):
+                fits = all(word in entry.lower() for word in typed.lower().split())
+                dpg.configure_item(rows[number], show=fits)
+
+        width, height = 620, min(520, 110 + 27 * len(entries))
+        with dpg.window(tag=DIALOG, label=title, no_collapse=True, width=width, height=height, pos=self._place(width, height), on_close=self.close_dialog):
+            dpg.add_input_text(tag=ANSWER, hint="Type to search", width=-1, callback=narrow)
+            with dpg.child_window(height=-30, border=False):
+                rows = [dpg.add_button(label=entry, user_data=number, callback=chosen) for number, entry in enumerate(entries)]
+            dpg.add_button(label="Close", callback=lambda: self.close_dialog())
         dpg.focus_item(ANSWER)

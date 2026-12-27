@@ -3,10 +3,17 @@
 from __future__ import annotations
 
 from workspace_shell_dpg.camera import Camera
-from workspace_shell_dpg.scene import Scene
+from workspace_shell_dpg.relations import seen_box
+from workspace_shell_dpg.scene import Placed, Scene
 
 # Size in screen pixels of the grab square in each card's bottom-right corner.
 RESIZE_HANDLE_PX: int = 16
+
+
+# Give the box in which a card can be hit. The word of a relation is hit where it is seen.
+def _hit_box(placed: Placed, camera: Camera) -> tuple[float, float, float, float]:
+    box = (placed.x, placed.y, placed.w, placed.h)
+    return box if placed.card.ends is None else seen_box(box, camera.zoom)
 
 
 # Return the topmost card id under a screen point, or None if no card is hit.
@@ -14,7 +21,8 @@ RESIZE_HANDLE_PX: int = 16
 def hit_test(scene: Scene, camera: Camera, screen_x: float, screen_y: float):
     wx, wy = camera.screen_to_world(screen_x, screen_y)
     for placed in reversed(scene.layout()):
-        if placed.x <= wx <= placed.x + placed.w and placed.y <= wy <= placed.y + placed.h:
+        x, y, w, h = _hit_box(placed, camera)
+        if x <= wx <= x + w and y <= wy <= y + h:
             return placed.card.placement_id
     return None
 
@@ -30,11 +38,15 @@ def hit_test_resize_handle(
 ) -> str | None:
     for placed in reversed(scene.layout()):
         # Convert the card's effective world bounds into its on-screen rectangle.
-        left, top = camera.world_to_screen(placed.x, placed.y)
-        right, bottom = camera.world_to_screen(placed.x + placed.w, placed.y + placed.h)
+        x, y, w, h = _hit_box(placed, camera)
+        left, top = camera.world_to_screen(x, y)
+        right, bottom = camera.world_to_screen(x + w, y + h)
         # Stop at the topmost card under the pointer so a hidden card can never win.
         if not (left <= screen_x <= right and top <= screen_y <= bottom):
             continue
+        # The word of a relation has its own size.
+        if placed.card.ends is not None:
+            return None
         # An open group gets its size from its members, so there is nothing to pull.
         if placed.card.members is not None and not placed.card.collapsed:
             return None

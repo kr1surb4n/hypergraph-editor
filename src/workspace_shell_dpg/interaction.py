@@ -152,6 +152,9 @@ class CanvasInput:
             # Find the card seen through the portal at this very point.
             for placed in reversed(look.scene.layout()):
                 px, py = look.place
+                # A relation belongs to its canvas; only the things it joins can be used elsewhere.
+                if placed.card.ends is not None:
+                    continue
                 if placed.x <= px <= placed.x + placed.w and placed.y <= py <= placed.y + placed.h:
                     request.inside, request.inside_folder = placed.card, look.folder
                     break
@@ -210,6 +213,8 @@ class CanvasInput:
         card = session.scene.find_card(hit_test(session.scene, session.camera, x, y))
         if card is None:
             return None
+        if card.kind == "relation":
+            return Request("rename", card)
         if card.kind == "group":
             session.run(collapse_command(card.placement_id, not card.collapsed))
         elif card.kind == "note":

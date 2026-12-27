@@ -9,7 +9,17 @@ from workspace_shell_dpg.image_preview import image_fallback_lines
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect
 from workspace_shell_dpg.preview import DEFAULT_PREVIEW_MAX_BYTES, DEFAULT_PREVIEW_MAX_LINES, cached_preview_lines_for_card
 from workspace_shell_dpg.properties import properties_lines_for_card
-from workspace_shell_dpg.scene import GROUP_PAD, GROUP_TITLE_H, Placed, Scene, SceneCard, portal_target_path, text_scale
+from workspace_shell_dpg.relations import WORD_PAD, WORD_SIZE, relation_size, relation_text, seen_box
+from workspace_shell_dpg.scene import (
+    GROUP_PAD,
+    GROUP_TITLE_H,
+    Placed,
+    Scene,
+    SceneCard,
+    edge_point,
+    portal_target_path,
+    text_scale,
+)
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.text_layout import layout_lines, line_pitch, shorten, text_width
 
@@ -36,6 +46,12 @@ STYLES: dict[str, tuple[Color, Color]] = {
     "group": ((255, 255, 255, 10), (150, 150, 165, 200)),
 }
 FOLDED_GROUP: tuple[Color, Color] = ((66, 62, 84, 255), (158, 146, 204, 255))
+# The arrow, and the box of its word. Relations from folders above are paler.
+ARROW: Color = (232, 128, 140, 255)
+WORD_BOX: Color = (66, 40, 47, 255)
+PALE_ARROW: Color = (232, 128, 140, 120)
+PALE_WORD_BOX: Color = (46, 38, 43, 255)
+HEAD_LENGTH = 11.0
 LINKED: Color = (186, 146, 230, 255)
 SELECTED: Color = (255, 216, 110, 255)
 BRIGHT: Color = (238, 238, 240, 255)
@@ -80,6 +96,28 @@ class Picture:
 
 
 @dataclass(frozen=True)
+class Line:
+    x1: float
+    y1: float
+    x2: float
+    y2: float
+    color: Color
+    thickness: float = 1.0
+
+
+@dataclass(frozen=True)
+class Head:
+    # The point of an arrow: its tip and the two corners behind it.
+    x1: float
+    y1: float
+    x2: float
+    y2: float
+    x3: float
+    y3: float
+    color: Color
+
+
+@dataclass(frozen=True)
 class View:
     # Where the canvas corner is on screen, how big a unit is, and what part may be drawn on.
     x: float
@@ -97,6 +135,23 @@ class View:
 def overlap(a: Rect, b: Rect) -> Rect | None:
     left, top, right, bottom = max(a[0], b[0]), max(a[1], b[1]), min(a[2], b[2]), min(a[3], b[3])
     return (left, top, right, bottom) if right > left and bottom > top else None
+
+
+# Keep the part of a line that lies in a rectangle, or None when no part does.
+def clip_line(line: Rect, clip: Rect) -> Rect | None:
+    x1, y1, x2, y2 = line
+    dx, dy = x2 - x1, y2 - y1
+    # Walk along the line from 0 to 1 and move both ends in at each side of the rectangle.
+    start, end = 0.0, 1.0
+    for step, room in ((-dx, x1 - clip[0]), (dx, clip[2] - x1), (-dy, y1 - clip[1]), (dy, clip[3] - y1)):
+        if step == 0:
+            if room < 0:
+                return None
+        elif step < 0:
+            start = max(start, room / step)
+        else:
+            end = min(end, room / step)
+    return (x1 + start * dx, y1 + start * dy, x1 + end * dx, y1 + end * dy) if start < end else None
 
 
 # Cut a picture to a rectangle and show the matching part of the image.
@@ -165,10 +220,58 @@ def draw_canvas(session: CanvasSession, width: float, height: float) -> list:
 
 # Draw every visible card of one canvas. The chain names the canvases it is seen through.
 def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, chain: tuple[Path, ...]) -> None:
-    for placed in scene.layout():
+    layout = scene.layout()
+    boxes = {placed.card.placement_id: (placed.x, placed.y, placed.w, placed.h) for placed in layout}
+    for placed in layout:
+        # An arrow can be on screen while its word is not, so it decides for itself what is seen.
+        if placed.card.ends is not None:
+            _draw_relation(ops, placed, boxes, view)
+            continue
         # Skip what cannot be seen before doing any work for it.
         if overlap(view.rect(placed.x, placed.y, placed.w, placed.h), view.clip) is not None:
             _draw_card(ops, session, placed, view, chain)
+
+
+# Draw a relation: lines from its word to everything it joins, an arrow head at all but the first, and the word.
+def _draw_relation(ops: list, placed: Placed, boxes: dict[str, Rect], view: View) -> None:
+    card = placed.card
+    above = card.written_in is not None
+    color, fill = (PALE_ARROW, PALE_WORD_BOX) if above else (ARROW, WORD_BOX)
+    if card.selected:
+        color = SELECTED
+    mid_x, mid_y = placed.x + placed.w / 2, placed.y + placed.h / 2
+    thickness = max(1.0, min(3.0, 2.0 * view.zoom))
+    for place, name in enumerate(card.ends):
+        edge = edge_point(boxes[name], mid_x, mid_y)
+        # When the word lies on the card itself there is no room for a line.
+        if edge is None:
+            continue
+        x1, y1, _right, _bottom = view.rect(mid_x, mid_y, 0, 0)
+        x2, y2, _right, _bottom = view.rect(*edge, 0, 0)
+        seen = clip_line((x1, y1, x2, y2), view.clip)
+        if seen is not None:
+            ops.append(Line(*seen, color, thickness))
+        inside = view.clip[0] <= x2 <= view.clip[2] and view.clip[1] <= y2 <= view.clip[3]
+        if place > 0 and inside:
+            ops.append(_head(x1, y1, x2, y2, HEAD_LENGTH * max(0.6, min(1.6, view.zoom)), color))
+    # The word covers the place where the lines meet.
+    x, y, w, h = seen_box((placed.x, placed.y, placed.w, placed.h), view.zoom)
+    left, top, _right, _bottom = view.rect(x, y, 0, 0)
+    text = relation_text(card)
+    # Lay the word out at its normal size and enlarge it with its box.
+    wide, high = relation_size(text)
+    pen = _Pen(ops, View(left, top, view.zoom * h / high, view.clip))
+    pen.box(0.0, 0.0, wide, high, fill, color, 1.0)
+    pen.words(WORD_PAD, (high - line_pitch(WORD_SIZE)) / 2, text, WORD_SIZE, DIM if above else BRIGHT)
+
+
+# Build the head of an arrow that comes from one point and ends at another.
+def _head(from_x: float, from_y: float, x: float, y: float, length: float, color: Color) -> Head:
+    far = max(1e-6, ((x - from_x) ** 2 + (y - from_y) ** 2) ** 0.5)
+    along_x, along_y = (x - from_x) / far * length, (y - from_y) / far * length
+    # The corners lie one length back and half a length to each side.
+    back_x, back_y = x - along_x, y - along_y
+    return Head(x, y, back_x - along_y / 2, back_y + along_x / 2, back_x + along_y / 2, back_y - along_x / 2, color)
 
 
 # Say what a card is called on its title line.

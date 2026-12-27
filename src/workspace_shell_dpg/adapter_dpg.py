@@ -21,9 +21,11 @@ from workspace_shell_dpg.interaction import CanvasInput, Request
 from workspace_shell_dpg.menu import (
     build_canvas_menu,
     build_context_menu,
+    build_relation_menu,
     group_command,
     label_command,
     level_command,
+    relate_command,
     remove_command,
     set_note_text_command,
     set_portal_target_command,
@@ -31,6 +33,7 @@ from workspace_shell_dpg.menu import (
 )
 from workspace_shell_dpg.painter_dpg import Painter
 from workspace_shell_dpg.persistence import load_shell_canvas
+from workspace_shell_dpg.relations import short_name
 from workspace_shell_dpg.scene import Scene, SceneCard, portal_target_display_text, portal_target_path
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.sources import READ_ONLY_REASON, may_edit_source
@@ -65,6 +68,8 @@ class ShellWindow:
                 dpg.add_button(label="Reload", callback=lambda: self.act(session.reload))
                 dpg.add_button(label="Up one", callback=lambda: self.change_level(1))
                 dpg.add_button(label="Down one", callback=lambda: self.change_level(-1))
+                dpg.add_button(label="Relate", callback=lambda: self.act(self.ask_relation))
+                dpg.add_button(label="Relations", callback=lambda: self.act(self.list_relations))
                 dpg.add_text("|", color=(110, 114, 126))
                 dpg.add_group(horizontal=True, tag=TRAIL)
             dpg.add_separator()
@@ -166,6 +171,8 @@ class ShellWindow:
             self.act(lambda: session.run(remove_command(selected)))
         elif key in (dpg.mvKey_Close_Brace, dpg.mvKey_Open_Brace):
             self.change_level(1 if key == dpg.mvKey_Close_Brace else -1, all_the_way=shift)
+        elif key == dpg.mvKey_R and not control:
+            self.act(self.ask_relation)
         elif key == dpg.mvKey_F5:
             self.act(session.reload)
         elif key == dpg.mvKey_Home:
@@ -181,13 +188,18 @@ class ShellWindow:
         session = self.session
         if request.kind == "edit_note":
             self.edit_note(request.card)
+        elif request.kind == "rename":
+            self.ask_name(request.card)
+        elif request.kind == "card_menu" and request.card.ends is not None:
+            ends = [(name, short_name(session.scene.card_by_id(name))) for name in request.card.ends]
+            self.dialogs.show_menu(build_relation_menu(request.card, ends), lambda action: self.choose(action, request.card))
         elif request.kind == "canvas_menu":
             hidden = [card.placement_id for card in session.scene.cards if card.hidden]
             menu = build_canvas_menu(*request.place, hidden_ids=hidden)
             self.dialogs.show_menu(menu, lambda action: self.choose(action, None))
         elif request.kind == "card_menu":
             selected = session.scene.selected_ids()
-            menu = build_context_menu(request.card, session.registry, selected=selected, inside=request.inside)
+            menu = build_context_menu(request.card, session.registry, selected=selected, inside=request.inside, relations=len(session.relation_list(request.card)))
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 
     # Run a chosen menu entry: requests are for the window, everything else is a command.
@@ -203,6 +215,10 @@ class ShellWindow:
             "use_here": lambda: self.use_here(card, asked),
             "make_real_copy": lambda: self.session.make_real_copy(card),
             "go_to_source": lambda: self.session.go_to_source(card, *self.canvas_size()),
+            "relate": self.ask_relation,
+            "relations": lambda: self.list_relations(card),
+            "go_to_card": lambda: self.session.look_at_card(command.payload["placement_id"], *self.canvas_size()),
+            "go_to_home": lambda: self.session.go_home_of(card, *self.canvas_size()),
             "reload": self.session.reload,
             "fit": self.fit,
         }
@@ -253,10 +269,42 @@ class ShellWindow:
             browsed=lambda chosen: os.path.relpath(chosen, folder),
         )
 
+    # Ask how the chosen cards belong together. The card chosen first is the subject.
+    def ask_relation(self) -> None:
+        session = self.session
+        chosen = [name for name in session.scene.selected_ids() if session.scene.card_by_id(name).ends is None]
+        if len(chosen) < 2:
+            session.message = "Choose two or more cards first: click one, then Ctrl+click the others"
+            return
+        names = [short_name(session.scene.card_by_id(name)) for name in chosen]
+        self.dialogs.ask_text(
+            f"{names[0]}  —  … ?  →  {', '.join(names[1:])}",
+            "",
+            lambda text: self.act(lambda: session.run(relate_command(chosen, text))),
+            suggestions=session.words_to_offer(),
+        )
+
+    # List all relations, or those of one card. A click shows the relation.
+    def list_relations(self, card: SceneCard | None = None) -> None:
+        session = self.session
+        entries = session.relation_list(card)
+        if not entries:
+            session.message = "No relations yet. Choose two or more cards and press R."
+            return
+        self.dialogs.show_list(
+            f"Relations of {short_name(card)}" if card is not None else "Relations",
+            [entry.sentence(session.folder) for entry in entries],
+            lambda number: self.act(lambda: session.show_relation(entries[number], *self.canvas_size())),
+        )
+
     # Ask for a new name.
     def ask_name(self, card: SceneCard) -> None:
+        # Say no before anything is typed, not after.
+        if card.written_in is not None:
+            self.session.message = f"This relation was written in “{Path(card.written_in).name}”. Go there to change it."
+            return
         self.dialogs.ask_text(
-            "Rename on this canvas",
+            "Rename on this canvas" if card.ends is None else "How do they belong together?",
             card.label,
             lambda text: self.act(lambda: self.session.run(label_command(card.placement_id, text))),
         )
@@ -302,11 +350,15 @@ class ShellWindow:
         session = self.session
         if session.message:
             return session.message
-        count, selected = len(session.scene.layout()), session.scene.selected_ids()
+        shown, selected = session.scene.layout(), session.scene.selected_ids()
+        joins = sum(1 for placed in shown if placed.card.ends is not None)
+        count = len(shown) - joins
         chosen = f" · {len(selected)} selected" if selected else ""
         # One chosen card says how high it lies.
         if len(selected) == 1:
             chosen += f" · level {session.scene.level(selected[0])}"
+        if joins:
+            chosen = f" · {joins} relation{'s' if joins != 1 else ''}{chosen}"
         return f"{count} cards{chosen} · zoom {round(session.camera.zoom * 100)}%"
 
     # Fit the drawing area into the window.

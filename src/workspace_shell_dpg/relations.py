@@ -15,6 +15,10 @@ WORD_SIZE = 12.0
 WORD_PAD = 8.0
 WORD_H = 20.0
 
+# The word is kept at least this big on screen, but never grows more than this many times.
+READABLE_WORD = 9.5
+MOST_GROWTH = 3.0
+
 # Words offered for a new relation, taken from the plan of this project.
 COMMON_WORDS = ("implements", "depends on", "derived from", "explains", "see also")
 
@@ -40,6 +44,13 @@ class Statement:
 # Give the size of the label around a word.
 def relation_size(text: str) -> tuple[float, float]:
     return (text_width(text, WORD_SIZE) + 2 * WORD_PAD, WORD_H)
+
+
+# Give the box of a word as it is seen. Far away it shrinks less than the canvas, to stay readable.
+def seen_box(box: tuple[float, float, float, float], zoom: float) -> tuple[float, float, float, float]:
+    x, y, w, h = box
+    grow = max(1.0, min(READABLE_WORD / (WORD_SIZE * zoom), MOST_GROWTH))
+    return (x - w * (grow - 1) / 2, y - h * (grow - 1) / 2, w * grow, h * grow)
 
 
 # Say what stands on a relation. One from above also says where it was written.

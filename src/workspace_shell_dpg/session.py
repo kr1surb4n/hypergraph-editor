@@ -17,7 +17,15 @@ from workspace_shell_dpg.hittest import select_only
 from workspace_shell_dpg.menu import add_link_command, add_note_command
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
 from workspace_shell_dpg.persistence import CanvasFile
-from workspace_shell_dpg.relations import Statement, address_of, inherited_id, inherited_relations, statements_above, statements_in
+from workspace_shell_dpg.relations import (
+    COMMON_WORDS,
+    Statement,
+    address_of,
+    inherited_id,
+    inherited_relations,
+    statements_above,
+    statements_in,
+)
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.scene import Scene, SceneCard
 from workspace_shell_dpg.scene_state import SceneState
@@ -191,6 +199,19 @@ class CanvasSession:
         # Without a card, everything written here counts, also when its ends are gone.
         own = own if card is None else [entry for entry in own if wanted & set(entry.ends)]
         return own + [entry for entry in self._above if wanted & set(entry.ends)]
+
+    # Collect words for a new relation: the ones used here first, then the common ones.
+    def words_to_offer(self, most: int = 6) -> list[str]:
+        used = [card.label for card in reversed(self.scene.everything()) if card.ends is not None]
+        return list(dict.fromkeys([*used, *COMMON_WORDS]))[:most]
+
+    # Go to the folder in which a relation from above was written.
+    def go_home_of(self, card: SceneCard, width: float, height: float) -> None:
+        for entry in self._above:
+            if inherited_id(entry) == card.placement_id:
+                if self.enter(entry.folder):
+                    self.look_at_card(entry.relation_id, width, height)
+                return
 
     # Show a relation here, or go to the folder where it was written when it does not show here.
     def show_relation(self, entry: Statement, width: float, height: float) -> None:
