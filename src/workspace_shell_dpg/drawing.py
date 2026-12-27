@@ -239,7 +239,8 @@ def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, cha
             continue
         # Skip what cannot be seen before doing any work for it.
         if overlap(view.rect(placed.x, placed.y, placed.w, placed.h), view.clip) is not None:
-            _draw_card(ops, session, placed, view, chain, placed.card.placement_id in scene.unlocked)
+            name = placed.card.placement_id
+            _draw_card(ops, session, placed, view, chain, name in scene.unlocked, scene.perspective == "canvas")
 
 
 # Draw a relation: lines from its word to everything it joins, an arrow head at all but the first, and the word.
@@ -302,7 +303,7 @@ def _title(card: SceneCard) -> str:
 
 # Draw one card: frame, title and whatever its representation shows.
 def _draw_card(
-    ops: list, session: CanvasSession, placed: Placed, view: View, chain: tuple[Path, ...], unlocked: bool = False
+    ops: list, session: CanvasSession, placed: Placed, view: View, chain: tuple[Path, ...], unlocked: bool = False, resizable: bool = True
 ) -> None:
     card = placed.card
     open_group = card.members is not None and not card.collapsed
@@ -341,7 +342,7 @@ def _draw_card(
             _draw_body(pen, session, card, chain[-1], (x, y + title_h, w, h - title_h))
 
     # Show the resize corner on chosen cards that can be resized. It does not grow with the text.
-    if card.selected and not open_group:
+    if card.selected and not open_group and resizable:
         _Pen(ops, view).box(placed.x + placed.w - 10, placed.y + placed.h - 10, 8, 8, SELECTED, SELECTED)
 
 

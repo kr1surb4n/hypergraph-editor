@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import time
+from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
@@ -13,7 +14,7 @@ from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.folder_scene import build_folder_scene
-from workspace_shell_dpg.hittest import select_only
+from workspace_shell_dpg.hittest import select_many, select_only
 from workspace_shell_dpg.menu import add_link_command, add_note_command
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
 from workspace_shell_dpg.persistence import CanvasFile
@@ -24,6 +25,7 @@ from workspace_shell_dpg.relations import (
     folders_above,
     inherited_id,
     inherited_relations,
+    name_of_end,
     short_name,
     statements_above,
     statements_in,
@@ -74,7 +76,12 @@ class CanvasSession:
         self.message = ""
         # Grows whenever another canvas is on screen, so running gestures can notice.
         self.generation = 0
-        self._cameras: dict[Path, Camera] = {}
+        # Every folder keeps its own view, once for each perspective.
+        self._cameras: dict[tuple[Path, str], Camera] = {}
+        # How this window shows its cards: "canvas" or "graph".
+        self.perspective = "canvas"
+        # Asks the window to bring everything on screen, because only the window knows its size.
+        self.wants_fit = False
         self._open(Path(folder).resolve())
         self.trail = [Place(self.folder, breadcrumb_label(self.folder))]
 
@@ -100,8 +107,29 @@ class CanvasSession:
             self.message = self._file.problem
         self.history = History()
         self.dispatcher = Dispatcher(SceneState(self.scene, folder), history=self.history)
-        self.camera = self._cameras.setdefault(folder, Camera())
+        self._use_perspective()
         self._changed_at: float | None = None
+
+    # Show the cards in the perspective of this window, with the view it had last time.
+    def _use_perspective(self) -> None:
+        self.scene.perspective = self.perspective
+        key = (self.folder, self.perspective)
+        # A graph arranges itself, so nobody can know where it is before the first look.
+        self.wants_fit = self.perspective == "graph" and key not in self._cameras
+        self.camera = self._cameras.setdefault(key, Camera())
+
+    # Switch to another perspective of the same cards.
+    def set_perspective(self, perspective: str) -> None:
+        self.perspective = perspective
+        self.generation += 1
+        self.message = ""
+        self._use_perspective()
+        self._choose_only_visible()
+
+    # Drop chosen cards that cannot be seen, or Delete would remove them unnoticed.
+    def _choose_only_visible(self) -> None:
+        seen = {placed.card.placement_id for placed in self.scene.layout()}
+        select_many(self.scene, [name for name in self.scene.selected_ids() if name in seen])
 
     # Work out which relations from above fit what is on this canvas now.
     def _show_inherited(self) -> None:
@@ -167,6 +195,9 @@ class CanvasSession:
             self.message = ""
             if self._above:
                 self._show_inherited()
+            # In the graph a thing disappears with its last relation.
+            if self.perspective == "graph":
+                self._choose_only_visible()
             # A step with a link or a relation may have changed what portals show, also when it took the last one away.
             joined = self._has_joins()
             # So may a change of real files, and taking one back.
@@ -333,9 +364,13 @@ class CanvasSession:
     # Choose a card and put it in the middle of the screen.
     def look_at_card(self, placement_id: str, width: float, height: float) -> None:
         if placement_id not in {placed.card.placement_id for placed in self.scene.layout()}:
+            if self.perspective == "graph":
+                self.message = "It is not in the graph: it has no relation here, or something it joins is hidden. G shows the canvas."
+                return
             self.message = "It is not visible: it, or something it joins, is hidden, folded away or gone"
             return
         select_only(self.scene, placement_id)
+        self.wants_fit = False
         x, y, w, h = self.scene.bounds(placement_id)
         self.camera.pan_x = width / 2 - (x + w / 2) * self.camera.zoom
         self.camera.pan_y = height / 2 - (y + h / 2) * self.camera.zoom
@@ -349,7 +384,8 @@ class CanvasSession:
             # A card in a folded group is found at the outermost folded one.
             place, group, steps = card, around.get(card.placement_id), 0
             while group is not None and steps < 100:
-                place = group if group.collapsed else place
+                # In the graph everything is shown by itself.
+                place = group if group.collapsed and self.perspective == "canvas" else place
                 group, steps = around.get(group.placement_id), steps + 1
             shown = f"{short_name(card)}   ({card.kind})"
             if card.hidden:
@@ -382,6 +418,14 @@ class CanvasSession:
         # Without a card, everything written here counts, also when its ends are gone.
         own = own if card is None else [entry for entry in own if wanted & set(entry.ends)]
         return own + [entry for entry in self._above if wanted & set(entry.ends)]
+
+    # List the things that take part in most relations, as (what is shown, where to go).
+    def most_connected(self) -> list[tuple[str, str]]:
+        known = self.scene.index()
+        joins = [card for card in self.scene.everything() if card.ends is not None and not card.hidden]
+        counts = Counter(name for card in joins for name in card.ends if name in known)
+        named = [(-count, name_of_end(name, known), name) for name, count in counts.items()]
+        return [(f"{shown} — {-less} relation{'s' if less != -1 else ''}", name) for less, shown, name in sorted(named)]
 
     # Collect words for a new relation: the ones used here first, then the common ones.
     def words_to_offer(self, most: int = 6) -> list[str]:
@@ -521,6 +565,7 @@ class CanvasSession:
 
     # Move and zoom the camera so that everything is on a screen of this size.
     def fit(self, width: float, height: float, margin: float = 40.0) -> None:
+        self.wants_fit = False
         placed = self.scene.layout()
         self.camera.pan_x, self.camera.pan_y, self.camera.zoom = 0.0, 0.0, 1.0
         if not placed:

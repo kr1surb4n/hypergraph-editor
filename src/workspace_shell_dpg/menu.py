@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import uuid
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable
 
 from workspace_core.commands import Command, CommandScope
@@ -172,6 +172,11 @@ def _request(name: str, **payload: Any) -> Command:
 # Move cards by a distance.
 def move_command(placement_ids: list[str], dx: float, dy: float) -> Command:
     return _view_command("move_placement", placement_ids=list(placement_ids), dx=dx, dy=dy)
+
+
+# Let the graph arrange itself again.
+def tidy_graph_command() -> Command:
+    return _view_command("tidy_graph")
 
 
 # Take notes, portals, links or group frames off the canvas.
@@ -617,6 +622,7 @@ def build_canvas_menu(
     placement_id_factory: Callable[[], str] = new_note_placement_id,
     portal_placement_id_factory: Callable[[], str] = new_portal_placement_id,
     hidden_ids: list[str] | None = None,
+    graph: bool = False,
 ) -> MenuModel:
     # The menu only carries the click position; the note id is generated when the action runs.
     def build_note_command(**_kwargs: Any) -> Command:
@@ -638,17 +644,26 @@ def build_canvas_menu(
         more.append(_entry("show_hidden", f"Show {len(hidden_ids)} hidden", lambda: hide_command(hidden_ids, hidden=False)))
     more.append(_entry("reload", "Reload folder", lambda: _request("reload")))
     more.append(_entry("fit", "Fit everything", lambda: _request("fit")))
+    more.append(_entry("most_connected", "Most connected…", lambda: _request("most_connected")))
+    # New notes and portals have no relation yet, so they could not be seen in the graph.
+    new = [
+        MenuItem(id="add_note", label="Add note", action=note_action),
+        MenuItem(id="add_portal", label="Add portal placeholder", action=portal_action),
+    ]
+    if graph:
+        new = [
+            _entry("tidy", "Tidy up", lambda: _request("tidy")),
+            _entry("perspective", "Show the canvas   G", lambda: _request("perspective")),
+        ]
+    else:
+        more.append(_entry("perspective", "Show the graph   G", lambda: _request("perspective")))
     return MenuModel(
         target_id=None,
         sections=(
             MenuSection(
                 id="canvas",
-                label="Canvas",
-                items=(
-                    MenuItem(id="add_note", label="Add note", action=note_action),
-                    MenuItem(id="add_portal", label="Add portal placeholder", action=portal_action),
-                    *more,
-                ),
+                label="Graph" if graph else "Canvas",
+                items=(*new, *more),
             ),
         ),
     )
@@ -692,6 +707,13 @@ def build_relation_menu(card: Any, ends: list[tuple[str, str]]) -> MenuModel:
     return MenuModel(target_id=name, sections=(MenuSection(id="relation", label=f"Relation: {card.label}", items=tuple(items)),))
 
 
+# Menu entries that belong to the canvas and do not work in the graph.
+_CANVAS_ENTRIES = {
+    "level", "group", "ungroup", "collapse", "leave_group", "join_group", "real_copy",
+    "open_as_portal", "open_portal_projection", "close_portal_projection",
+}
+
+
 # Build the context menu for one target card from the registry and its representations.
 def build_context_menu(
     target: Any,
@@ -702,6 +724,7 @@ def build_context_menu(
     unlocked: bool = False,
     group: str | None = None,
     chosen_groups: list[tuple[str, str]] | None = None,
+    graph: bool = False,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -757,4 +780,6 @@ def build_context_menu(
     sections.append(MenuSection(id="actions", label="Actions", items=tuple(action_items)))
     if file_items:
         sections.append(MenuSection(id="file", label="File on disk", items=file_items))
+    if graph:
+        sections = [replace(one, items=tuple(item for item in one.items if item.id not in _CANVAS_ENTRIES)) for one in sections]
     return MenuModel(target_id=placement_id, sections=tuple(sections))

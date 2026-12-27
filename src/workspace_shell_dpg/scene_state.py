@@ -35,6 +35,13 @@ FOLDED_W = 180.0
 FOLDED_H = 80.0
 
 
+# What makes no sense in the graph: levels, sizes, groups, and new cards that would not be seen there.
+CANVAS_ONLY = {
+    "resize_placement", "change_level", "group_placements", "leave_group", "join_group", "set_collapsed", "ungroup",
+    "set_portal_projection", "add_note", "add_portal", "add_link",
+}
+
+
 # Refuse a command with a reason a person can read.
 def refuse(reason: str) -> CommandResult:
     return CommandResult(ok=False, reason=reason)
@@ -260,7 +267,42 @@ class SceneState:
         for card in self._targets(payload) or ():
             if card.written_in is not None:
                 return refuse(f"This relation was written in “{Path(card.written_in).name}”. Go there to change it.")
-        return handler(self, payload) if handler is not None else False
+        if handler is None:
+            return False
+        if self.scene.perspective == "graph":
+            if command.name in CANVAS_ONLY:
+                return refuse("This belongs to the canvas. Press G to go there.")
+            if command.name == "move_placement":
+                return self._move_in_graph(payload)
+        # All other places and sizes in here are those of the canvas, whatever is shown.
+        with self.scene.seen_as("canvas"):
+            return handler(self, payload)
+
+    # Move cards in the graph. Their places on the canvas stay.
+    def _move_in_graph(self, payload: dict) -> bool:
+        cards, dx, dy = self._targets(payload), _number(payload, "dx"), _number(payload, "dy")
+        if cards is None or dx is None or dy is None:
+            return False
+        before = {card.placement_id: self.scene.bounds(card.placement_id) for card in cards}
+        # Things first: words go along with them, so what is left for a word is known only afterwards.
+        for card in sorted(cards, key=lambda card: self.scene.depth(card.placement_id)):
+            x, y, _w, _h = before[card.placement_id]
+            if card.ends is None:
+                card.graph = (x + dx, y + dy)
+                continue
+            now_x, now_y, _w, _h = self.scene.bounds(card.placement_id)
+            moved_x, moved_y = card.graph or (0.0, 0.0)
+            card.graph = (moved_x + x + dx - now_x, moved_y + y + dy - now_y)
+        return True
+
+    # Forget where things were dragged to in the graph, so that it arranges itself again.
+    def _tidy_graph(self, _payload: dict) -> bool | CommandResult:
+        moved = [card for card in self.scene.cards if card.graph is not None]
+        if not moved:
+            return refuse("The graph is tidy already")
+        for card in moved:
+            card.graph = None
+        return True
 
     # Find the card a payload talks about, optionally only of one kind.
     def _target(self, payload: dict, kind: str | None = None) -> SceneCard | None:
@@ -881,6 +923,7 @@ class SceneState:
     # Which handler serves which command.
     _HANDLERS = {
         "move_placement": _move,
+        "tidy_graph": _tidy_graph,
         "resize_placement": _resize,
         "add_note": _add_note,
         "add_portal": _add_portal,

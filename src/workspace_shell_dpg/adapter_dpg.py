@@ -33,6 +33,7 @@ from workspace_shell_dpg.menu import (
     rename_file_command,
     set_note_text_command,
     set_portal_target_command,
+    tidy_graph_command,
     to_edge_command,
     trash_file_command,
     ungroup_command,
@@ -48,6 +49,7 @@ DRAWLIST = "canvas_drawlist"
 WINDOW = "main_window"
 TRAIL = "breadcrumb_bar"
 STATUS = "status_text"
+SWITCH = "perspective_button"
 
 # Height kept free for the bar above the canvas and the status line below it.
 BARS_H = 84
@@ -69,6 +71,7 @@ class ShellWindow:
         with dpg.window(tag=WINDOW, no_scrollbar=True, no_scroll_with_mouse=True):
             with dpg.group(horizontal=True):
                 dpg.add_button(label="Open", callback=lambda: self.act(self.ask_folder))
+                dpg.add_button(label="Graph", tag=SWITCH, callback=lambda: self.act(self.switch_perspective))
                 dpg.add_button(label="Undo", callback=lambda: self.act(session.undo))
                 dpg.add_button(label="Redo", callback=lambda: self.act(session.redo))
                 dpg.add_button(label="Fit", callback=lambda: self.act(self.fit))
@@ -105,6 +108,17 @@ class ShellWindow:
     # Move the view so that every card is on screen.
     def fit(self) -> None:
         self.session.fit(*self.canvas_size())
+
+    # Go from the canvas to the graph, or back.
+    def switch_perspective(self) -> None:
+        # A running drag ends first, or its preview would stay behind.
+        self.pointer.cancel()
+        self.session.set_perspective("canvas" if self.session.perspective == "graph" else "graph")
+
+    # Let the graph arrange itself again and show all of it.
+    def tidy(self) -> None:
+        if self.session.run(tidy_graph_command()).ok:
+            self.fit()
 
     # Move the chosen cards up or down one level, or all the way.
     def change_level(self, by: int, all_the_way: bool = False) -> None:
@@ -193,6 +207,8 @@ class ShellWindow:
             self.act(self.ask_folder)
         elif control and key == dpg.mvKey_F:
             self.act(self.find_card)
+        elif key == dpg.mvKey_G and not control:
+            self.act(self.switch_perspective)
         elif key == dpg.mvKey_R and not control:
             self.act(self.ask_relation)
         elif key == dpg.mvKey_F5:
@@ -217,7 +233,7 @@ class ShellWindow:
             self.dialogs.show_menu(build_relation_menu(request.card, ends), lambda action: self.choose(action, request.card))
         elif request.kind == "canvas_menu":
             hidden = [card.placement_id for card in session.scene.cards if card.hidden]
-            menu = build_canvas_menu(*request.place, hidden_ids=hidden)
+            menu = build_canvas_menu(*request.place, hidden_ids=hidden, graph=session.perspective == "graph")
             self.dialogs.show_menu(menu, lambda action: self.choose(action, None))
         elif request.kind == "card_menu":
             selected = session.scene.selected_ids()
@@ -232,6 +248,7 @@ class ShellWindow:
                 unlocked=request.card.placement_id in session.scene.unlocked,
                 group=around.label if around is not None else None,
                 chosen_groups=[(card.placement_id, card.label) for card in chosen if card.members is not None],
+                graph=session.perspective == "graph",
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 
@@ -260,6 +277,9 @@ class ShellWindow:
             "go_to_home": lambda: self.session.go_home_of(card, *self.canvas_size()),
             "reload": self.session.reload,
             "fit": self.fit,
+            "tidy": self.tidy,
+            "perspective": self.switch_perspective,
+            "most_connected": self.list_most_connected,
         }
         if command.name in requests:
             self.act(requests[command.name])
@@ -414,6 +434,19 @@ class ShellWindow:
             lambda number: self.act(lambda: session.show_relation(entries[number], *self.canvas_size())),
         )
 
+    # List the things with the most relations. A click shows the thing.
+    def list_most_connected(self) -> None:
+        session = self.session
+        entries = session.most_connected()
+        if not entries:
+            session.message = "No relations yet. Choose two or more cards and press R."
+            return
+        self.dialogs.show_list(
+            "Most connected",
+            [shown for shown, _name in entries],
+            lambda number: self.act(lambda: session.jump_to(entries[number][1], *self.canvas_size())),
+        )
+
     # Ask for a new name.
     def ask_name(self, card: SceneCard) -> None:
         # Say no before anything is typed, not after.
@@ -471,12 +504,18 @@ class ShellWindow:
         joins = sum(1 for placed in shown if placed.card.ends is not None)
         count = len(shown) - joins
         chosen = f" · {len(selected)} selected" if selected else ""
+        zoom = f"zoom {round(session.camera.zoom * 100)}%"
+        if session.perspective == "graph":
+            if not shown:
+                return "Graph · No relations here yet. G shows the canvas; choose two or more cards there and press R."
+            things = f"{count} thing{'s' if count != 1 else ''} · {joins} relation{'s' if joins != 1 else ''}"
+            return f"Graph · {things}{chosen} · {zoom}"
         # One chosen card says how high it lies.
         if len(selected) == 1:
             chosen += f" · level {session.scene.level(selected[0])}"
         if joins:
             chosen = f" · {joins} relation{'s' if joins != 1 else ''}{chosen}"
-        return f"{count} cards{chosen} · zoom {round(session.camera.zoom * 100)}%"
+        return f"{count} cards{chosen} · {zoom}"
 
     # Fit the drawing area into the window.
     def _follow_window_size(self) -> None:
@@ -493,6 +532,11 @@ class ShellWindow:
         if not self.pointer.busy and self.session.watch():
             self.needs_drawing = True
         self._show_trail()
+        if self.session.wants_fit:
+            self.act(self.fit)
+        other = "Canvas" if self.session.perspective == "graph" else "Graph"
+        if dpg.get_item_label(SWITCH) != other:
+            dpg.set_item_label(SWITCH, other)
         # Drawing once per frame keeps fast drags smooth, however many events arrive.
         if self.needs_drawing:
             self.needs_drawing = False

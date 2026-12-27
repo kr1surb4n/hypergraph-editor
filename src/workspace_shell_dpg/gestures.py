@@ -17,7 +17,8 @@ class DragGesture:
         self.start_sx = start_sx
         self.start_sy = start_sy
         # Whatever is inside a dragged group moves along in the preview.
-        self._moving = scene.with_members(self.placement_ids)
+        # In the graph a group is only a name, so its members stay.
+        self._moving = self.placement_ids if scene.perspective == "graph" else scene.with_members(self.placement_ids)
         self._dx = 0.0
         self._dy = 0.0
 

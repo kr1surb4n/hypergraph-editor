@@ -2,8 +2,12 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from collections.abc import Iterator
+from contextlib import contextmanager
+from dataclasses import dataclass, field, replace
 from typing import Any
+
+from workspace_shell_dpg.graph import arrange
 
 
 # Space between an open group's frame and its members, and the height of the frame's title.
@@ -16,6 +20,12 @@ _TEXT_BOXES = {"note": (180.0, 120.0), "portal": (420.0, 300.0)}
 # An open group is measured around its members, first without and then with its title.
 _GROUP_INSIDE = (420.0, 300.0)
 _GROUP_BOX = (_GROUP_INSIDE[0], _GROUP_INSIDE[1] + GROUP_TITLE_H)
+
+
+# In the graph all things have the same size, because sizes belong to the canvas.
+GRAPH_W, GRAPH_H = 180.0, 80.0
+
+Box = tuple[float, float, float, float]
 
 
 # Say how many times bigger than normal the text is in a box. The tighter side decides, so text always fits.
@@ -64,6 +74,8 @@ class SceneCard:
     file_id: str | None = None
     # Remember where a real copy came from.
     origin: dict[str, Any] | None = None
+    # Remember where the user dragged the card in the graph; for a relation, how far from its natural place.
+    graph: tuple[float, float] | None = None
     # Carry saved fields this version does not know, so newer data survives.
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -116,8 +128,21 @@ class Scene:
     picked: list[str] = field(default_factory=list, repr=False)
     # Name the cards whose real files may be changed. Never saved, so every canvas opens locked.
     unlocked: set[str] = field(default_factory=set)
+    # Say how the cards are shown: arranged by hand on the canvas, or by their relations as a graph. Never saved.
+    perspective: str = "canvas"
+    # The last automatic arrangement of the graph, and what it was made for.
+    _graph_memory: tuple[Any, dict[str, Box]] = field(default=((), {}), init=False, repr=False, compare=False)
     _drag_preview: dict[str, tuple[float, float]] = field(default_factory=dict, init=False, repr=False)
     _resize_preview: dict[str, tuple[float, float]] = field(default_factory=dict, init=False, repr=False)
+
+    # Do something as if another perspective was shown.
+    @contextmanager
+    def seen_as(self, perspective: str) -> Iterator[None]:
+        shown, self.perspective = self.perspective, perspective
+        try:
+            yield
+        finally:
+            self.perspective = shown
 
     # Record a temporary drag offset for a card without changing its committed position.
     def set_drag_preview(self, placement_id: str, dx: float, dy: float) -> None:
@@ -151,7 +176,78 @@ class Scene:
 
     # Return where a card is right now as x, y, width, height.
     def bounds(self, placement_id: str) -> tuple[float, float, float, float]:
+        if self.perspective == "graph":
+            card = self.card_by_id(placement_id)
+            return self._graph_box(card, self.index(), self._arranged())
         return self._bounds(self.card_by_id(placement_id), self.index())
+
+    # ---- the graph ----
+
+    # List the relations that can be shown in the graph and the things they join.
+    def _in_graph(self) -> list[SceneCard]:
+        around = self.groups_around()
+        shown = {}
+        for card in self.cards:
+            outer, steps = card, 0
+            # A folded group does not matter here, but what lies in a hidden one is hidden.
+            while outer is not None and not outer.hidden and steps < 100:
+                outer, steps = around.get(outer.placement_id), steps + 1
+            if outer is None and card.ends is None:
+                shown[card.placement_id] = card
+        joined: dict[str, SceneCard] = {}
+        waiting = [card for card in self.everything() if card.ends and not card.hidden]
+        # A relation about a relation has to wait until that one is known to be shown.
+        while ready := [card for card in waiting if all(name in shown for name in card.ends)]:
+            for card in ready:
+                shown[card.placement_id] = card
+                joined |= {name: shown[name] for name in card.ends}
+                joined[card.placement_id] = card
+            waiting = [card for card in waiting if card.placement_id not in shown]
+        return list(joined.values())
+
+    # Arrange the graph, or remember how it was arranged when no relation changed since.
+    def _arranged(self) -> dict[str, Box]:
+        cards = self._in_graph()
+        key = {card.placement_id: (card.ends, card.w, card.h) if card.ends else None for card in cards}
+        if key != self._graph_memory[0]:
+            sizes = {card.placement_id: (card.w, card.h) if card.ends else (GRAPH_W, GRAPH_H) for card in cards}
+            places = arrange({card.placement_id: card.ends for card in cards if card.ends}, sizes)
+            self._graph_memory = (key, {name: (*places[name], *sizes[name]) for name in sizes})
+        return self._graph_memory[1]
+
+    # Work out where a card is in the graph right now. Without the preview, a running drag is left out.
+    def _graph_box(self, card: SceneCard, index: dict[str, SceneCard], natural: dict[str, Box], preview: bool = True) -> Box:
+        x, y, w, h = natural.get(card.placement_id, (0.0, 0.0, GRAPH_W, GRAPH_H))
+        dragged = self._drag_preview.get(card.placement_id) if preview else None
+        if card.ends is not None:
+            # The word goes along when its ends are moved, but a word under the pointer obeys only the pointer.
+            ends = [name for name in card.ends if name in index and name in natural]
+            boxes = [self._graph_box(index[name], index, natural, preview and dragged is None) for name in ends]
+            x += sum(box[0] - natural[name][0] for name, box in zip(ends, boxes)) / max(1, len(ends))
+            y += sum(box[1] - natural[name][1] for name, box in zip(ends, boxes)) / max(1, len(ends))
+            if card.graph is not None:
+                x, y = x + card.graph[0], y + card.graph[1]
+        elif card.graph is not None:
+            x, y = card.graph
+        dx, dy = dragged or (0.0, 0.0)
+        return (x + dx, y + dy, w, h)
+
+    # List what the graph shows: the things first, then the words, those built on others last.
+    def _graph_layout(self) -> list[Placed]:
+        index, natural, found = self.index(), self._arranged(), []
+        for card in self.everything():
+            if card.placement_id not in natural:
+                continue
+            shown = card
+            # Groups and portals are only names here.
+            if card.members is not None:
+                shown = replace(card, collapsed=True)
+            elif card.portal is not None:
+                shown = replace(card, portal={**card.portal, "view_state": {}})
+            found.append(Placed(shown, *self._graph_box(card, index, natural)))
+        return sorted(found, key=lambda placed: self.depth(placed.card.placement_id, index))
+
+    # ---- the canvas ----
 
     # Work out one card's place, letting an open group wrap around its visible members.
     # Without the preview, a running drag is left out.
@@ -194,9 +290,10 @@ class Scene:
         return [*self.cards, *self.inherited]
 
     # Say how deep a relation is built on other relations: 0 for a card, 1 when it joins only cards.
-    def depth(self, placement_id: str) -> int:
-        card = self.find_card(placement_id)
-        return 0 if card is None or card.ends is None else 1 + max((self.depth(name) for name in card.ends), default=0)
+    def depth(self, placement_id: str, index: dict[str, SceneCard] | None = None) -> int:
+        index = self.index() if index is None else index
+        card = index.get(placement_id)
+        return 0 if card is None or card.ends is None else 1 + max((self.depth(name, index) for name in card.ends), default=0)
 
     # Map the name of every grouped card to the group around it.
     def groups_around(self) -> dict[str, SceneCard]:
@@ -219,6 +316,8 @@ class Scene:
     # List what is visible, bottom first: by level, and on one level outer groups, inner groups, then cards.
     # Drawing and clicking both use this list, so what you see is what you hit.
     def layout(self) -> list[Placed]:
+        if self.perspective == "graph":
+            return self._graph_layout()
         index = self.index()
         group_of = self.groups_around()
         # Each entry is a level, a place within that level, and the card.
@@ -260,7 +359,9 @@ class Scene:
 
     # Find room for a new card, starting at a place and stepping right past whatever is in the way.
     def free_spot(self, x: float, y: float, w: float, h: float, gap: float = 40.0) -> tuple[float, float]:
-        placed = self.layout()
+        # New cards always need their room on the canvas.
+        with self.seen_as("canvas"):
+            placed = self.layout()
         while True:
             blocking = [p for p in placed if p.x < x + w and x < p.x + p.w and p.y < y + h and y < p.y + p.h]
             if not blocking:

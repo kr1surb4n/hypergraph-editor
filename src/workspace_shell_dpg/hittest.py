@@ -36,6 +36,9 @@ def hit_test_resize_handle(
     screen_y: float,
     handle_px: int = RESIZE_HANDLE_PX,
 ) -> str | None:
+    # Sizes belong to the canvas.
+    if scene.perspective == "graph":
+        return None
     for placed in reversed(scene.layout()):
         # Convert the card's effective world bounds into its on-screen rectangle.
         x, y, w, h = _hit_box(placed, camera)

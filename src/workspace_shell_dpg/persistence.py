@@ -27,7 +27,7 @@ SUPPORTED_VERSIONS = (1, 2, 3, 4)
 # Fields of a card record this version understands; everything else is carried along untouched.
 _CARD_FIELDS = {
     "placement_id", "x", "y", "w", "h", "label", "kind", "representation_id", "note_text", "source_path",
-    "ephemeral", "hidden", "missing", "file_id", "origin", "members", "collapsed", "target", "mutability", "portal", "z", "ends",
+    "ephemeral", "hidden", "missing", "file_id", "origin", "members", "collapsed", "target", "mutability", "portal", "z", "ends", "graph",
 }
 
 
@@ -48,6 +48,15 @@ def _finite(record: dict, key: str) -> float:
 def _level(record: dict) -> int:
     value = record.get("z", 0)
     return value if isinstance(value, int) and not isinstance(value, bool) else 0
+
+
+# Read where a card was dragged to in the graph; a damaged place counts as none.
+def _graph_place(record: dict) -> tuple[float, float] | None:
+    place = record.get("graph")
+    if not isinstance(place, list) or len(place) != 2:
+        return None
+    usable = all(isinstance(one, (int, float)) and not isinstance(one, bool) and math.isfinite(one) for one in place)
+    return (float(place[0]), float(place[1])) if usable else None
 
 
 # Turn one durable scene card into a plain dictionary for the versioned canvas document.
@@ -73,6 +82,8 @@ def _card_to_dict(card: SceneCard) -> dict:
         card_dict["hidden"] = True
     if card.z:
         card_dict["z"] = card.z
+    if card.graph is not None:
+        card_dict["graph"] = list(card.graph)
     if card.file_id:
         card_dict["file_id"] = card.file_id
     if card.origin:
@@ -120,6 +131,7 @@ def _card_from_dict(record: dict) -> SceneCard | None:
         origin=record.get("origin"),
         members=tuple(str(name) for name in members) if isinstance(members, list) else None,
         collapsed=bool(record.get("collapsed", False)),
+        graph=_graph_place(record),
         extra=_unknown_fields(record),
     )
 
@@ -180,6 +192,7 @@ def _portal_card_to_record(card: SceneCard) -> dict[str, Any]:
     return {
         **card.extra,
         **({"hidden": True} if card.hidden else {}),
+        **({"graph": list(card.graph)} if card.graph is not None else {}),
         **({"z": card.z} if card.z else {}),
         "placement_id": card.placement_id,
         "x": card.x,
@@ -229,6 +242,7 @@ def _portal_card_from_record(record: Any) -> SceneCard | None:
         portal=_normalized_portal_metadata(record.get("portal")),
         hidden=bool(record.get("hidden", False)),
         z=_level(record),
+        graph=_graph_place(record),
         extra=_unknown_fields(record),
     )
 
@@ -264,6 +278,7 @@ def _relation_to_record(card: SceneCard) -> dict[str, Any]:
     return {
         **card.extra,
         **({"hidden": True} if card.hidden else {}),
+        **({"graph": list(card.graph)} if card.graph is not None else {}),
         "placement_id": card.placement_id,
         "label": card.label,
         "ends": list(card.ends or ()),
@@ -296,6 +311,7 @@ def _relation_from_record(record: Any) -> SceneCard | None:
         representation_id="relation",
         ends=ends,
         hidden=bool(record.get("hidden", False)),
+        graph=_graph_place(record),
         extra=_unknown_fields(record),
     )
 

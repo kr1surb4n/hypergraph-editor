@@ -73,26 +73,26 @@ def short_name(card: SceneCard) -> str:
     return name if len(name) <= 40 else name[:39] + "…"
 
 
+# Name something that a relation may join. A relation is named by its whole sentence.
+def name_of_end(end: str, known: dict[str, SceneCard]) -> str:
+    card = known.get(end)
+    if card is None:
+        return f"{end.removeprefix(FILE_ID_PREFIX)} (not found)"
+    if card.ends is None:
+        return short_name(card)
+    first, *others = [name_of_end(one, known) for one in card.ends]
+    return f"({first} — {card.label} → {', '.join(others)})"
+
+
 # Read the relations of one canvas as sentences.
 def statements_in(folder: Path, scene: Scene) -> list[Statement]:
     known = {card.placement_id: card for card in scene.cards}
-
-    # Name an end. A relation is named by its whole sentence.
-    def name_of(end: str) -> str:
-        card = known.get(end)
-        if card is None:
-            return f"{end.removeprefix(FILE_ID_PREFIX)} (not found)"
-        if card.ends is None:
-            return short_name(card)
-        first, *others = [name_of(one) for one in card.ends]
-        return f"({first} — {card.label} → {', '.join(others)})"
-
     found = []
     for card in scene.cards:
         if card.ends is None:
             continue
         ends = [address_of(folder, known[end]) if end in known else (Path(folder), end) for end in card.ends]
-        names = [name_of(end) for end in card.ends]
+        names = [name_of_end(end, known) for end in card.ends]
         found.append(Statement(card.placement_id, card.label, Path(folder), tuple(ends), tuple(names)))
     return found
 

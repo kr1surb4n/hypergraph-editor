@@ -113,7 +113,8 @@ class CanvasInput:
     def look_at(self, x: float, y: float) -> LookPoint | None:
         session = self.session
         card = session.scene.find_card(hit_test(session.scene, session.camera, x, y))
-        if card is None or card.kind != "portal":
+        # In the graph a portal is only a name.
+        if card is None or card.kind != "portal" or session.scene.perspective == "graph":
             return None
         projection = get_portal_projection(card)
         wx, wy = session.camera.screen_to_world(x, y)
