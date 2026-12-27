@@ -39,7 +39,7 @@ It is a **perspective editor**: each window shows one perspective, and several w
 8. **No node editor.** The canvas draws itself, so it never loses its shape.
 
 9. **Real files are locked.** Moving or deleting one must first be unlocked, on that one card. (Decided 2026-12-25; built 2026-12-27.)
-10. **One window shows one perspective.** This is a perspective editor. For several perspectives, like the views of a technical drawing, you open several windows and dock them side by side. Docking is the job of the window manager, never ours: no tabs, no split panes. (Decided 2026-12-28.)
+10. **One window shows one perspective.** This is a perspective editor. For several perspectives, like the views of a technical drawing, you open several windows and dock them side by side. Docking is the job of the window manager, never ours, so there are no split panes. Tabs are fine: a window with tabs still shows one perspective at a time. (Decided 2026-12-28.)
 
 ## Not part of this
 
