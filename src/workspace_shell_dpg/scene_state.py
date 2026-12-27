@@ -666,6 +666,69 @@ class SceneState:
         self._keep_levels(remembered)
         return True
 
+    # Take cards one group further out. A card that leaves the last group is put beside the frame.
+    def _leave_group(self, payload: dict) -> bool | CommandResult:
+        cards = self._targets(payload)
+        if not cards:
+            return False
+        remembered = self._levels()
+        chosen = {card.placement_id for card in cards}
+        left_any = False
+        for card in cards:
+            name, around = card.placement_id, self.scene.groups_around()
+            group = around.get(name)
+            # What sits in a group that was chosen too goes with that group.
+            if group is None or group.placement_id in chosen:
+                continue
+            left_any = True
+            x, y, w, _h = self.scene.bounds(group.placement_id)
+            mine = self.scene.bounds(name)
+            outer = around.get(group.placement_id)
+            if outer is not None:
+                outer.members = (*outer.members, name)
+            group.members = tuple(one for one in group.members if one != name)
+            if not group.members:
+                self._take_off({group.placement_id})
+            else:
+                place = (x + w + 40.0, mine[1])
+                # Inside an outer group every place is taken by its frame, so just go beside the inner one.
+                place = place if outer is not None else self.scene.free_spot(*place, *mine[2:])
+                self._shift(name, place[0] - mine[0], place[1] - mine[1])
+        if not left_any:
+            return refuse("This card is not in a group")
+        self._keep_levels(remembered)
+        return True
+
+    # Move one card and everything inside it.
+    def _shift(self, placement_id: str, dx: float, dy: float) -> None:
+        index = self.scene.index()
+        for name in self.scene.with_members([placement_id]):
+            index[name].x += dx
+            index[name].y += dy
+
+    # Put cards into a group that exists. Its frame grows around them.
+    def _join_group(self, payload: dict) -> bool | CommandResult:
+        cards, group = self._targets(payload), self.scene.find_card(payload.get("group_id"))
+        if not cards or group is None or group.members is None:
+            return False
+        chosen = [card for card in cards if card.ends is None and card is not group]
+        # A card that comes along inside another chosen group is not put in twice.
+        inside = {name for card in chosen for name in self.scene.with_members(card.members or ())}
+        if group.placement_id in inside:
+            return refuse("A group cannot be put into itself")
+        names = [
+            card.placement_id
+            for card in chosen
+            if card.placement_id not in inside and card.placement_id not in group.members
+        ]
+        if not names:
+            return refuse("Choose a group and at least one card that is not in it")
+        remembered = self._levels()
+        self._leave_groups(set(names))
+        group.members = (*group.members, *names)
+        self._keep_levels(remembered)
+        return True
+
     # Fold a group into one card, or open it again.
     def _set_collapsed(self, payload: dict) -> bool:
         card = self._target(payload, "group")
@@ -828,6 +891,8 @@ class SceneState:
         "set_hidden": _set_hidden,
         "change_level": _change_level,
         "group_placements": _group,
+        "leave_group": _leave_group,
+        "join_group": _join_group,
         "set_collapsed": _set_collapsed,
         "ungroup": _ungroup,
         "rename_file": _rename_file,

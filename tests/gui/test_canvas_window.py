@@ -182,3 +182,15 @@ def test_rectangle_select(shell):
     shell.key("ctrl+g")
     groups = shell.wait_for(lambda: (shell.saved() or {}).get("groups"), "the group")
     assert groups[0]["members"] == ["fs:alpha.txt", "fs:beta.md"]
+
+
+# A card leaves its group with the menu.
+def test_take_out_of_a_group(shell):
+    shell.click(*ALPHA)
+    shell._xdo("keydown", "ctrl")
+    shell.click(*BETA)
+    shell._xdo("keyup", "ctrl")
+    shell.key("ctrl+g")
+    shell.wait_for(lambda: (shell.saved() or {}).get("groups"), "the group")
+    shell.choose(*ALPHA, "Take out of “Group”")
+    shell.wait_for(lambda: shell.saved()["groups"][0]["members"] == ["fs:beta.md"], "the card to leave")

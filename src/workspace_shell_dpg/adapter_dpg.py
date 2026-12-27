@@ -25,6 +25,7 @@ from workspace_shell_dpg.menu import (
     copy_file_command,
     group_command,
     label_command,
+    leave_group_command,
     level_command,
     move_file_command,
     relate_command,
@@ -34,6 +35,7 @@ from workspace_shell_dpg.menu import (
     set_portal_target_command,
     to_edge_command,
     trash_file_command,
+    ungroup_command,
 )
 from workspace_shell_dpg.painter_dpg import Painter
 from workspace_shell_dpg.persistence import load_shell_canvas
@@ -170,6 +172,11 @@ class ShellWindow:
             self.act(session.redo if shift else session.undo)
         elif control and key == dpg.mvKey_Y:
             self.act(session.redo)
+        elif control and shift and key == dpg.mvKey_G and selected:
+            # The opposite of grouping: a group loses its frame, a card leaves its group.
+            only = session.scene.card_by_id(selected[0]) if len(selected) == 1 else None
+            is_group = only is not None and only.members is not None
+            self.act(lambda: session.run(ungroup_command(selected[0]) if is_group else leave_group_command(selected)))
         elif control and key == dpg.mvKey_G and selected:
             self.act(lambda: session.run(group_command(selected)))
         elif key == dpg.mvKey_Delete and len(selected) == 1 and selected[0] in session.scene.unlocked:
@@ -206,6 +213,8 @@ class ShellWindow:
             self.dialogs.show_menu(menu, lambda action: self.choose(action, None))
         elif request.kind == "card_menu":
             selected = session.scene.selected_ids()
+            around = session.scene.groups_around().get(request.card.placement_id)
+            chosen = [session.scene.card_by_id(name) for name in selected]
             menu = build_context_menu(
                 request.card,
                 session.registry,
@@ -213,6 +222,8 @@ class ShellWindow:
                 inside=request.inside,
                 relations=len(session.relation_list(request.card)),
                 unlocked=request.card.placement_id in session.scene.unlocked,
+                group=around.label if around is not None else None,
+                chosen_groups=[(card.placement_id, card.label) for card in chosen if card.members is not None],
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 

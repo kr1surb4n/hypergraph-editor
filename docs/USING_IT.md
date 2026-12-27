@@ -25,7 +25,7 @@ Arranging cards never changes your files. A real file changes only when you unlo
 |---|---|
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | undo / redo |
 | R | relate the selected cards |
-| Ctrl+G | group the selected cards |
+| Ctrl+G / Ctrl+Shift+G | group the selected cards / take them out of their group, or remove a group's frame |
 | Delete | remove notes, portals, links, relations and group frames; on one unlocked file, ask to move it to the trash. Locked files are refused |
 | ] / [ | move the selected cards up / down one level |
 | Shift+] / Shift+[ | put them on top of everything / below everything |
@@ -100,6 +100,9 @@ Every file and folder is **locked**. To change one:
 ![A group](pictures/4-group.png)
 
 Select two or more cards, press Ctrl+G. Drag the frame to move them together. Double-click its title to fold it into one card.
+
+- **Take one out:** right-click the card → *Take out of “…”*. It moves beside the frame.
+- **Put one in:** select the group and the card, right-click → *Put into “…”*.
 
 ## Saving
 

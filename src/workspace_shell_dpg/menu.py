@@ -250,6 +250,16 @@ def turn_relation_command(placement_id: str) -> Command:
     return _view_command("turn_relation", placement_id=placement_id)
 
 
+# Take cards out of the group around them.
+def leave_group_command(placement_ids: list[str]) -> Command:
+    return _view_command("leave_group", placement_ids=list(placement_ids))
+
+
+# Put cards into an existing group.
+def join_group_command(group_id: str, placement_ids: list[str]) -> Command:
+    return _view_command("join_group", group_id=group_id, placement_ids=list(placement_ids))
+
+
 # Build a command that changes a real file. The lock is checked for every one of them.
 def _file_command(name: str, /, **payload: Any) -> Command:
     return Command(name=name, scope=CommandScope.FILESYSTEM, reversible=True, payload=payload)
@@ -584,10 +594,16 @@ def _file_items(card: Any, placement_id: str | None, unlocked: bool) -> tuple[Me
 
 
 # Build the entries that act on all chosen cards at once.
-def _selection_items(selected: list[str]) -> tuple[MenuItem, ...]:
+def _selection_items(selected: list[str], groups: list[tuple[str, str]]) -> tuple[MenuItem, ...]:
     count = len(selected)
+    # With one group among them it is clear where the others can go.
+    join = []
+    if len(groups) == 1:
+        (group_id, label), others = groups[0], [name for name in selected if name != groups[0][0]]
+        join.append(_entry("join_group", f"Put into “{label}”", lambda: join_group_command(group_id, others)))
     return (
         _entry("relate", f"Relate {count} cards…", lambda: _request("relate", placement_ids=list(selected))),
+        *join,
         _entry("group", f"Group {count} cards", lambda: group_command(selected)),
         _entry("hide_selection", f"Hide {count} cards", lambda: hide_command(selected)),
         _entry("remove_selection", f"Remove {count} cards", lambda: remove_command(selected)),
@@ -684,6 +700,8 @@ def build_context_menu(
     inside: Any = None,
     relations: int = 0,
     unlocked: bool = False,
+    group: str | None = None,
+    chosen_groups: list[tuple[str, str]] | None = None,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -717,6 +735,9 @@ def build_context_menu(
         if relations:
             open_list = _entry("relations", f"Relations ({relations})…", lambda: _request("relations", placement_id=placement_id))
             action_items.append(open_list)
+        if group is not None:
+            leave = lambda: leave_group_command([placement_id])
+            action_items.append(_entry("leave_group", f"Take out of “{group}”", leave))
         action_items.append(_level_item(selected if selected and placement_id in selected else [placement_id]))
         action_items.extend(_take_away_items(_target_object(target), placement_id))
     action_items.append(_inspect_item(placement_id))
@@ -729,7 +750,7 @@ def build_context_menu(
         sections.append(MenuSection(id="inside", label=inside.label or "Inside the portal", items=(use,)))
     # With several cards chosen, what can be done with all of them comes first.
     if selected and len(selected) > 1:
-        sections.append(MenuSection(id="selection", label="Selection", items=_selection_items(selected)))
+        sections.append(MenuSection(id="selection", label="Selection", items=_selection_items(selected, chosen_groups or [])))
     # A choice of one look is no choice, so it is left out.
     if len(represent_as.items) > 1:
         sections.append(MenuSection(id="representations", label="Representations", items=(represent_as,)))

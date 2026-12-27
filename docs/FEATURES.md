@@ -69,7 +69,7 @@
 |---|---|---|---|
 | ✅ | Group cards, name, fold, open, ungroup | yes | giving a name is new |
 | ✅ | Groups inside groups | code | |
-| ⬜ | Take one card out of a group, or add one to it | yes | today: ungroup and group again |
+| ✅ | Take one card out of a group, or add one to it | yes | |
 | ✖ | Members cannot leave the box when dragged | yes | the frame grows around them instead |
 | ⬜ | A group with a canvas of its own that you can enter | – | |
 | ⬜ | A group that carries values (`${name}`) for what is inside | – | step 13 |
