@@ -10,6 +10,7 @@ from typing import Any
 
 from workspace_core.commands import Command, CommandResult
 from workspace_shell_dpg.portal_projection import normalized_portal_projection
+from workspace_shell_dpg.relations import relation_size
 from workspace_shell_dpg.scene import STUB_PORTAL_TARGET, Scene, SceneCard
 from workspace_shell_dpg.sources import (
     READ_ONLY,
@@ -164,6 +165,10 @@ class SceneState:
     def _apply_command(self, command: Command) -> bool | CommandResult:
         handler = self._HANDLERS.get(command.name)
         payload = command.payload if isinstance(command.payload, dict) else {}
+        # A relation from a folder above has one home, and only there can it be changed.
+        for card in self._targets(payload) or ():
+            if card.written_in is not None:
+                return refuse(f"This relation was written in “{Path(card.written_in).name}”. Go there to change it.")
         return handler(self, payload) if handler is not None else False
 
     # Find the card a payload talks about, optionally only of one kind.
@@ -187,16 +192,26 @@ class SceneState:
         if cards is None or dx is None or dy is None:
             return False
         index = self.scene.index()
+        # Where the word of a relation is depends on its cards, so note it before they move.
+        words = {card.placement_id: self.scene.bounds(card.placement_id) for card in cards if card.ends is not None}
         for name in self.scene.with_members([card.placement_id for card in cards]):
-            index[name].x += dx
-            index[name].y += dy
+            if name not in words:
+                index[name].x += dx
+                index[name].y += dy
+        # Then put the word exactly where it was dragged to.
+        for name, (x, y, _w, _h) in words.items():
+            now_x, now_y, _w, _h = self.scene.bounds(name)
+            index[name].x += x + dx - now_x
+            index[name].y += y + dy - now_y
         return True
 
     # Resize a card, never below the smallest size.
-    def _resize(self, payload: dict) -> bool:
+    def _resize(self, payload: dict) -> bool | CommandResult:
         card, w, h = self._target(payload), _number(payload, "w"), _number(payload, "h")
         if card is None or w is None or h is None:
             return False
+        if card.ends is not None:
+            return refuse("The word of a relation has its own size")
         card.w, card.h = max(w, MIN_CARD_W), max(h, MIN_CARD_H)
         return True
 
@@ -336,6 +351,65 @@ class SceneState:
         if not label:
             return refuse("A name cannot be empty")
         card.label = label
+        if card.ends is not None:
+            card.w, card.h = relation_size(label)
+        return True
+
+    # Join cards with a word or a short phrase.
+    def _add_relation(self, payload: dict) -> bool | CommandResult:
+        ends, label = payload.get("ends"), " ".join(str(payload.get("label") or "").split())
+        if not isinstance(ends, (list, tuple)) or not self._is_free(payload.get("placement_id")):
+            return False
+        cards = [self.scene.find_card(name) for name in dict.fromkeys(ends)]
+        if None in cards:
+            return False
+        if any(card.ends is not None for card in cards):
+            return refuse("A relation cannot point at another relation yet")
+        if len(cards) < 2:
+            return refuse("Choose at least two cards to relate (Ctrl+click adds a card)")
+        if not label:
+            return refuse("Say in a word or two how they belong together")
+        w, h = relation_size(label)
+        relation = SceneCard(
+            placement_id=str(payload["placement_id"]),
+            x=0.0,
+            y=0.0,
+            w=w,
+            h=h,
+            label=label,
+            kind="relation",
+            representation_id="relation",
+            ends=tuple(card.placement_id for card in cards),
+        )
+        self.scene.cards.append(relation)
+        relation.x, relation.y = self._room_for_word(relation)
+        return True
+
+    # Find how far the word of a new relation must step aside so that it covers nothing.
+    def _room_for_word(self, relation: SceneCard) -> tuple[float, float]:
+        x, y, w, h = self.scene.bounds(relation.placement_id)
+        taken = [
+            placed
+            for placed in self.scene.layout()
+            # An open group is only a frame, so a word may lie on it.
+            if placed.card is not relation and (placed.card.members is None or placed.card.collapsed)
+        ]
+        # Try the middle first, then further and further below, above, right and left of it.
+        steps = [(0.0, 0.0)]
+        for far in range(10, 210, 10):
+            steps += [(0.0, far), (0.0, -far), (far, 0.0), (-far, 0.0)]
+        for dx, dy in steps:
+            left, top = x + dx, y + dy
+            if not any(p.x < left + w and left < p.x + p.w and p.y < top + h and top < p.y + p.h for p in taken):
+                return (dx, dy)
+        return (0.0, 0.0)
+
+    # Make the next card the subject of a relation. With two cards this turns the arrow around.
+    def _turn_relation(self, payload: dict) -> bool:
+        card = self._target(payload, "relation")
+        if card is None:
+            return False
+        card.ends = (*card.ends[1:], card.ends[0])
         return True
 
     # Point a portal at a folder, or clear it when the path is empty.
@@ -376,8 +450,22 @@ class SceneState:
         remembered = self._levels()
         self.scene.cards[:] = [card for card in self.scene.cards if card.placement_id not in gone]
         self._leave_groups(gone)
+        self._leave_relations(set(remembered))
         self._keep_levels(remembered)
         return True
+
+    # Take removed cards out of the relations that joined them. A relation needs two ends to stay.
+    def _leave_relations(self, before: set[str]) -> None:
+        # Only what was just removed counts; an end whose file is missing may still come back.
+        gone = before - {card.placement_id for card in self.scene.cards}
+        kept = []
+        for card in self.scene.cards:
+            if card.ends is not None and gone & set(card.ends):
+                card.ends = tuple(name for name in card.ends if name not in gone)
+                if len(card.ends) < 2:
+                    continue
+            kept.append(card)
+        self.scene.cards[:] = kept
 
     # Remember which group every card is in and how high the card lies.
     def _levels(self) -> dict[str, tuple[str | None, int]]:
@@ -403,12 +491,16 @@ class SceneState:
         cards, by, edge = self._targets(payload), _number(payload, "by"), payload.get("edge")
         if not cards:
             return False
+        # A relation always lies with its cards, so it has no level to change.
+        cards = [card for card in cards if card.ends is None]
+        if not cards:
+            return refuse("A relation lies with the cards it joins. Move those up or down.")
         # A card inside another chosen group rises with that group, not twice.
         inside = {name for card in cards for name in self.scene.with_members(card.members or ())}
         chosen = [card for card in cards if card.placement_id not in inside]
         if edge in ("top", "bottom"):
             moving = set(self.scene.with_members([card.placement_id for card in chosen]))
-            seen = {placed.card.placement_id for placed in self.scene.layout()}
+            seen = {placed.card.placement_id for placed in self.scene.layout() if placed.card.ends is None}
             others = [self.scene.level(name) for name in seen - moving]
             mine = [self.scene.level(name) for name in moving]
             # Only step past the others when that is still needed.
@@ -452,6 +544,8 @@ class SceneState:
         cards, group_id = self._targets(payload), payload.get("group_id")
         if cards is None or not self._is_free(group_id):
             return False
+        # Relations follow their cards, so they are not grouped themselves.
+        cards = [card for card in cards if card.ends is None]
         names = [card.placement_id for card in cards]
         # A card that sits inside another chosen group comes along with that group.
         inside = {
@@ -507,6 +601,8 @@ class SceneState:
         "set_note_text": _set_note_text,
         "set_representation": _set_representation,
         "set_label": _set_label,
+        "add_relation": _add_relation,
+        "turn_relation": _turn_relation,
         "set_portal_target": _set_portal_target,
         "set_portal_projection": _set_portal_projection,
         "remove_placements": _remove,

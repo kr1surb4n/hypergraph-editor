@@ -240,6 +240,16 @@ def group_command(placement_ids: list[str], label: str = "Group", group_id: str 
     )
 
 
+# Say in words how cards belong together. The first card is the subject.
+def relate_command(placement_ids: list[str], label: str) -> Command:
+    return _view_command("add_relation", placement_id=f"relation:{uuid.uuid4().hex}", ends=list(placement_ids), label=label)
+
+
+# Make the next card the subject of a relation.
+def turn_relation_command(placement_id: str) -> Command:
+    return _view_command("turn_relation", placement_id=placement_id)
+
+
 # Fold a group up, or open it.
 def collapse_command(placement_id: str, collapsed: bool) -> Command:
     return _view_command("set_collapsed", placement_id=placement_id, collapsed=collapsed)

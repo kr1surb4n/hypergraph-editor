@@ -1,0 +1,143 @@
+# Named relations: what they say, and which ones from the folders above also hold here. No window code here.
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+
+from workspace_shell_dpg.persistence import CanvasFile
+from workspace_shell_dpg.scene import Scene, SceneCard
+from workspace_shell_dpg.sources import FILE_ID_PREFIX, source_folder
+from workspace_shell_dpg.text_layout import text_width
+
+# Letter size of the word on a relation, and the size of the label around it.
+WORD_SIZE = 12.0
+WORD_PAD = 8.0
+WORD_H = 20.0
+
+# Words offered for a new relation, taken from the plan of this project.
+COMMON_WORDS = ("implements", "depends on", "derived from", "explains", "see also")
+
+# A thing is known everywhere by the folder it lives in and its id there.
+Address = tuple[Path, str]
+
+
+@dataclass(frozen=True)
+class Statement:
+    # One relation as a sentence that is understood outside its own canvas.
+    relation_id: str
+    label: str
+    folder: Path
+    ends: tuple[Address, ...]
+    names: tuple[str, ...]
+
+    # Say the relation in words, and where it was written when that is elsewhere.
+    def sentence(self, seen_from: Path | None = None) -> str:
+        words = f"{self.names[0]} — {self.label} → {', '.join(self.names[1:])}"
+        return words if seen_from in (None, self.folder) else f"{words}  (from {self.folder.name or self.folder})"
+
+
+# Give the size of the label around a word.
+def relation_size(text: str) -> tuple[float, float]:
+    return (text_width(text, WORD_SIZE) + 2 * WORD_PAD, WORD_H)
+
+
+# Say what stands on a relation. One from above also says where it was written.
+def relation_text(card: SceneCard) -> str:
+    return card.label if card.written_in is None else f"{card.label} · from {Path(card.written_in).name or card.written_in}"
+
+
+# Find where a card really lives. A link counts as its original.
+def address_of(folder: Path, card: SceneCard) -> Address:
+    if card.proxy is not None:
+        return (source_folder(folder, card.proxy), str(card.proxy["element"]))
+    return (Path(folder), card.placement_id)
+
+
+# Give a card a short name for use in a sentence.
+def short_name(card: SceneCard) -> str:
+    # A note is known by its first words, everything else by its name.
+    first = (card.note_text or "").strip().split("\n")[0]
+    name = first if card.kind == "note" and first else card.label or card.source_path or card.placement_id
+    return name if len(name) <= 40 else name[:39] + "…"
+
+
+# Read the relations of one canvas as sentences.
+def statements_in(folder: Path, scene: Scene) -> list[Statement]:
+    known = {card.placement_id: card for card in scene.cards}
+    found = []
+    for card in scene.cards:
+        if card.ends is None:
+            continue
+        ends, names = [], []
+        for end in card.ends:
+            if end in known:
+                ends.append(address_of(folder, known[end]))
+                names.append(short_name(known[end]))
+            else:
+                ends.append((Path(folder), end))
+                names.append(f"{end.removeprefix(FILE_ID_PREFIX)} (not found)")
+        found.append(Statement(card.placement_id, card.label, Path(folder), tuple(ends), tuple(names)))
+    return found
+
+
+# List the folders above a folder, nearest first, and no further than the home folder.
+def _folders_above(folder: Path) -> list[Path]:
+    home, found = Path.home().resolve(), []
+    if folder == home:
+        return found
+    for parent in folder.parents:
+        found.append(parent)
+        if parent == home:
+            break
+    return found
+
+
+# Read the relations written in all folders above. An open canvas can be given to be used instead of its file.
+def statements_above(folder: Path, open_canvases: dict[Path, Scene] | None = None) -> list[Statement]:
+    found = []
+    for parent in _folders_above(Path(folder)):
+        scene = (open_canvases or {}).get(parent)
+        # A canvas that cannot be read simply has nothing to say here.
+        found += statements_in(parent, CanvasFile(parent).load().scene if scene is None else scene)
+    return found
+
+
+# Name a relation from above in a way that no card here can have.
+def inherited_id(entry: Statement) -> str:
+    return f"above:{entry.folder}:{entry.relation_id}"
+
+
+# Turn the relations from above that have all their ends on this canvas into cards.
+def inherited_relations(folder: Path, scene: Scene, above: list[Statement]) -> list[SceneCard]:
+    if not above:
+        return []
+    here: dict[Address, str] = {}
+    # The original counts before a link to it, when both are here.
+    for card in sorted(scene.cards, key=lambda card: card.proxy is not None):
+        if card.ends is None:
+            here.setdefault(address_of(folder, card), card.placement_id)
+    # Count what already joins the same cards, so that words do not cover each other.
+    joining = [frozenset(card.ends) for card in scene.cards if card.ends is not None]
+    found = []
+    for entry in above:
+        ends = tuple(dict.fromkeys(here[end] for end in entry.ends if end in here))
+        if len(ends) < 2 or any(end not in here for end in entry.ends):
+            continue
+        card = SceneCard(
+            placement_id=inherited_id(entry),
+            x=0.0,
+            y=joining.count(frozenset(ends)) * (WORD_H + 4.0),
+            w=0.0,
+            h=0.0,
+            label=entry.label,
+            kind="relation",
+            representation_id="relation",
+            ephemeral=True,
+            ends=ends,
+            written_in=str(entry.folder),
+        )
+        card.w, card.h = relation_size(relation_text(card))
+        joining.append(frozenset(ends))
+        found.append(card)
+    return found

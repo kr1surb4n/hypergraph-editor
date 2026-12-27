@@ -27,7 +27,7 @@ SUPPORTED_VERSIONS = (1, 2, 3, 4)
 # Fields of a card record this version understands; everything else is carried along untouched.
 _CARD_FIELDS = {
     "placement_id", "x", "y", "w", "h", "label", "kind", "representation_id", "note_text", "source_path",
-    "ephemeral", "hidden", "missing", "file_id", "origin", "members", "collapsed", "target", "mutability", "portal", "z",
+    "ephemeral", "hidden", "missing", "file_id", "origin", "members", "collapsed", "target", "mutability", "portal", "z", "ends",
 }
 
 
@@ -259,6 +259,47 @@ def _link_from_record(record: dict[str, Any]) -> SceneCard | None:
     return card
 
 
+# Turn a relation into a relations[] record. Its x and y say how far its word was dragged from the middle.
+def _relation_to_record(card: SceneCard) -> dict[str, Any]:
+    return {
+        **card.extra,
+        **({"hidden": True} if card.hidden else {}),
+        "placement_id": card.placement_id,
+        "label": card.label,
+        "ends": list(card.ends or ()),
+        "x": card.x,
+        "y": card.y,
+        "w": card.w,
+        "h": card.h,
+    }
+
+
+# Rebuild a relation from a relations[] record, or None when this version cannot use the record.
+def _relation_from_record(record: Any) -> SceneCard | None:
+    if not isinstance(record, dict) or not record.get("placement_id") or not isinstance(record.get("ends"), list):
+        return None
+    ends = tuple(dict.fromkeys(str(name) for name in record["ends"]))
+    if len(ends) < 2:
+        return None
+    try:
+        x, y, w, h = (_finite(record, key) for key in ("x", "y", "w", "h"))
+    except (TypeError, ValueError):
+        return None
+    return SceneCard(
+        placement_id=str(record["placement_id"]),
+        x=x,
+        y=y,
+        w=w,
+        h=h,
+        label=str(record.get("label") or ""),
+        kind="relation",
+        representation_id="relation",
+        ends=ends,
+        hidden=bool(record.get("hidden", False)),
+        extra=_unknown_fields(record),
+    )
+
+
 # Write a document into a sidecar folder in one step, so nobody ever sees half of it.
 def write_document(sidecar: Path, document: dict) -> None:
     target = sidecar / DOC_NAME
@@ -285,7 +326,8 @@ def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
     sidecar.mkdir(parents=True, exist_ok=True)
     # Split durable portal cards from normal durable cards so portals never enter cards[].
     links = [_link_to_record(card) for card in data.scene.durable_cards() if card.proxy is not None]
-    durable = [card for card in data.scene.durable_cards() if card.proxy is None]
+    relations = [_relation_to_record(card) for card in data.scene.durable_cards() if card.ends is not None]
+    durable = [card for card in data.scene.durable_cards() if card.proxy is None and card.ends is None]
     groups = [_card_to_dict(card) for card in durable if card.members is not None]
     card_records = [_card_to_dict(card) for card in durable if not _is_portal_card(card) and card.members is None]
     # Cards whose file is gone are written too, marked, so nothing is forgotten.
@@ -302,12 +344,13 @@ def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
         "groups": groups,
         # Records this version could not use go back exactly as they came.
         "proxies": [*links, *data.proxies],
+        "relations": [*relations, *data.relations],
     }
     write_document(sidecar, document)
 
 
 # Sections of the document this version understands.
-_SECTIONS = {"version", "canvas", "cards", "portals", "groups", "proxies"}
+_SECTIONS = {"version", "canvas", "cards", "portals", "groups", "proxies", "relations"}
 
 
 # Refuse NaN and infinity, which are not valid places on a canvas.
@@ -374,8 +417,17 @@ def load_shell_canvas(folder: Path) -> ShellCanvasData:
             proxies.append(record)
         else:
             scene.cards.append(card)
+    # Relations come last, because they join everything else. Unusable ones are kept aside.
+    unused: list[Any] = []
+    saved_relations = document.get("relations")
+    for record in saved_relations if isinstance(saved_relations, list) else []:
+        card = _relation_from_record(record)
+        if card is None or scene.find_card(card.placement_id) is not None:
+            unused.append(record)
+        else:
+            scene.cards.append(card)
     extra = {key: value for key, value in document.items() if key not in _SECTIONS}
-    return ShellCanvasData(canvas=canvas, scene=scene, portals=portals, proxies=proxies, extra=extra)
+    return ShellCanvasData(canvas=canvas, scene=scene, portals=portals, proxies=proxies, relations=unused, extra=extra)
 
 
 class CanvasFile:

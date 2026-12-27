@@ -46,8 +46,9 @@ def hit_test_resize_handle(
 
 # Select only the given card and clear selection on all other cards.
 def select_only(scene: Scene, placement_id: str | None) -> None:
-    for card in scene.cards:
+    for card in scene.everything():
         card.selected = (placement_id is not None and card.placement_id == placement_id)
+    scene.picked = [placement_id] if placement_id is not None else []
 
 
 # Add a card to the selection, or take it out when it was already chosen.
@@ -55,3 +56,7 @@ def toggle_selection(scene: Scene, placement_id: str) -> None:
     card = scene.find_card(placement_id)
     if card is not None:
         card.selected = not card.selected
+        # Remember when it was chosen; choosing it again later puts it last.
+        scene.picked = [name for name in scene.picked if name != placement_id]
+        if card.selected:
+            scene.picked.append(placement_id)

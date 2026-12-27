@@ -17,6 +17,7 @@ from workspace_shell_dpg.hittest import select_only
 from workspace_shell_dpg.menu import add_link_command, add_note_command
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
 from workspace_shell_dpg.persistence import CanvasFile
+from workspace_shell_dpg.relations import Statement, address_of, inherited_id, inherited_relations, statements_above, statements_in
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.scene import Scene, SceneCard
 from workspace_shell_dpg.scene_state import SceneState
@@ -73,12 +74,27 @@ class CanvasSession:
         self._data.scene = build_folder_scene(folder, self._data.scene)
         self.scene = self._data.scene
         refresh_links(folder, self.scene)
+        # Relations written in the folders above show here when all their ends are here.
+        self._above = statements_above(folder)
+        self._show_inherited()
+        self._joined = self._has_joins()
         if self._file.problem:
             self.message = self._file.problem
         self.history = History()
         self.dispatcher = Dispatcher(SceneState(self.scene, folder), history=self.history)
         self.camera = self._cameras.setdefault(folder, Camera())
         self._changed_at: float | None = None
+
+    # Work out which relations from above fit what is on this canvas now.
+    def _show_inherited(self) -> None:
+        chosen = {card.placement_id for card in self.scene.inherited if card.selected}
+        self.scene.inherited = inherited_relations(self.folder, self.scene, self._above)
+        for card in self.scene.inherited:
+            card.selected = card.placement_id in chosen
+
+    # Say whether anything here is tied to other canvases or could show on them.
+    def _has_joins(self) -> bool:
+        return any(card.proxy is not None or card.ends is not None for card in self.scene.cards)
 
     # ---- changing ----
 
@@ -99,9 +115,13 @@ class CanvasSession:
         if result.ok:
             self._changed_at = self.clock()
             self.message = ""
-            # A step through a link may have changed what portals show.
-            if any(card.proxy is not None for card in self.scene.cards):
+            if self._above:
+                self._show_inherited()
+            # A step with a link or a relation may have changed what portals show, also when it took the last one away.
+            joined = self._has_joins()
+            if joined or self._joined:
                 self._looks.clear()
+            self._joined = joined
         else:
             self.message = result.reason or "That did not work"
         return result
@@ -146,11 +166,42 @@ class CanvasSession:
         if original is None:
             self.message = "The original is not on this canvas any more"
             return True
-        select_only(self.scene, original.placement_id)
-        x, y, w, h = self.scene.bounds(original.placement_id)
+        self.look_at_card(original.placement_id, width, height)
+        return True
+
+    # Choose a card and put it in the middle of the screen.
+    def look_at_card(self, placement_id: str, width: float, height: float) -> None:
+        if placement_id not in {placed.card.placement_id for placed in self.scene.layout()}:
+            self.message = "It is not visible: it, or something it joins, is hidden, folded away or gone"
+            return
+        select_only(self.scene, placement_id)
+        x, y, w, h = self.scene.bounds(placement_id)
         self.camera.pan_x = width / 2 - (x + w / 2) * self.camera.zoom
         self.camera.pan_y = height / 2 - (y + h / 2) * self.camera.zoom
-        return True
+
+    # ---- relations ----
+
+    # List the relations of this canvas and those from above that touch it, or only those of one card.
+    def relation_list(self, card: SceneCard | None = None) -> list[Statement]:
+        if card is not None:
+            wanted = {address_of(self.folder, card)}
+        else:
+            wanted = {address_of(self.folder, other) for other in self.scene.cards if other.ends is None}
+        own = statements_in(self.folder, self.scene)
+        # Without a card, everything written here counts, also when its ends are gone.
+        own = own if card is None else [entry for entry in own if wanted & set(entry.ends)]
+        return own + [entry for entry in self._above if wanted & set(entry.ends)]
+
+    # Show a relation here, or go to the folder where it was written when it does not show here.
+    def show_relation(self, entry: Statement, width: float, height: float) -> None:
+        name = entry.relation_id
+        if entry.folder != self.folder:
+            above = inherited_id(entry)
+            if self.scene.find_card(above) is not None:
+                name = above
+            elif not self.enter(entry.folder):
+                return
+        self.look_at_card(name, width, height)
 
     # ---- saving ----
 
@@ -245,6 +296,8 @@ class CanvasSession:
         if folder not in self._looks:
             scene = build_folder_scene(folder, CanvasFile(folder).load().scene)
             refresh_links(folder, scene)
+            # This canvas may hold relations about that folder which are not saved yet.
+            scene.inherited = inherited_relations(folder, scene, statements_above(folder, {self.folder: self.scene}))
             self._looks[folder] = scene
         return self._looks[folder]
 

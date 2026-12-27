@@ -50,6 +50,10 @@ class SceneCard:
     hidden: bool = False
     # Name the cards inside a group; None for everything that is not a group.
     members: tuple[str, ...] | None = None
+    # Name the cards a relation joins, its subject first; None for everything that is not a relation.
+    ends: tuple[str, ...] | None = None
+    # Name the folder above in which this relation was written; None for relations written here.
+    written_in: str | None = None
     # Say whether a group is folded up into one card.
     collapsed: bool = False
     # Say where a linked card gets its data from; None for cards that live here.
@@ -69,6 +73,27 @@ def text_scale(kind: str, w: float, h: float, open_group: bool = False) -> float
     return _text_scale(_GROUP_BOX if open_group else _TEXT_BOXES.get(kind, _FILE_BOX), w, h)
 
 
+# Find where a line from the middle of a box to a point leaves the box, or None when the point is inside.
+def edge_point(box: tuple[float, float, float, float], x: float, y: float) -> tuple[float, float] | None:
+    left, top, w, h = box
+    mid_x, mid_y = left + w / 2, top + h / 2
+    # How many times the distance to the edge the point is away; the nearer edge decides.
+    reach = max(abs(x - mid_x) / max(w / 2, 1e-9), abs(y - mid_y) / max(h / 2, 1e-9))
+    return (mid_x + (x - mid_x) / reach, mid_y + (y - mid_y) / reach) if reach > 1 else None
+
+
+# Find the natural place for the word of a relation: in the middle of what it joins.
+def _between(boxes: list[tuple[float, float, float, float]]) -> tuple[float, float]:
+    points = [(x + w / 2, y + h / 2) for x, y, w, h in boxes]
+    if len(boxes) == 2:
+        # Between two cards the gap counts, or a big card would swallow the word.
+        edges = (edge_point(boxes[0], *points[1]), edge_point(boxes[1], *points[0]))
+        if None not in edges:
+            points = edges
+    count = max(1, len(points))
+    return (sum(x for x, _y in points) / count, sum(y for _x, y in points) / count)
+
+
 @dataclass(frozen=True)
 class Placed:
     # One visible card with the place it is drawn at right now.
@@ -85,6 +110,10 @@ class Scene:
     cards: list[SceneCard] = field(default_factory=list)
     # Keep saved cards whose file is gone, so their place comes back when the file does.
     parked: list[SceneCard] = field(default_factory=list)
+    # Hold relations written in folders above. They are shown here but never saved or changed here.
+    inherited: list[SceneCard] = field(default_factory=list)
+    # Remember in which order cards were chosen, because a relation starts at the first one.
+    picked: list[str] = field(default_factory=list, repr=False)
     _drag_preview: dict[str, tuple[float, float]] = field(default_factory=dict, init=False, repr=False)
     _resize_preview: dict[str, tuple[float, float]] = field(default_factory=dict, init=False, repr=False)
 
@@ -123,9 +152,12 @@ class Scene:
         return self._bounds(self.card_by_id(placement_id), self.index())
 
     # Work out one card's place, letting an open group wrap around its visible members.
-    def _bounds(self, card: SceneCard, index: dict[str, SceneCard]) -> tuple[float, float, float, float]:
+    # Without the preview, a running drag is left out.
+    def _bounds(self, card: SceneCard, index: dict[str, SceneCard], preview: bool = True) -> tuple[float, float, float, float]:
+        if card.ends is not None:
+            return self._relation_bounds(card, index, preview)
         if card.members is not None and not card.collapsed:
-            boxes = [self._bounds(index[name], index) for name in card.members if name in index and not index[name].hidden]
+            boxes = [self._bounds(index[name], index, preview) for name in card.members if name in index and not index[name].hidden]
             if boxes:
                 left = min(x for x, _y, _w, _h in boxes) - GROUP_PAD
                 top = min(y for _x, y, _w, _h in boxes) - GROUP_PAD
@@ -134,13 +166,30 @@ class Scene:
                 # A bigger group has a bigger name, so it needs a higher title.
                 title = GROUP_TITLE_H * _text_scale(_GROUP_INSIDE, right - left, bottom - top)
                 return (left, top - title, right - left, bottom - top + title)
-        dx, dy = self._drag_preview.get(card.placement_id, (0.0, 0.0))
-        dw, dh = self._resize_preview.get(card.placement_id, (0.0, 0.0))
+        dx, dy = self._drag_preview.get(card.placement_id, (0.0, 0.0)) if preview else (0.0, 0.0)
+        dw, dh = self._resize_preview.get(card.placement_id, (0.0, 0.0)) if preview else (0.0, 0.0)
         return (card.x + dx, card.y + dy, card.w + dw, card.h + dh)
+
+    # Work out where the word of a relation is. Its own x and y say how far it was dragged from the middle.
+    def _relation_bounds(self, card: SceneCard, index: dict[str, SceneCard], preview: bool) -> tuple[float, float, float, float]:
+        dragged = self._drag_preview.get(card.placement_id) if preview else None
+        # A word under the pointer moves with the pointer, whatever its cards do meanwhile.
+        boxes = [
+            self._bounds(index[name], index, preview and dragged is None)
+            for name in card.ends
+            if name in index and index[name].ends is None
+        ]
+        x, y = _between(boxes)
+        dx, dy = dragged or (0.0, 0.0)
+        return (x + card.x + dx - card.w / 2, y + card.y + dy - card.h / 2, card.w, card.h)
 
     # Map every placement id to its card, for quick lookups.
     def index(self) -> dict[str, SceneCard]:
-        return {card.placement_id: card for card in self.cards}
+        return {card.placement_id: card for card in self.everything()}
+
+    # List the cards of this canvas together with the relations shown from above.
+    def everything(self) -> list[SceneCard]:
+        return [*self.cards, *self.inherited]
 
     # Map the name of every grouped card to the group around it.
     def groups_around(self) -> dict[str, SceneCard]:
@@ -149,6 +198,9 @@ class Scene:
     # Add up a card's own level and the levels of the groups around it.
     def level(self, placement_id: str) -> int:
         around, card, total = self.groups_around(), self.find_card(placement_id), 0
+        # A relation lies with the highest thing it joins.
+        if card is not None and card.ends is not None:
+            return max((self.level(name) for name in card.ends if name != placement_id), default=0)
         # The limit stops a damaged save in which groups hold each other.
         for _step in range(100):
             if card is None:
@@ -165,7 +217,7 @@ class Scene:
         # Each entry is a level, a place within that level, and the card.
         visible: dict[str, tuple[int, int, SceneCard]] = {}
         for card in self.cards:
-            if card.hidden:
+            if card.hidden or card.ends is not None:
                 continue
             # Walk outwards through the groups; one folded or hidden group hides the card.
             depth, outer, shown, level = 0, group_of.get(card.placement_id), True, card.z
@@ -184,6 +236,14 @@ class Scene:
             if place < 0:
                 lowest = min([level, *(visible[name][0] for name in card.members if name in visible)])
                 visible[card.placement_id] = (lowest, place, card)
+        # A relation shows only when everything it joins does, just above the highest of its ends.
+        relations = [card for card in self.everything() if card.ends is not None and not card.hidden]
+        joined = {
+            card.placement_id: (max(visible[name][0] for name in card.ends), 1, card)
+            for card in relations
+            if card.ends and all(name in visible for name in card.ends)
+        }
+        visible |= joined
         # Sorting keeps the original order for cards that are otherwise equal.
         order = sorted(visible.values(), key=lambda entry: entry[:2])
         return [Placed(card, *self._bounds(card, index)) for _level, _place, card in order]
@@ -214,13 +274,15 @@ class Scene:
             add(name)
         return list(found)
 
-    # List the ids of the selected cards.
+    # List the ids of the selected cards in the order they were chosen.
     def selected_ids(self) -> list[str]:
-        return [card.placement_id for card in self.cards if card.selected]
+        order = {name: place for place, name in enumerate(self.picked)}
+        chosen = [card.placement_id for card in self.everything() if card.selected]
+        return sorted(chosen, key=lambda name: order.get(name, len(order)))
 
     # Find a card by its placement id, or return None when the placement is unknown.
     def find_card(self, placement_id: str) -> SceneCard | None:
-        for card in self.cards:
+        for card in self.everything():
             if card.placement_id == placement_id:
                 return card
         return None

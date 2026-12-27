@@ -170,7 +170,9 @@ def build_folder_scene(folder: Path, saved: Scene | None = None, include_hidden:
         if card.ephemeral or card.placement_id in used_ids:
             continue
         kept = copy.copy(card)
-        # Groups follow members that were renamed.
+        # Relations and groups follow files that were renamed.
+        if kept.ends is not None:
+            kept.ends = tuple(renamed.get(name, name) for name in kept.ends)
         if kept.members is not None:
             kept.members = tuple(renamed.get(name, name) for name in kept.members)
         result_cards.append(kept)
