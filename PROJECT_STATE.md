@@ -1,8 +1,8 @@
 # Where it stands — 2026-12-27
 
-**Part one (the foundation, slices A–D) is finished.** You can arrange, inspect, link, look into and group everything in a folder. Files are never changed.
+**Part one (the foundation, slices A–D) is finished.** You can arrange, inspect, link, look into and group everything in a folder.
 
-**Step 8 of part two, named relations, is finished too.**
+**Steps 8 and 9 of part two are finished too:** named relations, and changing real files on purpose.
 
 | Works | Proven by |
 |---|---|
@@ -15,7 +15,8 @@
 | Levels: which card lies on top | `test_levels.py`, `test_canvas_window.py` |
 | Relations: write, follow, search; shown in the folders below | `test_relations.py`, `test_relation_drawing.py`, `test_relations_window.py` |
 | Groups | `test_scene_layout.py`, `test_canvas_window.py` |
-| User files untouched | `test_house_rules.py` |
+| Real files: locked, unlocked per card, never overwritten, undo | `test_real_files.py`, `test_real_files_window.py` |
+| Everything else leaves user files untouched | `test_house_rules.py` |
 
 What is still missing: `docs/FEATURES.md`.
 
@@ -24,6 +25,8 @@ What is still missing: `docs/FEATURES.md`.
 - New files on disk appear after *Reload* (F5), not by themselves (step 10).
 - Between cards that touch, there is no room for the arrow; only the word shows. Move the cards apart.
 - Relations are read from the folders above up to the home folder, when a canvas is opened.
+- The trash works only for files on the same disk as the home folder; others are refused.
+- A very big file makes the window wait while it is copied.
 - A link does not follow an original that was renamed; it is marked "Source not found".
 - A group's title can be hidden behind cards that sit right above the group; raise the group (`]`) to see it.
 - Undo is per canvas and ends when you leave it.

@@ -4,7 +4,7 @@
 ./tasks.sh run ~/some/folder
 ```
 
-Your files are never changed. Everything you arrange is kept in `.canvas/shell_canvas.json` inside the folder.
+Arranging cards never changes your files. A real file changes only when you unlock its card and choose to (see *Real files*). Everything you arrange is kept in `.canvas/shell_canvas.json` inside the folder.
 
 ## Mouse
 
@@ -25,7 +25,7 @@ Your files are never changed. Everything you arrange is kept in `.canvas/shell_c
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | undo / redo |
 | R | relate the selected cards |
 | Ctrl+G | group the selected cards |
-| Delete | remove notes, portals, links, relations and group frames (files are refused; hide them instead) |
+| Delete | remove notes, portals, links, relations and group frames; on one unlocked file, ask to move it to the trash. Locked files are refused |
 | ] / [ | move the selected cards up / down one level |
 | Shift+] / Shift+[ | put them on top of everything / below everything |
 | Home / F5 / Esc | fit everything / read the folder again / close and deselect |
@@ -69,6 +69,21 @@ A relation says in words how cards belong together: `water.py` *implements* `pla
 - **A relation also shows in the folders below**, when everything it joins is there. It is paler and says "from …". It can only be changed where it was written; its menu takes you there.
 - To relate things in another folder, bring them here first: *Use on this canvas* (see links).
 - Removing a card removes its relations too. Undo brings both back.
+
+## Real files
+
+Every file and folder is **locked**. To change one:
+
+1. Right-click its card → **Unlock for changes**. It gets an orange frame.
+2. Right-click it again: *Rename on disk…*, *Move to folder…* or *Move to trash…*.
+3. Changed your mind? **Ctrl+Z** takes it back, until you leave or reload this canvas.
+
+- Only that one card is unlocked. It locks itself again when you leave or reload the canvas.
+- Nothing is ever overwritten or erased. A taken name is refused, and *Move to trash* uses the trash of your desktop.
+- A renamed file keeps its place, group and relations. A file that leaves the folder takes its card and relations along.
+- *Copy file…* works without unlocking.
+- Every change is listed in `.canvas/file_changes.log`.
+- Links to the file on **other** canvases do not follow a new name or place; they say "Source not found".
 
 ## Groups
 

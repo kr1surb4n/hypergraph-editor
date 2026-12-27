@@ -23,7 +23,7 @@ Each step must work in the real window before the next one starts.
 | Step | What you can do after it | Decide first |
 |---|---|---|
 | 8. Named relations ✅ 2026-12-27 | say "this *implements* that", follow it, search it (two or more ends) | decided: yes, relations also show in the folders below |
-| 9. File operations | really move, copy, link and delete files | decided 2026-12-25: every file is locked; you unlock the one card you want to work on |
+| 9. File operations ✅ 2026-12-27 | really move, copy, link and delete files | decided 2026-12-25: every file is locked; you unlock the one card you want to work on |
 | 10. Watching the disk | see new files without pressing reload | |
 
 ## Part three — the hypergraph
