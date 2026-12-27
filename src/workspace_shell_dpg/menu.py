@@ -250,6 +250,31 @@ def turn_relation_command(placement_id: str) -> Command:
     return _view_command("turn_relation", placement_id=placement_id)
 
 
+# Build a command that changes a real file. The lock is checked for every one of them.
+def _file_command(name: str, /, **payload: Any) -> Command:
+    return Command(name=name, scope=CommandScope.FILESYSTEM, reversible=True, payload=payload)
+
+
+# Give a real file another name.
+def rename_file_command(placement_id: str, name: str) -> Command:
+    return _file_command("rename_file", placement_id=placement_id, name=name)
+
+
+# Move a real file into another folder.
+def move_file_command(placement_id: str, folder: str) -> Command:
+    return _file_command("move_file", placement_id=placement_id, folder=folder)
+
+
+# Put a real file in the trash.
+def trash_file_command(placement_id: str) -> Command:
+    return _file_command("trash_file", placement_id=placement_id)
+
+
+# Copy a real file to a folder or a new name.
+def copy_file_command(placement_id: str, target: str) -> Command:
+    return _file_command("copy_file", placement_id=placement_id, target=target)
+
+
 # Fold a group up, or open it.
 def collapse_command(placement_id: str, collapsed: bool) -> Command:
     return _view_command("set_collapsed", placement_id=placement_id, collapsed=collapsed)
@@ -536,6 +561,28 @@ def _take_away_items(card: Any, placement_id: str) -> list[MenuItem]:
     return items
 
 
+# Build the entries that touch the real file. The risky ones appear only when the card is unlocked.
+def _file_items(card: Any, placement_id: str | None, unlocked: bool) -> tuple[MenuItem, ...]:
+    kind = getattr(card, "kind", None)
+    if kind not in ("file", "folder") or not getattr(card, "source_path", None) or getattr(card, "proxy", None) is not None:
+        return ()
+
+    # Build one entry that asks the window to do something with this card.
+    def ask(name: str, label: str) -> MenuItem:
+        return _entry(name, label, lambda: _request(name, placement_id=placement_id))
+
+    items = [ask("ask_copy_file", "Copy file…")] if kind == "file" else []
+    if not unlocked:
+        return (*items, ask("unlock", "Unlock for changes"))
+    return (
+        *items,
+        ask("ask_rename_file", "Rename on disk…"),
+        ask("ask_move_file", "Move to folder…"),
+        ask("ask_trash_file", "Move to trash…"),
+        ask("lock", "Lock again"),
+    )
+
+
 # Build the entries that act on all chosen cards at once.
 def _selection_items(selected: list[str]) -> tuple[MenuItem, ...]:
     count = len(selected)
@@ -636,6 +683,7 @@ def build_context_menu(
     selected: list[str] | None = None,
     inside: Any = None,
     relations: int = 0,
+    unlocked: bool = False,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -674,6 +722,7 @@ def build_context_menu(
     action_items.append(_inspect_item(placement_id))
 
     sections = []
+    file_items = _file_items(_target_object(target), placement_id, unlocked)
     # The thing pointed at inside an open portal can be brought here as a link.
     if inside is not None:
         use = _entry("use_here", "Use on this canvas", lambda: _request("use_here", placement_id=inside.placement_id))
@@ -685,4 +734,6 @@ def build_context_menu(
     if len(represent_as.items) > 1:
         sections.append(MenuSection(id="representations", label="Representations", items=(represent_as,)))
     sections.append(MenuSection(id="actions", label="Actions", items=tuple(action_items)))
+    if file_items:
+        sections.append(MenuSection(id="file", label="File on disk", items=file_items))
     return MenuModel(target_id=placement_id, sections=tuple(sections))

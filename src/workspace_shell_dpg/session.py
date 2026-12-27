@@ -8,7 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
 
-from workspace_core.commands import Command, CommandResult
+from workspace_core.commands import Command, CommandResult, CommandScope
 from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
 from workspace_shell_dpg.camera import Camera
@@ -108,18 +108,44 @@ class CanvasSession:
 
     # Run one command. A refusal leaves its reason in the message.
     def run(self, command: Command) -> CommandResult:
+        if command.scope == CommandScope.FILESYSTEM:
+            return self._change_file(command)
         return self._after(self.dispatcher.dispatch(command))
+
+    # Run a command that changes a real file, save at once, and say what happened.
+    def _change_file(self, command: Command) -> CommandResult:
+        card = self.scene.find_card(command.payload.get("placement_id"))
+        name = card.source_path if card is not None else None
+        path = self.folder / name if name else None
+        # A folder we came through is the way back, so it must not move away.
+        if command.name != "copy_file" and path and any(path in (p.folder, *p.folder.parents) for p in self.trail):
+            return self._refuse("The trail at the top leads through this folder, so it cannot be changed now")
+        result = self._after(self.dispatcher.dispatch(command), files_may_differ=True)
+        if result.ok:
+            self.flush()
+            done = {"rename_file": "Renamed", "move_file": "Moved", "trash_file": "In the trash:", "copy_file": "Copied"}
+            self.message = self.message or f"{done[command.name]} “{name}”. Ctrl+Z takes it back."
+        return result
+
+    # Allow or forbid changing the real file behind a card, until this canvas is left or read again.
+    def set_unlocked(self, card: SceneCard, unlocked: bool) -> None:
+        if unlocked:
+            self.scene.unlocked.add(card.placement_id)
+            self.message = f"“{card.label}” can be changed now. It locks itself when you leave or reload this canvas."
+        else:
+            self.scene.unlocked.discard(card.placement_id)
+            self.message = f"“{card.label}” is locked"
 
     # Take back the last step.
     def undo(self) -> CommandResult:
-        return self._after(self.dispatcher.undo())
+        return self._after(self.dispatcher.undo(), files_may_differ=True)
 
     # Bring back the last undone step.
     def redo(self) -> CommandResult:
-        return self._after(self.dispatcher.redo())
+        return self._after(self.dispatcher.redo(), files_may_differ=True)
 
     # Note that something changed, or why it did not.
-    def _after(self, result: CommandResult) -> CommandResult:
+    def _after(self, result: CommandResult, files_may_differ: bool = False) -> CommandResult:
         if result.ok:
             self._changed_at = self.clock()
             self.message = ""
@@ -127,7 +153,8 @@ class CanvasSession:
                 self._show_inherited()
             # A step with a link or a relation may have changed what portals show, also when it took the last one away.
             joined = self._has_joins()
-            if joined or self._joined:
+            # So may a change of real files, and taking one back.
+            if joined or self._joined or files_may_differ:
                 self._looks.clear()
             self._joined = joined
         else:

@@ -7,8 +7,8 @@ from typing import Any, Callable
 
 from workspace_core.commands import Command, CommandScope
 
-# Only changes inside the program can be taken back; files and outside effects cannot.
-_UNDOABLE_SCOPES = {CommandScope.VIEW_LOCAL, CommandScope.SHARED_DATA}
+# Outside effects can never be taken back. A file change can, when its command says so.
+_UNDOABLE_SCOPES = {CommandScope.VIEW_LOCAL, CommandScope.SHARED_DATA, CommandScope.FILESYSTEM}
 
 # How many steps back a session remembers.
 MAX_STEPS = 200

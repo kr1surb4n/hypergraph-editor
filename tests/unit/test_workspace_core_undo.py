@@ -113,10 +113,18 @@ def test_failed_command_changes_nothing():
     assert not dispatcher.undo().ok
 
 
-# Effects outside the program are never offered as undoable.
-def test_filesystem_commands_are_not_undoable():
+# A state that knows no file lock never lets a file command through.
+def test_file_commands_need_a_state_with_a_lock():
     dispatcher, state = fresh()
-    dispatcher.dispatch(add(3, scope=CommandScope.FILESYSTEM))
+    result = dispatcher.dispatch(add(3, scope=CommandScope.FILESYSTEM))
+    assert not result.ok and "locked" in result.reason
+    assert state.value == 0
+
+
+# Effects outside the program and its files are never offered as undoable.
+def test_outside_effects_are_not_undoable():
+    dispatcher, state = fresh()
+    dispatcher.dispatch(add(3, scope=CommandScope.EXTERNAL_SIDE_EFFECT))
     assert not dispatcher.undo().ok
     assert state.value == 3
 

@@ -88,7 +88,7 @@ def test_undo_and_redo_with_the_keyboard(shell):
 def test_delete_key(shell):
     shell.click(*ALPHA)
     shell.key("Delete")
-    shell.wait_for(lambda: shell.sees("never deleted"), "the reason")
+    shell.wait_for(lambda: shell.sees("locked"), "the reason")
     assert (shell.folder / "alpha.txt").exists()
     shell.choose(500, 400, "Add note")
     shell.press("Save")

@@ -4,15 +4,19 @@ from __future__ import annotations
 
 import copy
 import math
+import os
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
 from workspace_core.commands import Command, CommandResult
+from workspace_shell_dpg.files import FileStep, bad_name, explain, write_log
 from workspace_shell_dpg.portal_projection import normalized_portal_projection
 from workspace_shell_dpg.relations import relation_size
 from workspace_shell_dpg.scene import STUB_PORTAL_TARGET, Scene, SceneCard
+from workspace_shell_dpg.persistence import SIDECAR_DIR
 from workspace_shell_dpg.sources import (
+    FILE_ID_PREFIX,
     READ_ONLY,
     READ_ONLY_REASON,
     READ_WRITE,
@@ -72,8 +76,8 @@ class SceneChange:
     cards: dict[str, tuple[SceneCard | None, SceneCard | None]] = field(default_factory=dict)
     # The order of all cards before and after.
     order: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
-    # What was changed on other canvases through links.
-    edits: tuple[SourceEdit, ...] = ()
+    # What was changed outside this canvas: notes behind links, and real files.
+    edits: tuple[SourceEdit | FileStep, ...] = ()
 
 
 class SceneState:
@@ -81,13 +85,22 @@ class SceneState:
     def __init__(self, scene: Scene, folder: Path | None = None):
         self.scene = scene
         self.folder = folder
-        self._edits: tuple[SourceEdit, ...] = ()
+        self._edits: tuple[SourceEdit | FileStep, ...] = ()
 
     # Let a command change data on another canvas only through a link that allows it.
     def can_write_shared_data(self, command: Command) -> bool:
         payload = command.payload if isinstance(command.payload, dict) else {}
         card = self._target(payload)
         return card is None or card.proxy is None or may_edit_source(card)
+
+    # Say why a real file may not be changed, or None when it may.
+    def file_lock_reason(self, command: Command) -> str | None:
+        payload = command.payload if isinstance(command.payload, dict) else {}
+        card = self._target(payload)
+        # Copying leaves the file as it is. What does not exist is refused later, with its own reason.
+        if command.name == "copy_file" or card is None or card.placement_id in self.scene.unlocked:
+            return None
+        return f"“{card.label}” is locked. Right-click it and choose Unlock for changes."
 
     # ---- remembering and taking back ----
 
@@ -130,7 +143,10 @@ class SceneState:
     def _replay(self, change: SceneChange, side: int) -> CommandResult:
         # Other canvases first: when an original cannot be put back, nothing here changes either.
         for edit in change.edits if side else reversed(change.edits):
-            reason = write_source_note(self.folder, edit, backwards=side == 0)
+            if isinstance(edit, FileStep):
+                reason = self._replay_file(edit, side)
+            else:
+                reason = write_source_note(self.folder, edit, backwards=side == 0)
             if reason is not None:
                 return refuse(reason)
         wanted = {card.placement_id: card for card in self.scene.cards}
@@ -144,6 +160,25 @@ class SceneState:
         if self.folder is not None:
             refresh_links(self.folder, self.scene)
         return CommandResult(ok=True)
+
+    # Take a file change back (0) or make it again (1). Give back the reason when it was not done.
+    def _replay_file(self, step: FileStep, side: int) -> str | None:
+        if side and step.kind != "copied" and step.card not in self.scene.unlocked:
+            return f"“{step.source.name}” is locked again. Unlock it first."
+        try:
+            step.do() if side else step.undo()
+        except OSError as error:
+            return explain(error)
+        self._pass_lock_on(step, side)
+        write_log(self.folder, step.words() if side else f"undone: {step.words()}")
+        return None
+
+    # An unlocked card stays unlocked under its other name.
+    def _pass_lock_on(self, step: FileStep, side: int) -> None:
+        old, new = (step.card, step.card_after) if side else (step.card_after, step.card)
+        if step.card_after is not None and old in self.scene.unlocked:
+            self.scene.unlocked.discard(old)
+            self.scene.unlocked.add(new)
 
     # Make the scene hold exactly these cards, reusing the live card objects where possible.
     def _become(self, wanted: dict[str, SceneCard], order: tuple[str, ...]) -> None:
@@ -445,14 +480,17 @@ class SceneState:
         if cards is None:
             return False
         if any(card.kind in ("file", "folder") and card.proxy is None for card in cards):
-            return refuse("Files are never deleted here. Use Hide to take one off the canvas.")
-        gone = {card.placement_id for card in cards}
+            return refuse("Files are locked. Hide the card, or right-click it to unlock its file.")
+        self._take_off({card.placement_id for card in cards})
+        return True
+
+    # Take cards off the canvas and out of everything that mentions them.
+    def _take_off(self, gone: set[str]) -> None:
         remembered = self._levels()
         self.scene.cards[:] = [card for card in self.scene.cards if card.placement_id not in gone]
         self._leave_groups(gone)
         self._leave_relations(set(remembered))
         self._keep_levels(remembered)
-        return True
 
     # Take removed cards out of the relations that joined them. A relation needs two ends to stay.
     def _leave_relations(self, before: set[str]) -> None:
@@ -590,6 +628,131 @@ class SceneState:
             return False
         return self._remove({"placement_ids": [payload["placement_id"]]})
 
+    # ---- real files ----
+
+    # Find the card and the path of a file that is about to change, or the reason why it cannot.
+    def _file_of(self, payload: dict) -> tuple[SceneCard, Path] | CommandResult:
+        card = self._target(payload)
+        if card is None or self.folder is None or card.kind not in ("file", "folder") or not card.source_path:
+            return refuse("There is no file behind this card")
+        if card.proxy is not None:
+            return refuse("This file lives in another folder. Go to the source to change it.")
+        path = Path(self.folder) / card.source_path
+        if not os.path.lexists(path):
+            return refuse(f"“{card.source_path}” is not there any more. Reload to see what is.")
+        return card, path
+
+    # Change the file last, after the cards: when it fails, the dispatcher puts the cards back.
+    def _do_file_step(self, step: FileStep) -> CommandResult:
+        if step.target is not None and os.path.lexists(step.target):
+            return refuse(f"There is already something called “{step.target.name}”. Nothing was changed.")
+        try:
+            step.do()
+        except OSError as error:
+            return refuse(explain(error))
+        self._edits = (step,)
+        self._pass_lock_on(step, 1)
+        write_log(self.folder, step.words())
+        refresh_links(self.folder, self.scene)
+        return CommandResult(ok=True)
+
+    # Give a file another name. Its card, groups and relations go on as before.
+    def _rename_file(self, payload: dict) -> CommandResult:
+        found, name = self._file_of(payload), str(payload.get("name") or "").strip()
+        if isinstance(found, CommandResult):
+            return found
+        reason = bad_name(name)
+        if reason is not None:
+            return refuse(reason)
+        card, source = found
+        old, new = card.placement_id, f"{FILE_ID_PREFIX}{name}"
+        target = source.with_name(name)
+        if os.path.lexists(target) or not self._is_free(new):
+            return refuse(f"There is already something called “{name}”. Nothing was changed.")
+        # A name the user gave the card stays; the file's own name follows the file.
+        if card.label == card.source_path:
+            card.label = name
+        self._follow_folder(card.source_path, name)
+        card.placement_id, card.source_path = new, name
+        for other in self.scene.cards:
+            if other.members is not None:
+                other.members = tuple(new if one == old else one for one in other.members)
+            if other.ends is not None:
+                other.ends = tuple(new if one == old else one for one in other.ends)
+        return self._do_file_step(FileStep("renamed", old, source, target, card_after=new))
+
+    # Put a file into another folder. Its card leaves this canvas.
+    def _move_file(self, payload: dict) -> CommandResult:
+        found, wanted = self._file_of(payload), str(payload.get("folder") or "").strip()
+        if isinstance(found, CommandResult):
+            return found
+        card, source = found
+        place = (Path(self.folder) / Path(wanted).expanduser()).resolve()
+        if not wanted or not place.is_dir() or SIDECAR_DIR in place.parts:
+            return refuse(f"This is not a folder: “{wanted}”")
+        if place == Path(self.folder).resolve():
+            return refuse("The file is in this folder already")
+        if source.resolve() in (place, *place.parents):
+            return refuse("A folder cannot be moved into itself")
+        self._follow_folder(card.source_path, os.path.relpath(place / source.name, Path(self.folder).resolve()))
+        self._take_off({card.placement_id})
+        return self._do_file_step(FileStep("moved", card.placement_id, source, place / source.name))
+
+    # Put a file in the desktop's trash.
+    def _trash_file(self, payload: dict) -> CommandResult:
+        found = self._file_of(payload)
+        if isinstance(found, CommandResult):
+            return found
+        card, source = found
+        self._take_off({card.placement_id})
+        return self._do_file_step(FileStep("trashed", card.placement_id, source))
+
+    # Copy a file to a folder or a new name. A copy in this folder gets its own card.
+    def _copy_file(self, payload: dict) -> CommandResult:
+        found, wanted = self._file_of(payload), str(payload.get("target") or "").strip()
+        if isinstance(found, CommandResult):
+            return found
+        card, source = found
+        if card.kind != "file":
+            return refuse("Folders cannot be copied yet")
+        target = Path(os.path.normpath(Path(self.folder) / Path(wanted).expanduser()))
+        if not wanted or "\0" in wanted:
+            return refuse("Say where the copy should go")
+        if target.is_dir():
+            target = target / source.name
+        reason = bad_name(target.name)
+        if reason is not None:
+            return refuse(reason)
+        if not target.parent.is_dir() or SIDECAR_DIR in target.parts:
+            return refuse(f"This folder does not exist: “{target.parent}”")
+        if target.parent.resolve() == Path(self.folder).resolve():
+            name = f"{FILE_ID_PREFIX}{target.name}"
+            if not self._is_free(name):
+                return refuse(f"There is already something called “{target.name}”. Nothing was changed.")
+            x, y = self.scene.free_spot(card.x + card.w + 40.0, card.y, card.w, card.h)
+            look = card.representation_id
+            self.scene.cards.append(
+                SceneCard(name, x, y, card.w, card.h, target.name, "file", representation_id=look, source_path=target.name)
+            )
+        return self._do_file_step(FileStep("copied", card.placement_id, source, target))
+
+    # Let portals and links on this canvas follow a folder to its new path.
+    def _follow_folder(self, old: str, new: str) -> None:
+        # Give the new form of a path that lies in the folder, or None for all others.
+        def moved(path: Any) -> str | None:
+            parts = Path(os.path.normpath(str(path))).parts if path else ()
+            return str(Path(new, *parts[1:])) if parts[:1] == (old,) else None
+
+        # New dictionaries every time, because remembered steps still hold the old ones.
+        for card in self.scene.cards:
+            target = card.portal.get("target") if isinstance(card.portal, dict) else None
+            path = moved(target.get("path")) if isinstance(target, dict) else None
+            if path is not None:
+                card.portal = {**card.portal, "target": {**target, "path": path}}
+            canvas = moved(card.proxy["canvas"]) if card.proxy is not None else None
+            if canvas is not None:
+                card.proxy = {**card.proxy, "canvas": canvas}
+
     # Which handler serves which command.
     _HANDLERS = {
         "move_placement": _move,
@@ -611,4 +774,8 @@ class SceneState:
         "group_placements": _group,
         "set_collapsed": _set_collapsed,
         "ungroup": _ungroup,
+        "rename_file": _rename_file,
+        "move_file": _move_file,
+        "trash_file": _trash_file,
+        "copy_file": _copy_file,
     }

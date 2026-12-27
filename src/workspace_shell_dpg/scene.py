@@ -114,6 +114,8 @@ class Scene:
     inherited: list[SceneCard] = field(default_factory=list)
     # Remember in which order cards were chosen, because a relation starts at the first one.
     picked: list[str] = field(default_factory=list, repr=False)
+    # Name the cards whose real files may be changed. Never saved, so every canvas opens locked.
+    unlocked: set[str] = field(default_factory=set)
     _drag_preview: dict[str, tuple[float, float]] = field(default_factory=dict, init=False, repr=False)
     _resize_preview: dict[str, tuple[float, float]] = field(default_factory=dict, init=False, repr=False)
 

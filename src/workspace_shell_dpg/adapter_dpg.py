@@ -22,14 +22,18 @@ from workspace_shell_dpg.menu import (
     build_canvas_menu,
     build_context_menu,
     build_relation_menu,
+    copy_file_command,
     group_command,
     label_command,
     level_command,
+    move_file_command,
     relate_command,
     remove_command,
+    rename_file_command,
     set_note_text_command,
     set_portal_target_command,
     to_edge_command,
+    trash_file_command,
 )
 from workspace_shell_dpg.painter_dpg import Painter
 from workspace_shell_dpg.persistence import load_shell_canvas
@@ -167,6 +171,8 @@ class ShellWindow:
             self.act(session.redo)
         elif control and key == dpg.mvKey_G and selected:
             self.act(lambda: session.run(group_command(selected)))
+        elif key == dpg.mvKey_Delete and len(selected) == 1 and selected[0] in session.scene.unlocked:
+            self.act(lambda: self.ask_trash_file(session.scene.card_by_id(selected[0])))
         elif key == dpg.mvKey_Delete and selected:
             self.act(lambda: session.run(remove_command(selected)))
         elif key in (dpg.mvKey_Close_Brace, dpg.mvKey_Open_Brace):
@@ -199,7 +205,14 @@ class ShellWindow:
             self.dialogs.show_menu(menu, lambda action: self.choose(action, None))
         elif request.kind == "card_menu":
             selected = session.scene.selected_ids()
-            menu = build_context_menu(request.card, session.registry, selected=selected, inside=request.inside, relations=len(session.relation_list(request.card)))
+            menu = build_context_menu(
+                request.card,
+                session.registry,
+                selected=selected,
+                inside=request.inside,
+                relations=len(session.relation_list(request.card)),
+                unlocked=request.card.placement_id in session.scene.unlocked,
+            )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 
     # Run a chosen menu entry: requests are for the window, everything else is a command.
@@ -215,6 +228,12 @@ class ShellWindow:
             "use_here": lambda: self.use_here(card, asked),
             "make_real_copy": lambda: self.session.make_real_copy(card),
             "go_to_source": lambda: self.session.go_to_source(card, *self.canvas_size()),
+            "unlock": lambda: self.session.set_unlocked(card, True),
+            "lock": lambda: self.session.set_unlocked(card, False),
+            "ask_rename_file": lambda: self.ask_rename_file(card),
+            "ask_move_file": lambda: self.ask_move_file(card),
+            "ask_copy_file": lambda: self.ask_copy_file(card),
+            "ask_trash_file": lambda: self.ask_trash_file(card),
             "relate": self.ask_relation,
             "relations": lambda: self.list_relations(card),
             "go_to_card": lambda: self.session.look_at_card(command.payload["placement_id"], *self.canvas_size()),
@@ -268,6 +287,58 @@ class ShellWindow:
             browse_from=folder,
             browsed=lambda chosen: os.path.relpath(chosen, folder),
         )
+
+    # List the folders on this canvas, and the one above, as places to put a file.
+    def _folders_to_offer(self, card: SceneCard) -> list[str]:
+        folders = [
+            other.source_path
+            for other in self.session.scene.cards
+            if other.kind == "folder" and other.proxy is None and other.source_path and other is not card
+        ]
+        return ["..", *folders][:9]
+
+    # Ask for a new name of the real file.
+    def ask_rename_file(self, card: SceneCard) -> None:
+        name = card.placement_id
+        accept = lambda text: self.act(lambda: self.session.run(rename_file_command(name, text)))
+        self.dialogs.ask_text(f"Rename “{card.source_path}” on disk", card.source_path, accept)
+
+    # Ask for the folder a real file should move to.
+    def ask_move_file(self, card: SceneCard) -> None:
+        folder, name = self.session.folder, card.placement_id
+        self.dialogs.ask_text(
+            f"Move “{card.source_path}” to which folder?  (.. is the folder above)",
+            "",
+            lambda text: self.act(lambda: self.session.run(move_file_command(name, text))),
+            browse_from=folder,
+            browsed=lambda chosen: os.path.relpath(chosen, folder),
+            suggestions=self._folders_to_offer(card),
+        )
+
+    # Ask where a copy of a real file should go.
+    def ask_copy_file(self, card: SceneCard) -> None:
+        folder, name = self.session.folder, card.placement_id
+        stem, ending = os.path.splitext(card.source_path)
+        self.dialogs.ask_text(
+            f"Copy “{card.source_path}”: type a new name, or choose a folder",
+            f"{stem} copy{ending}",
+            lambda text: self.act(lambda: self.session.run(copy_file_command(name, text))),
+            browse_from=folder,
+            browsed=lambda chosen: os.path.relpath(chosen, folder),
+            suggestions=self._folders_to_offer(card),
+        )
+
+    # Ask before a real file goes to the trash, and say what goes with it.
+    def ask_trash_file(self, card: SceneCard) -> None:
+        name = card.placement_id
+        what = "the folder and everything in it" if card.kind == "folder" else "the file"
+        lines = [f"This moves {what} to the trash of your desktop: “{card.source_path}”"]
+        joins = sum(1 for other in self.session.scene.cards if other.ends is not None and name in other.ends)
+        if joins:
+            lines.append(f"{joins} relation{'s' if joins != 1 else ''} on this canvas will lose an end or disappear.")
+        lines.append("Ctrl+Z brings it back until you leave this canvas.")
+        accept = lambda: self.act(lambda: self.session.run(trash_file_command(name)))
+        self.dialogs.ask_sure("Move to trash?", lines, "Move to trash", accept)
 
     # Ask how the chosen cards belong together. The card chosen first is the subject.
     def ask_relation(self) -> None:

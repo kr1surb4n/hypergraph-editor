@@ -52,6 +52,7 @@ WORD_BOX: Color = (66, 40, 47, 255)
 PALE_ARROW: Color = (232, 128, 140, 120)
 PALE_WORD_BOX: Color = (46, 38, 43, 255)
 HEAD_LENGTH = 11.0
+UNLOCKED: Color = (255, 128, 48, 255)
 LINKED: Color = (186, 146, 230, 255)
 SELECTED: Color = (255, 216, 110, 255)
 BRIGHT: Color = (238, 238, 240, 255)
@@ -229,7 +230,7 @@ def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, cha
             continue
         # Skip what cannot be seen before doing any work for it.
         if overlap(view.rect(placed.x, placed.y, placed.w, placed.h), view.clip) is not None:
-            _draw_card(ops, session, placed, view, chain)
+            _draw_card(ops, session, placed, view, chain, placed.card.placement_id in scene.unlocked)
 
 
 # Draw a relation: lines from its word to everything it joins, an arrow head at all but the first, and the word.
@@ -291,7 +292,9 @@ def _title(card: SceneCard) -> str:
 
 
 # Draw one card: frame, title and whatever its representation shows.
-def _draw_card(ops: list, session: CanvasSession, placed: Placed, view: View, chain: tuple[Path, ...]) -> None:
+def _draw_card(
+    ops: list, session: CanvasSession, placed: Placed, view: View, chain: tuple[Path, ...], unlocked: bool = False
+) -> None:
     card = placed.card
     open_group = card.members is not None and not card.collapsed
     # Everything on a card is laid out at its normal size and then enlarged, so text grows with the box.
@@ -304,6 +307,9 @@ def _draw_card(ops: list, session: CanvasSession, placed: Placed, view: View, ch
         fill, border = FOLDED_GROUP
     if card.proxy is not None:
         border = WARN if card.missing else LINKED
+    # A card whose real file can be changed must be seen at a glance.
+    if unlocked:
+        border = UNLOCKED
     pen.box(x, y, w, h, fill, SELECTED if card.selected else border, 2.0)
 
     inner_w = w - 2 * PAD
@@ -313,7 +319,7 @@ def _draw_card(ops: list, session: CanvasSession, placed: Placed, view: View, ch
     else:
         # In portals and groups something fixed lies below the name, so the name has only that much room.
         fixed = {"portal": TITLE_H, "group": GROUP_TITLE_H + GROUP_PAD if open_group else h}.get(card.kind)
-        title_h = _draw_name(pen, _title(card), inner_w, h if fixed is None else fixed)
+        title_h = _draw_name(pen, f"unlocked · {_title(card)}" if unlocked else _title(card), inner_w, h if fixed is None else fixed)
         if card.kind == "portal":
             _draw_portal_inside(ops, session, placed, view, chain)
         elif card.missing:
