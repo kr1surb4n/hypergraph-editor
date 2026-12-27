@@ -10,7 +10,6 @@ build/
 *.log
 *.tmp
 .superpowers/
-# The editor writes a sidecar when it opens the repo root; the fixture's sidecars stay tracked.
-/.canvas/
-# The work_logs sidecar is a runtime autosave from debug runs; keep it out of the repo like the root one.
-/work_logs/.canvas/
+# The app saves how cards are arranged in a .canvas folder inside every folder it opens. Keep those out of the repo.
+# Saved canvases that are already tracked stay tracked.
+.canvas/
