@@ -63,6 +63,14 @@ def select_only(scene: Scene, placement_id: str | None) -> None:
     scene.picked = [placement_id] if placement_id is not None else []
 
 
+# Select exactly these cards, in this order.
+def select_many(scene: Scene, placement_ids: list[str]) -> None:
+    wanted = set(placement_ids)
+    for card in scene.everything():
+        card.selected = card.placement_id in wanted
+    scene.picked = list(placement_ids)
+
+
 # Add a card to the selection, or take it out when it was already chosen.
 def toggle_selection(scene: Scene, placement_id: str) -> None:
     card = scene.find_card(placement_id)

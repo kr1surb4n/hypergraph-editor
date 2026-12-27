@@ -55,6 +55,7 @@ HEAD_LENGTH = 11.0
 UNLOCKED: Color = (255, 128, 48, 255)
 LINKED: Color = (186, 146, 230, 255)
 SELECTED: Color = (255, 216, 110, 255)
+BAND: Color = (255, 216, 110, 28)
 BRIGHT: Color = (238, 238, 240, 255)
 DIM: Color = (176, 180, 190, 255)
 WARN: Color = (240, 170, 120, 255)
@@ -217,6 +218,12 @@ def draw_canvas(session: CanvasSession, width: float, height: float) -> list:
     view = View(camera.pan_x, camera.pan_y, camera.zoom, (0.0, 0.0, float(width), float(height)))
     _draw_scene(ops, session, session.scene, view, (session.folder,))
     return ops
+
+
+# Draw the rectangle that chooses cards, as far as it is on the canvas.
+def draw_band(band: Rect, width: float, height: float) -> list:
+    seen = overlap(band, (0.0, 0.0, float(width), float(height)))
+    return [Box(*seen, BAND, SELECTED)] if seen is not None else []
 
 
 # Draw every visible card of one canvas. The chain names the canvases it is seen through.

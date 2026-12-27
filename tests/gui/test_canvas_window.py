@@ -171,3 +171,14 @@ def test_levels_with_keys_and_buttons(shell):
     shell.wait_for(lambda: level() == -1, "the bottom")
     shell.key("shift+bracketleft")
     shell.wait_for(lambda: shell.sees("Already at the bottom"), "the explanation")
+
+
+# Shift and a drag choose several cards; the group made of them proves which.
+def test_rectangle_select(shell):
+    shell._xdo("keydown", "shift")
+    shell.drag((20, 20), (400, 100))
+    shell._xdo("keyup", "shift")
+    shell.wait_for(lambda: shell.sees("2 selected"), "the choice")
+    shell.key("ctrl+g")
+    groups = shell.wait_for(lambda: (shell.saved() or {}).get("groups"), "the group")
+    assert groups[0]["members"] == ["fs:alpha.txt", "fs:beta.md"]

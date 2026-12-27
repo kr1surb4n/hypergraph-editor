@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from workspace_shell_dpg.gestures import DragGesture, ResizeGesture
-from workspace_shell_dpg.hittest import hit_test, hit_test_resize_handle, select_only, toggle_selection
+from workspace_shell_dpg.hittest import hit_test, hit_test_resize_handle, select_many, select_only, toggle_selection
 from workspace_shell_dpg.menu import collapse_command, set_portal_projection_command
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect, zoom_portal_camera_around_point
 from workspace_shell_dpg.scene import Scene, SceneCard
@@ -61,6 +61,41 @@ class CanvasInput:
         self._pan_from: tuple[float, float] | None = None
         self._inner_pan: tuple[str, float, float] | None = None
         self._moved = False
+        # While a rectangle is drawn: the cards that were chosen before and stay chosen.
+        self._band_keeps: list[str] | None = None
+        self._pointer = (0.0, 0.0)
+
+    # Give the rectangle that is being drawn on screen, or None.
+    @property
+    def band(self) -> tuple[float, float, float, float] | None:
+        if self._band_keeps is None or not self._moved:
+            return None
+        (x1, y1), (x2, y2) = self._start, self._pointer
+        return (min(x1, x2), min(y1, y2), max(x1, x2), max(y1, y2))
+
+    # Choose what the rectangle touches. An open group counts only as a whole.
+    def _choose_in_band(self) -> None:
+        scene, camera = self.session.scene, self.session.camera
+        x1, y1, x2, y2 = self.band
+        left, top = camera.screen_to_world(x1, y1)
+        right, bottom = camera.screen_to_world(x2, y2)
+        found, inside = [], set()
+        for placed in scene.layout():
+            card = placed.card
+            if card.ends is not None:
+                continue
+            ends = (placed.x + placed.w, placed.y + placed.h)
+            if card.members is not None and not card.collapsed:
+                if left <= placed.x and top <= placed.y and ends[0] <= right and ends[1] <= bottom:
+                    found.append(placed)
+                    # The group stands for everything in it.
+                    inside.update(scene.with_members(card.members))
+            elif placed.x < right and left < ends[0] and placed.y < bottom and top < ends[1]:
+                found.append(placed)
+        # In reading order, so that the first card is the one at the top left.
+        found.sort(key=lambda placed: (placed.y, placed.x))
+        names = [placed.card.placement_id for placed in found if placed.card.placement_id not in inside]
+        select_many(scene, list(dict.fromkeys([*self._band_keeps, *names])))
 
     # Report whether the canvas changed under a running gesture, and drop it if so.
     def _is_stale(self) -> bool:
@@ -72,7 +107,7 @@ class CanvasInput:
     # Report whether a mouse button is doing something right now.
     @property
     def busy(self) -> bool:
-        return self._gesture is not None or self._pan_from is not None or self._inner_pan is not None
+        return self._gesture is not None or self._pan_from is not None or self._inner_pan is not None or self._band_keeps is not None
 
     # Find what an open portal shows under the pointer, or None when there is no open portal on top.
     def look_at(self, x: float, y: float) -> LookPoint | None:
@@ -92,8 +127,8 @@ class CanvasInput:
         )
         return LookPoint(card, (left, top), place, look.scene, look.folder)
 
-    # Handle a mouse button going down. Adding means Ctrl is held.
-    def press(self, button: int, x: float, y: float, adding: bool = False) -> Request | None:
+    # Handle a mouse button going down. Adding means Ctrl is held, band means Shift is.
+    def press(self, button: int, x: float, y: float, adding: bool = False, band: bool = False) -> Request | None:
         session = self.session
         self.cancel()
         self._forget()
@@ -105,6 +140,11 @@ class CanvasInput:
         if button == RIGHT:
             return self._ask_for_menu(hit, x, y)
         if button != LEFT:
+            return None
+        # Shift draws a rectangle from anywhere, Ctrl adds with one from an empty place.
+        if band or (adding and hit is None):
+            self._band_keeps = session.scene.selected_ids() if adding else []
+            self._clicked = hit
             return None
         if adding and hit is not None:
             toggle_selection(session.scene, hit)
@@ -168,6 +208,10 @@ class CanvasInput:
         if not self._moved and max(abs(dx), abs(dy)) < CLICK_SLOP:
             return False
         self._moved = True
+        if self._band_keeps is not None:
+            self._pointer = (x, y)
+            self._choose_in_band()
+            return True
         camera = self.session.camera
         if self._gesture is not None:
             self._gesture.move(x, y)
@@ -186,8 +230,13 @@ class CanvasInput:
         if self._is_stale() or button not in (LEFT, MIDDLE):
             return
         self.move(x, y)
-        gesture, clicked, moved = self._gesture, self._clicked, self._moved
+        gesture, clicked, moved, band = self._gesture, self._clicked, self._moved, self._band_keeps
         self._forget()
+        if band is not None:
+            # Shift+click without a rectangle adds one card, like Ctrl+click.
+            if not moved and clicked is not None:
+                toggle_selection(self.session.scene, clicked)
+            return
         if gesture is None:
             return
         if moved:

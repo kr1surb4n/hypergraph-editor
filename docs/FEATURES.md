@@ -20,7 +20,7 @@
 | ✅ | Zoom around the pointer, move the view, fit everything | – | the first one could only scroll |
 | ✅ | Resize any card | – | the first one could resize boxes only |
 | ✅ | Select several cards with Ctrl+click | yes | |
-| ⬜ | Select several cards by drawing a rectangle | yes | the old node editor did this by itself |
+| ✅ | Select several cards by drawing a rectangle | yes | Shift+drag |
 | ✅ | Undo and redo | – | |
 | ✅ | Hide cards and show them again | code | |
 | ✅ | Levels: move a card up or down the pile | – | |

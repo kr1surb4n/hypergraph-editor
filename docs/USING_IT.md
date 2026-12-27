@@ -14,7 +14,8 @@ Arranging cards never changes your files. A real file changes only when you unlo
 | Drag the small corner of a selected card | resize it |
 | Drag empty canvas, or the middle button anywhere | move the view |
 | Wheel | zoom, or zoom the inside of an open portal |
-| Ctrl+click | add a card to the selection, or take it out |
+| Ctrl+click or Shift+click | add a card to the selection, or take it out |
+| Shift+drag | select everything a rectangle touches (Ctrl+drag from an empty place adds to the selection) |
 | Right-click | menu |
 | Double-click | enter a folder or portal, edit a note, fold or unfold a group, change the word of a relation |
 

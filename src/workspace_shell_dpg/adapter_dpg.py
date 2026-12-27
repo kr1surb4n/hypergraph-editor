@@ -13,7 +13,7 @@ import dearpygui.dearpygui as dpg
 from workspace_core.commands import Command
 from workspace_core.representations import ActionDescriptor
 from workspace_shell_dpg.dialogs_dpg import Dialogs
-from workspace_shell_dpg.drawing import draw_canvas
+from workspace_shell_dpg.drawing import draw_band, draw_canvas
 from workspace_shell_dpg.entry import resolve_folder
 from workspace_shell_dpg.folder_scene import build_folder_scene
 from workspace_shell_dpg.hittest import select_only
@@ -129,7 +129,8 @@ class ShellWindow:
             return
         self.dialogs.close_menu()
         adding = dpg.is_key_down(dpg.mvKey_LControl) or dpg.is_key_down(dpg.mvKey_RControl)
-        self.serve(self.pointer.press(button, *self._at(), adding=adding))
+        band = dpg.is_key_down(dpg.mvKey_LShift) or dpg.is_key_down(dpg.mvKey_RShift)
+        self.serve(self.pointer.press(button, *self._at(), adding=adding, band=band))
 
     # A button went up. This counts everywhere, so a drag can end outside the canvas.
     def on_release(self, _sender, button) -> None:
@@ -450,7 +451,10 @@ class ShellWindow:
         # Drawing once per frame keeps fast drags smooth, however many events arrive.
         if self.needs_drawing:
             self.needs_drawing = False
-            self.painter.paint(draw_canvas(self.session, *self.canvas_size()))
+            shapes = draw_canvas(self.session, *self.canvas_size())
+            if self.pointer.band is not None:
+                shapes += draw_band(self.pointer.band, *self.canvas_size())
+            self.painter.paint(shapes)
         status = self._status()
         if dpg.get_value(STATUS) != status:
             dpg.set_value(STATUS, status)
