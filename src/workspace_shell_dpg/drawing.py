@@ -232,10 +232,17 @@ def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, cha
     boxes = {placed.card.placement_id: (placed.x, placed.y, placed.w, placed.h) for placed in layout}
     # An arrow to another relation ends at its word as it is seen.
     boxes |= {placed.card.placement_id: seen_box(boxes[placed.card.placement_id], view.zoom) for placed in layout if placed.card.ends}
+    # In the graph arrows run behind the cards, or they would cross out their names.
+    behind = scene.perspective == "graph"
+    for placed in layout if behind else ():
+        if placed.card.ends is not None:
+            _draw_arrows(ops, placed, boxes, view)
     for placed in layout:
         # An arrow can be on screen while its word is not, so it decides for itself what is seen.
         if placed.card.ends is not None:
-            _draw_relation(ops, placed, boxes, view)
+            if not behind:
+                _draw_arrows(ops, placed, boxes, view)
+            _draw_word(ops, placed, view)
             continue
         # Skip what cannot be seen before doing any work for it.
         if overlap(view.rect(placed.x, placed.y, placed.w, placed.h), view.clip) is not None:
@@ -243,13 +250,14 @@ def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, cha
             _draw_card(ops, session, placed, view, chain, name in scene.unlocked, scene.perspective == "canvas")
 
 
-# Draw a relation: lines from its word to everything it joins, an arrow head at all but the first, and the word.
-def _draw_relation(ops: list, placed: Placed, boxes: dict[str, Rect], view: View) -> None:
-    card = placed.card
-    above = card.written_in is not None
-    color, fill = (PALE_ARROW, PALE_WORD_BOX) if above else (ARROW, WORD_BOX)
-    if card.selected:
-        color = SELECTED
+# Choose the colour of a relation: chosen, from a folder above, or an ordinary one.
+def _relation_color(card: SceneCard) -> Color:
+    return SELECTED if card.selected else ARROW if card.written_in is None else PALE_ARROW
+
+
+# Draw the lines from the word of a relation to everything it joins, with an arrow head at all but the first.
+def _draw_arrows(ops: list, placed: Placed, boxes: dict[str, Rect], view: View) -> None:
+    card, color = placed.card, _relation_color(placed.card)
     mid_x, mid_y = placed.x + placed.w / 2, placed.y + placed.h / 2
     thickness = max(1.0, min(3.0, 2.0 * view.zoom))
     for place, name in enumerate(card.ends):
@@ -265,7 +273,13 @@ def _draw_relation(ops: list, placed: Placed, boxes: dict[str, Rect], view: View
         inside = view.clip[0] <= x2 <= view.clip[2] and view.clip[1] <= y2 <= view.clip[3]
         if place > 0 and inside:
             ops.append(_head(x1, y1, x2, y2, HEAD_LENGTH * max(0.6, min(1.6, view.zoom)), color))
-    # The word covers the place where the lines meet.
+
+
+# Draw the word of a relation. It covers the place where the lines meet.
+def _draw_word(ops: list, placed: Placed, view: View) -> None:
+    card, color = placed.card, _relation_color(placed.card)
+    above = card.written_in is not None
+    fill = PALE_WORD_BOX if above else WORD_BOX
     x, y, w, h = seen_box((placed.x, placed.y, placed.w, placed.h), view.zoom)
     left, top, _right, _bottom = view.rect(x, y, 0, 0)
     text = relation_text(card)

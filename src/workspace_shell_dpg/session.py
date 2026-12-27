@@ -14,8 +14,9 @@ from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.folder_scene import build_folder_scene
+from workspace_shell_dpg.hif import NotUsable, export_document, read_document, read_text, write_new_file
 from workspace_shell_dpg.hittest import select_many, select_only
-from workspace_shell_dpg.menu import add_link_command, add_note_command
+from workspace_shell_dpg.menu import add_link_command, add_note_command, add_things_command
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
 from workspace_shell_dpg.persistence import CanvasFile
 from workspace_shell_dpg.relations import (
@@ -48,6 +49,11 @@ MAX_LOOK_DEPTH = 3
 
 # Limits of the zoom, shared by the canvas and the inside of portals.
 MIN_ZOOM, MAX_ZOOM = 0.2, 5.0
+
+
+# Write a number with its word, such as "1 note" or "2 notes".
+def _count(number: int, word: str) -> str:
+    return f"{number} {word}{'' if number == 1 else 's'}"
 
 
 @dataclass
@@ -450,6 +456,51 @@ class CanvasSession:
             elif not self.enter(entry.folder):
                 return
         self.look_at_card(name, width, height)
+
+    # ---- exchange with other programs ----
+
+    # Write what is related here as a new file that other hypergraph programs can read.
+    def export_hif(self, name: str) -> bool:
+        wanted = str(name).strip()
+        if not wanted:
+            self.message = "Type a name for the new file"
+            return False
+        document = export_document(self.folder, self.scene)
+        reason = write_new_file(self.folder / Path(wanted).expanduser(), document)
+        if reason is not None:
+            self.message = reason
+            return False
+        joins = len(document["edges"])
+        # Relations that are ends of others are in both lists, but they are not things.
+        things = len({one["node"] for one in document["nodes"]} - {one["edge"] for one in document["edges"]})
+        left_out = len(self.scene.everything()) - things - joins
+        more = f" · {left_out} left out (hidden, or written in a folder above)" if left_out else ""
+        self.message = f"Wrote {_count(things, 'thing')} and {_count(joins, 'relation')} to “{Path(wanted).name}”{more}"
+        return True
+
+    # Read a file of another hypergraph program. What is not here yet becomes notes and relations.
+    def import_hif(self, name: str) -> bool:
+        wanted = str(name).strip()
+        path = self.folder / Path(wanted).expanduser()
+        if not wanted:
+            self.message = "Type the name of a file"
+            return False
+        try:
+            found = read_document(read_text(path), path.name.split(".")[0], self.scene)
+        except NotUsable as reason:
+            self.message = str(reason)
+            return False
+        left_out = f" · {found.left_out} left out (fewer than two things, or in a circle)" if found.left_out else ""
+        if not found.notes and not found.relations:
+            self.message = f"Nothing new: what can be shown is already here{left_out}" if found.mentioned else "This file is empty"
+            return False
+        result = self.run(add_things_command([*found.notes, *found.relations]))
+        if result.ok:
+            # The new notes lie below everything else, so show where.
+            self.wants_fit = True
+            added = f"Added {_count(len(found.notes), 'note')} and {_count(len(found.relations), 'relation')}"
+            self.message = f"{added}{left_out} · Ctrl+Z takes it back"
+        return result.ok
 
     # ---- saving ----
 

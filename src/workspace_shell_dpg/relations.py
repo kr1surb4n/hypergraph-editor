@@ -19,6 +19,9 @@ WORD_H = 20.0
 READABLE_WORD = 9.5
 MOST_GROWTH = 3.0
 
+# More letters than this are not shown on an arrow, because they would cover the cards beside it.
+MOST_LETTERS = 40
+
 # Words offered for a new relation, taken from the plan of this project.
 COMMON_WORDS = ("implements", "depends on", "derived from", "explains", "see also")
 
@@ -49,13 +52,21 @@ def relation_size(text: str) -> tuple[float, float]:
 # Give the box of a word as it is seen. Far away it shrinks less than the canvas, to stay readable.
 def seen_box(box: tuple[float, float, float, float], zoom: float) -> tuple[float, float, float, float]:
     x, y, w, h = box
-    grow = max(1.0, min(READABLE_WORD / (WORD_SIZE * zoom), MOST_GROWTH))
+    needed = READABLE_WORD / (WORD_SIZE * zoom)
+    # Where even the biggest word could not be read, it gets smaller again, so that it covers less.
+    grow = max(1.0, needed if needed <= MOST_GROWTH else MOST_GROWTH**2 / needed)
     return (x - w * (grow - 1) / 2, y - h * (grow - 1) / 2, w * grow, h * grow)
 
 
 # Say what stands on a relation. One from above also says where it was written.
 def relation_text(card: SceneCard) -> str:
-    return card.label if card.written_in is None else f"{card.label} · from {Path(card.written_in).name or card.written_in}"
+    words = shown_words(card.label)
+    return words if card.written_in is None else f"{words} · from {Path(card.written_in).name or card.written_in}"
+
+
+# Cut a long phrase to what is shown on an arrow.
+def shown_words(label: str) -> str:
+    return label if len(label) <= MOST_LETTERS else label[: MOST_LETTERS - 1].rstrip() + "…"
 
 
 # Find where a card really lives. A link counts as its original.

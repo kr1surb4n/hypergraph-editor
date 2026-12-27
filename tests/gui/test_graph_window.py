@@ -26,3 +26,17 @@ def test_there_and_back(shell):
 def test_an_empty_graph_explains_itself(shell):
     shell.press("Graph")
     shell.wait_for(lambda: shell.sees("No relations here yet"), "the hint")
+
+
+# Export and import through the menu: a file is written, and reading it back adds nothing.
+def test_exchange_through_the_menu(shell, world):
+    relate(shell)
+    shell.choose(700, 500, "Export to HIF…")
+    shell.wait_for_editor()
+    shell.key("Return")
+    shell.wait_for(lambda: (world / "world.hif.json").exists(), "the file")
+    shell.wait_for(lambda: shell.sees("Wrote"), "the message")
+    shell.choose(700, 500, "Import from HIF…")
+    shell.wait_for_editor()
+    shell.press("world.hif.json")
+    shell.wait_for(lambda: shell.sees("already here"), "the answer")

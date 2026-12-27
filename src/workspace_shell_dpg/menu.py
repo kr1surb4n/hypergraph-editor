@@ -179,6 +179,11 @@ def tidy_graph_command() -> Command:
     return _view_command("tidy_graph")
 
 
+# Put cards that were read from a file on the canvas.
+def add_things_command(cards: list[Any]) -> Command:
+    return _view_command("add_things", cards=tuple(cards))
+
+
 # Take notes, portals, links or group frames off the canvas.
 def remove_command(placement_ids: list[str]) -> Command:
     return _view_command("remove_placements", placement_ids=list(placement_ids))
@@ -645,6 +650,8 @@ def build_canvas_menu(
     more.append(_entry("reload", "Reload folder", lambda: _request("reload")))
     more.append(_entry("fit", "Fit everything", lambda: _request("fit")))
     more.append(_entry("most_connected", "Most connected…", lambda: _request("most_connected")))
+    more.append(_entry("ask_export", "Export to HIF…", lambda: _request("ask_export")))
+    more.append(_entry("ask_import", "Import from HIF…", lambda: _request("ask_import")))
     # New notes and portals have no relation yet, so they could not be seen in the graph.
     new = [
         MenuItem(id="add_note", label="Add note", action=note_action),

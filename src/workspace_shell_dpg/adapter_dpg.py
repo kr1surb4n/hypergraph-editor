@@ -280,6 +280,8 @@ class ShellWindow:
             "tidy": self.tidy,
             "perspective": self.switch_perspective,
             "most_connected": self.list_most_connected,
+            "ask_export": self.ask_export,
+            "ask_import": self.ask_import,
         }
         if command.name in requests:
             self.act(requests[command.name])
@@ -445,6 +447,30 @@ class ShellWindow:
             "Most connected",
             [shown for shown, _name in entries],
             lambda number: self.act(lambda: session.jump_to(entries[number][1], *self.canvas_size())),
+        )
+
+    # Ask for the name of the file to export to.
+    def ask_export(self) -> None:
+        self.dialogs.ask_text(
+            "Export to a new file, for other hypergraph programs",
+            f"{self.session.folder.name or 'canvas'}.hif.json",
+            lambda text: self.act(lambda: self.session.export_hif(text)),
+            yes="Export",
+        )
+
+    # Ask for the file to import, offering those that are here.
+    def ask_import(self) -> None:
+        # Ask the disk and not the cards, so a file that was written a moment ago is offered too.
+        try:
+            names = sorted(entry.name for entry in os.scandir(self.session.folder) if entry.is_file())
+        except OSError:
+            names = []
+        self.dialogs.ask_text(
+            "Import which file?  (HIF, made by a hypergraph program)",
+            "",
+            lambda text: self.act(lambda: self.session.import_hif(text)),
+            suggestions=[name for name in names if name.lower().endswith(".json") and not name.startswith(".")][:9],
+            yes="Import",
         )
 
     # Ask for a new name.

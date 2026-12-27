@@ -183,8 +183,8 @@ class Scene:
 
     # ---- the graph ----
 
-    # List the relations that can be shown in the graph and the things they join.
-    def _in_graph(self) -> list[SceneCard]:
+    # Find everything that is not hidden: things, also in folded groups, and relations with all their ends.
+    def not_hidden(self) -> dict[str, SceneCard]:
         around = self.groups_around()
         shown = {}
         for card in self.cards:
@@ -194,16 +194,19 @@ class Scene:
                 outer, steps = around.get(outer.placement_id), steps + 1
             if outer is None and card.ends is None:
                 shown[card.placement_id] = card
-        joined: dict[str, SceneCard] = {}
         waiting = [card for card in self.everything() if card.ends and not card.hidden]
         # A relation about a relation has to wait until that one is known to be shown.
         while ready := [card for card in waiting if all(name in shown for name in card.ends)]:
             for card in ready:
                 shown[card.placement_id] = card
-                joined |= {name: shown[name] for name in card.ends}
-                joined[card.placement_id] = card
             waiting = [card for card in waiting if card.placement_id not in shown]
-        return list(joined.values())
+        return shown
+
+    # List the relations that can be shown in the graph and the things they join.
+    def _in_graph(self) -> list[SceneCard]:
+        shown = self.not_hidden()
+        joined = {name for card in shown.values() if card.ends for name in (card.placement_id, *card.ends)}
+        return [card for name, card in shown.items() if name in joined]
 
     # Arrange the graph, or remember how it was arranged when no relation changed since.
     def _arranged(self) -> dict[str, Box]:

@@ -11,8 +11,9 @@ from typing import Any
 
 from workspace_core.commands import Command, CommandResult
 from workspace_shell_dpg.files import FileStep, bad_name, explain, write_log
+from workspace_shell_dpg.hif import without_directions
 from workspace_shell_dpg.portal_projection import normalized_portal_projection
-from workspace_shell_dpg.relations import relation_size
+from workspace_shell_dpg.relations import relation_size, shown_words
 from workspace_shell_dpg.scene import STUB_PORTAL_TARGET, Scene, SceneCard
 from workspace_shell_dpg.persistence import SIDECAR_DIR
 from workspace_shell_dpg.sources import (
@@ -486,7 +487,7 @@ class SceneState:
             return refuse("A name cannot be empty")
         card.label = label
         if card.ends is not None:
-            card.w, card.h = relation_size(label)
+            card.w, card.h = relation_size(shown_words(label))
         return True
 
     # Join cards with a word or a short phrase.
@@ -504,7 +505,7 @@ class SceneState:
             return refuse("Choose at least two cards to relate (Ctrl+click adds a card)")
         if not label:
             return refuse("Say in a word or two how they belong together")
-        w, h = relation_size(label)
+        w, h = relation_size(shown_words(label))
         relation = SceneCard(
             placement_id=str(payload["placement_id"]),
             x=0.0,
@@ -545,6 +546,16 @@ class SceneState:
         if card is None:
             return False
         card.ends = (*card.ends[1:], card.ends[0])
+        card.extra = without_directions(card.extra)
+        return True
+
+    # Put cards that were read from a file on the canvas, all in one step.
+    def _add_things(self, payload: dict) -> bool:
+        cards = payload.get("cards") or ()
+        names = {card.placement_id for card in cards}
+        if not cards or len(names) != len(cards) or names & self.scene.index().keys():
+            return False
+        self.scene.cards += [copy.copy(card) for card in cards]
         return True
 
     # Point a portal at a folder, or clear it when the path is empty.
@@ -933,6 +944,7 @@ class SceneState:
         "set_representation": _set_representation,
         "set_label": _set_label,
         "add_relation": _add_relation,
+        "add_things": _add_things,
         "turn_relation": _turn_relation,
         "set_portal_target": _set_portal_target,
         "set_portal_projection": _set_portal_projection,

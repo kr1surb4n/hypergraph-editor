@@ -6,7 +6,7 @@ from workspace_shell_dpg.drawing import Head, Line, Words, clip_line, draw_canva
 from workspace_shell_dpg.hittest import hit_test, hit_test_resize_handle, select_only, toggle_selection
 from workspace_shell_dpg.interaction import LEFT, RIGHT, CanvasInput
 from workspace_shell_dpg.menu import add_note_command, build_context_menu, build_relation_menu, hide_command, relate_command
-from workspace_shell_dpg.relations import statements_in
+from workspace_shell_dpg.relations import relation_size, relation_text, seen_box, statements_in
 
 
 # A canvas with only three notes in a row: a and b are related.
@@ -148,3 +148,30 @@ def test_words_inside_a_portal_are_not_things(notes, add_portal, world):
     left, top, _w, _h = portal_inner_rect(100, 300, 600, 350)
     request = CanvasInput(notes).press(RIGHT, left + x + w / 2, top + y + h / 2)
     assert request.inside is None
+
+
+# A long phrase is cut on the arrow, so that it covers no cards; the list still shows all of it.
+def test_long_words_are_cut(session):
+    phrase = "is described in much more detail than anybody ever wanted by"
+    session.run(add_note_command(600, 0, placement_id="n", note_text="n"))
+    session.run(relate_command(["n", "fs:a.txt"], phrase))
+    card = session.scene.cards[-1]
+    assert card.label == phrase and phrase in session.relation_list()[0].sentence()
+    assert relation_text(card).endswith("…") and len(relation_text(card)) == 40
+    assert card.w == relation_size(relation_text(card))[0]
+
+
+# Words grow to stay readable, but where nobody can read them they do not cover the cards.
+def test_words_far_away_get_small():
+    seen = lambda zoom: seen_box((0, 0, 100, 20), zoom)[2]
+    assert seen(1.0) == 100 and seen(0.4) > 150
+    assert seen(0.05) == 100
+
+
+# In the graph the arrows run behind the cards, so they never cross out a name.
+def test_arrows_run_behind_cards_in_the_graph(notes):
+    notes.set_perspective("graph")
+    shapes = draw_canvas(notes, 1000, 700)
+    last_line = max(place for place, shape in enumerate(shapes) if isinstance(shape, (Line, Head)))
+    first_name = min(place for place, shape in enumerate(shapes) if isinstance(shape, Words))
+    assert last_line < first_name
