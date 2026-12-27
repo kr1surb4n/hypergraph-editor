@@ -31,7 +31,7 @@ run_tests() {
     "$VENV/bin/pytest" -q "$@"
 }
 
-# Run the window tests in twelve independent groups side by side, each on its own screen.
+# Run the window tests in eighteen independent groups side by side, each on its own screen.
 run_gui_tests() {
     setup_venv
     cd "$HERE"
@@ -39,7 +39,7 @@ run_gui_tests() {
     logs="$(mktemp -d)"
     # Collect the test names once and deal them out like cards.
     "$VENV/bin/pytest" -q -m gui --collect-only | grep '::' > "$logs/all"
-    split -n r/12 "$logs/all" "$logs/group."
+    split -n r/18 "$logs/all" "$logs/group."
     for group in "$logs"/group.*; do
         [ -s "$group" ] || continue
         xargs -d '\n' "$VENV/bin/pytest" -q -p no:cacheprovider < "$group" > "$group.log" 2>&1 &
