@@ -230,6 +230,8 @@ def draw_band(band: Rect, width: float, height: float) -> list:
 def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, chain: tuple[Path, ...]) -> None:
     layout = scene.layout()
     boxes = {placed.card.placement_id: (placed.x, placed.y, placed.w, placed.h) for placed in layout}
+    # An arrow to another relation ends at its word as it is seen.
+    boxes |= {placed.card.placement_id: seen_box(boxes[placed.card.placement_id], view.zoom) for placed in layout if placed.card.ends}
     for placed in layout:
         # An arrow can be on screen while its word is not, so it decides for itself what is seen.
         if placed.card.ends is not None:

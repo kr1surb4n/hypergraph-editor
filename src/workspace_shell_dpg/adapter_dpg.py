@@ -375,7 +375,7 @@ class ShellWindow:
     # Ask how the chosen cards belong together. The card chosen first is the subject.
     def ask_relation(self) -> None:
         session = self.session
-        chosen = [name for name in session.scene.selected_ids() if session.scene.card_by_id(name).ends is None]
+        chosen = session.scene.selected_ids()
         if len(chosen) < 2:
             session.message = "Choose two or more cards first: click one, then Ctrl+click the others"
             return

@@ -289,8 +289,9 @@ class SceneState:
             if name not in words:
                 index[name].x += dx
                 index[name].y += dy
-        # Then put the word exactly where it was dragged to.
-        for name, (x, y, _w, _h) in words.items():
+        # Then put the word exactly where it was dragged to, first those that others are built on.
+        for name in sorted(words, key=self.scene.depth):
+            x, y, _w, _h = words[name]
             now_x, now_y, _w, _h = self.scene.bounds(name)
             index[name].x += x + dx - now_x
             index[name].y += y + dy - now_y
@@ -454,8 +455,9 @@ class SceneState:
         cards = [self.scene.find_card(name) for name in dict.fromkeys(ends)]
         if None in cards:
             return False
-        if any(card.ends is not None for card in cards):
-            return refuse("A relation cannot point at another relation yet")
+        # A relation from above has no lasting name here that could be saved.
+        if any(card.written_in is not None for card in cards):
+            return refuse("One of these relations was written in a folder above. Go there to relate it.")
         if len(cards) < 2:
             return refuse("Choose at least two cards to relate (Ctrl+click adds a card)")
         if not label:
@@ -552,14 +554,18 @@ class SceneState:
     def _leave_relations(self, before: set[str]) -> None:
         # Only what was just removed counts; an end whose file is missing may still come back.
         gone = before - {card.placement_id for card in self.scene.cards}
-        kept = []
-        for card in self.scene.cards:
-            if card.ends is not None and gone & set(card.ends):
-                card.ends = tuple(name for name in card.ends if name not in gone)
-                if len(card.ends) < 2:
-                    continue
-            kept.append(card)
-        self.scene.cards[:] = kept
+        # A relation that goes may be the end of another one, so look again until nothing more goes.
+        while gone:
+            lost, kept = set(), []
+            for card in self.scene.cards:
+                if card.ends is not None and gone & set(card.ends):
+                    card.ends = tuple(name for name in card.ends if name not in gone)
+                    if len(card.ends) < 2:
+                        lost.add(card.placement_id)
+                        continue
+                kept.append(card)
+            self.scene.cards[:] = kept
+            gone = lost
 
     # Remember which group every card is in and how high the card lies.
     def _levels(self) -> dict[str, tuple[str | None, int]]:

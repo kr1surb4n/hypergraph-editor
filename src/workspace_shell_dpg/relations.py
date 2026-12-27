@@ -76,18 +76,23 @@ def short_name(card: SceneCard) -> str:
 # Read the relations of one canvas as sentences.
 def statements_in(folder: Path, scene: Scene) -> list[Statement]:
     known = {card.placement_id: card for card in scene.cards}
+
+    # Name an end. A relation is named by its whole sentence.
+    def name_of(end: str) -> str:
+        card = known.get(end)
+        if card is None:
+            return f"{end.removeprefix(FILE_ID_PREFIX)} (not found)"
+        if card.ends is None:
+            return short_name(card)
+        first, *others = [name_of(one) for one in card.ends]
+        return f"({first} — {card.label} → {', '.join(others)})"
+
     found = []
     for card in scene.cards:
         if card.ends is None:
             continue
-        ends, names = [], []
-        for end in card.ends:
-            if end in known:
-                ends.append(address_of(folder, known[end]))
-                names.append(short_name(known[end]))
-            else:
-                ends.append((Path(folder), end))
-                names.append(f"{end.removeprefix(FILE_ID_PREFIX)} (not found)")
+        ends = [address_of(folder, known[end]) if end in known else (Path(folder), end) for end in card.ends]
+        names = [name_of(end) for end in card.ends]
         found.append(Statement(card.placement_id, card.label, Path(folder), tuple(ends), tuple(names)))
     return found
 
@@ -126,12 +131,19 @@ def inherited_relations(folder: Path, scene: Scene, above: list[Statement]) -> l
     here: dict[Address, str] = {}
     # The original counts before a link to it, when both are here.
     for card in sorted(scene.cards, key=lambda card: card.proxy is not None):
-        if card.ends is None:
-            here.setdefault(address_of(folder, card), card.placement_id)
+        here.setdefault(address_of(folder, card), card.placement_id)
     # Count what already joins the same cards, so that words do not cover each other.
     joining = [frozenset(card.ends) for card in scene.cards if card.ends is not None]
     found = []
-    for entry in above:
+    # Relations that are ends of others come first, so that those find them here.
+    known = {(entry.folder, entry.relation_id) for entry in above}
+    waiting, ordered = list(above), []
+    while waiting:
+        ready = [entry for entry in waiting if not known & set(entry.ends)] or waiting
+        ordered += ready
+        known -= {(entry.folder, entry.relation_id) for entry in ready}
+        waiting = [entry for entry in waiting if entry not in ready]
+    for entry in ordered:
         ends = tuple(dict.fromkeys(here[end] for end in entry.ends if end in here))
         if len(ends) < 2 or any(end not in here for end in entry.ends):
             continue
@@ -150,5 +162,6 @@ def inherited_relations(folder: Path, scene: Scene, above: list[Statement]) -> l
         )
         card.w, card.h = relation_size(relation_text(card))
         joining.append(frozenset(ends))
+        here[(entry.folder, entry.relation_id)] = card.placement_id
         found.append(card)
     return found

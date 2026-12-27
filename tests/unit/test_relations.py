@@ -72,11 +72,61 @@ def test_senseless_relations_are_refused(notes, ends, label):
     assert len(notes.scene.cards) == before
 
 
-# A relation to a relation is not possible yet, and says so.
-def test_no_relation_to_a_relation(notes):
-    relation = relate(notes, "a", "b")
-    result = notes.run(relate_command([relation.placement_id, "c"], "x"))
-    assert not result.ok and "relation" in result.reason
+# A relation can point at a relation: "c explains (a implements b)".
+def test_a_relation_to_a_relation(notes):
+    inner = relate(notes, "a", "b").placement_id
+    outer = relate(notes, "c", inner, label="explains").placement_id
+    top = relate(notes, outer, "a", label="refutes").placement_id
+    assert drawn(notes)[-3:] == [inner, outer, top]
+    assert notes.scene.depth(top) == 3
+    assert notes.relation_list()[1].sentence() == "c — explains → (a — implements → b)"
+    # All three words land exactly where they are dragged to, whatever the order of choosing.
+    before = [middle(notes, name) for name in (top, outer, inner)]
+    notes.run(move_command([top, inner, outer], 30, 40))
+    for name, (x, y) in zip((top, outer, inner), before):
+        assert middle(notes, name) == pytest.approx((x + 30, y + 40))
+
+
+# What is built on a relation goes with it, hides with it and comes back with it.
+def test_relations_built_on_relations_go_together(notes):
+    inner = relate(notes, "a", "b").placement_id
+    outer = relate(notes, "c", inner).placement_id
+    notes.run(hide_command(["b"]))
+    assert not {inner, outer} & set(drawn(notes))
+    notes.undo()
+    notes.run(remove_command(["b"]))
+    assert not {inner, outer} & {card.placement_id for card in notes.scene.cards}
+    notes.undo()
+    assert {inner, outer} <= set(drawn(notes))
+
+
+# Relations in a circle cannot be shown, but they are kept in the file.
+def test_a_circle_is_kept_aside(notes, world):
+    relate(notes, "a", "b")
+    notes.flush()
+    path = world / ".canvas" / "shell_canvas.json"
+    document = json.loads(path.read_text())
+    circle = [{"placement_id": one, "label": "x", "ends": [other, "a"], "x": 0, "y": 0, "w": 9, "h": 9} for one, other in ("pq", "qp")]
+    document["relations"] += circle
+    path.write_text(json.dumps(document))
+    again = CanvasSession(world)
+    assert len(again.relation_list()) == 1
+    again.run(move_command(["a"], 1, 0))
+    again.flush()
+    assert [record for record in json.loads(path.read_text())["relations"] if record["placement_id"] in "pq"] == circle
+
+
+# From above, a relation on a relation shows below too.
+def test_a_relation_to_a_relation_from_above(below, world):
+    inner = next(card for card in below.scene.cards if card.ends)
+    relate(below, inner.ends[0], inner.placement_id, label="proves")
+    # The order in the file must not matter.
+    below.scene.cards.append(below.scene.cards.pop(below.scene.cards.index(inner)))
+    below.enter(world / "sub")
+    assert sorted(card.label for card in below.scene.inherited) == ["explains", "proves"]
+    assert {card.placement_id for card in below.scene.inherited} <= set(drawn(below))
+    # It has no lasting name here, so nothing new can be built on it from below.
+    assert not below.run(relate_command([below.scene.inherited[0].placement_id, "idea"], "x")).ok
 
 
 # The word follows its cards, and a dragged word lands exactly where it was dropped.

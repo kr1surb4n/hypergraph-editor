@@ -179,7 +179,7 @@ class Scene:
         boxes = [
             self._bounds(index[name], index, preview and dragged is None)
             for name in card.ends
-            if name in index and index[name].ends is None
+            if name in index
         ]
         x, y = _between(boxes)
         dx, dy = dragged or (0.0, 0.0)
@@ -192,6 +192,11 @@ class Scene:
     # List the cards of this canvas together with the relations shown from above.
     def everything(self) -> list[SceneCard]:
         return [*self.cards, *self.inherited]
+
+    # Say how deep a relation is built on other relations: 0 for a card, 1 when it joins only cards.
+    def depth(self, placement_id: str) -> int:
+        card = self.find_card(placement_id)
+        return 0 if card is None or card.ends is None else 1 + max((self.depth(name) for name in card.ends), default=0)
 
     # Map the name of every grouped card to the group around it.
     def groups_around(self) -> dict[str, SceneCard]:
@@ -239,13 +244,16 @@ class Scene:
                 lowest = min([level, *(visible[name][0] for name in card.members if name in visible)])
                 visible[card.placement_id] = (lowest, place, card)
         # A relation shows only when everything it joins does, just above the highest of its ends.
-        relations = [card for card in self.everything() if card.ends is not None and not card.hidden]
-        joined = {
-            card.placement_id: (max(visible[name][0] for name in card.ends), 1, card)
-            for card in relations
-            if card.ends and all(name in visible for name in card.ends)
-        }
-        visible |= joined
+        waiting = [card for card in self.everything() if card.ends and not card.hidden]
+        # One that points at a relation has to wait until that one is placed.
+        while waiting:
+            ready = [card for card in waiting if all(name in visible for name in card.ends)]
+            if not ready:
+                break
+            for card in ready:
+                ends = [visible[name] for name in card.ends]
+                visible[card.placement_id] = (max(end[0] for end in ends), 1 + max(0, *(end[1] for end in ends)), card)
+            waiting = [card for card in waiting if card.placement_id not in visible]
         # Sorting keeps the original order for cards that are otherwise equal.
         order = sorted(visible.values(), key=lambda entry: entry[:2])
         return [Placed(card, *self._bounds(card, index)) for _level, _place, card in order]

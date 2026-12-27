@@ -368,6 +368,17 @@ def _check_shape(document: Any) -> None:
             raise ValueError(f"the {section} section is damaged")
 
 
+# Take relations that point at each other in a circle off the scene, and give back their records to be kept.
+def _take_out_circles(scene: Scene, records: list[Any]) -> list[Any]:
+    waiting = {card.placement_id: card for card in scene.cards if card.ends is not None}
+    # Whatever joins only cards or settled relations is settled itself; a circle never gets there.
+    while settled := [name for name, card in waiting.items() if not waiting.keys() & set(card.ends)]:
+        for name in settled:
+            del waiting[name]
+    scene.cards[:] = [card for card in scene.cards if card.placement_id not in waiting]
+    return [record for record in records if isinstance(record, dict) and record.get("placement_id") in waiting]
+
+
 # Read the versioned shell canvas sidecar back into canvas data, or empty data when absent.
 def load_shell_canvas(folder: Path) -> ShellCanvasData:
     path = Path(folder) / SIDECAR_DIR / DOC_NAME
@@ -426,6 +437,7 @@ def load_shell_canvas(folder: Path) -> ShellCanvasData:
             unused.append(record)
         else:
             scene.cards.append(card)
+    unused += _take_out_circles(scene, saved_relations if isinstance(saved_relations, list) else [])
     extra = {key: value for key, value in document.items() if key not in _SECTIONS}
     return ShellCanvasData(canvas=canvas, scene=scene, portals=portals, proxies=proxies, relations=unused, extra=extra)
 
