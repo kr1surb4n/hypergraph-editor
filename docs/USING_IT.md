@@ -16,15 +16,16 @@ Your files are never changed. Everything you arrange is kept in `.canvas/shell_c
 | Wheel | zoom, or zoom the inside of an open portal |
 | Ctrl+click | add a card to the selection, or take it out |
 | Right-click | menu |
-| Double-click | enter a folder or portal, edit a note, fold or unfold a group |
+| Double-click | enter a folder or portal, edit a note, fold or unfold a group, change the word of a relation |
 
 ## Keys
 
 | Key | Does |
 |---|---|
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | undo / redo |
+| R | relate the selected cards |
 | Ctrl+G | group the selected cards |
-| Delete | remove notes, portals, links and group frames (files are refused; hide them instead) |
+| Delete | remove notes, portals, links, relations and group frames (files are refused; hide them instead) |
 | ] / [ | move the selected cards up / down one level |
 | Shift+] / Shift+[ | put them on top of everything / below everything |
 | Home / F5 / Esc | fit everything / read the folder again / close and deselect |
@@ -53,6 +54,21 @@ Right-click → *Represent as…* shows a file as its name, a preview, a picture
 - *Make a real copy* gives you a note of your own that no longer follows the original.
 - When the original disappears, the link stays, shows the last known words, and works again when the original returns.
 - Links can point at notes, files and folders. Only linked notes can be edited.
+
+## Relations
+
+![Relations](pictures/5-relations.png)
+
+A relation says in words how cards belong together: `water.py` *implements* `plan.md`.
+
+1. Click a card, then Ctrl+click one or more others. **The first card is the subject.**
+2. Press **R** (or the *Relate* button) and type a word, or click a suggested one.
+
+- Drag the word to bend the arrow. Double-click it to change it. Right-click it to go to an end, turn it around or remove it.
+- **Relations** in the bar lists them all; type to search, click to go there. A card's right-click menu lists only its own.
+- **A relation also shows in the folders below**, when everything it joins is there. It is paler and says "from …". It can only be changed where it was written; its menu takes you there.
+- To relate things in another folder, bring them here first: *Use on this canvas* (see links).
+- Removing a card removes its relations too. Undo brings both back.
 
 ## Groups
 

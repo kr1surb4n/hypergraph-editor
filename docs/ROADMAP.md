@@ -22,7 +22,7 @@ Each step must work in the real window before the next one starts.
 
 | Step | What you can do after it | Decide first |
 |---|---|---|
-| 8. Named relations | say "this *implements* that", follow it, search it (two or more ends) | do relations also load from parent folders? |
+| 8. Named relations ✅ 2026-12-27 | say "this *implements* that", follow it, search it (two or more ends) | decided: yes, relations also show in the folders below |
 | 9. File operations | really move, copy, link and delete files | decided 2026-12-25: every file is locked; you unlock the one card you want to work on |
 | 10. Watching the disk | see new files without pressing reload | |
 
@@ -30,7 +30,7 @@ Each step must work in the real window before the next one starts.
 
 | Step | What you can do after it |
 |---|---|
-| 11. Graph view | relations drawn as arrows and junctions, as one more representation; HIF import and export |
+| 11. Graph view | a view of its own for relations (arrows on the canvas came with step 8); relations that end in relations; HIF import and export |
 | 12. Perspectives | the same canvas as canvas, list or table, side by side |
 | 13. Live cards | a script card that shows its latest output; groups that carry values (`${name}`) |
 | 14. Materialize | turn a group into a real folder |

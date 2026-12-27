@@ -97,12 +97,12 @@
 
 | | Feature | First version | Note |
 |---|---|---|---|
-| ⬜ | Named relation between two things ("this *implements* that") | code | step 8 |
-| ⬜ | One relation between three or more things | code | step 8 |
-| ⬜ | Follow and search relations | – | step 8 |
-| ⬜ | Relations drawn as arrows and junctions | – | step 11 |
+| ✅ | Named relation between two things ("this *implements* that") | code | |
+| ✅ | One relation between three or more things | code | |
+| ✅ | Follow and search relations | – | |
+| ✅ | Relations drawn as arrows and junctions | – | on the canvas; a separate graph view is step 11 |
 | ⬜ | A relation that points at another relation | – | step 11 |
-| ⬜ | Relations from parent folders also show below | code | to be decided |
+| ✅ | Relations from parent folders also show below | code | paler, changed only where written |
 | ⬜ | Exchange with other hypergraph programs (HIF) | – | step 11 |
 | ⬜ | Calculations, such as "what is most connected" | – | step 11 |
 

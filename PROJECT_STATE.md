@@ -1,6 +1,8 @@
-# Where it stands — 2026-12-25
+# Where it stands — 2026-12-27
 
 **Part one (the foundation, slices A–D) is finished.** You can arrange, inspect, link, look into and group everything in a folder. Files are never changed.
+
+**Step 8 of part two, named relations, is finished too.**
 
 | Works | Proven by |
 |---|---|
@@ -11,6 +13,7 @@
 | Links, read-only until allowed, real copies | `test_links.py`, `test_links_window.py` |
 | Text grows with its box; names stay readable when zoomed out | `test_drawing.py` |
 | Levels: which card lies on top | `test_levels.py`, `test_canvas_window.py` |
+| Relations: write, follow, search; shown in the folders below | `test_relations.py`, `test_relation_drawing.py`, `test_relations_window.py` |
 | Groups | `test_scene_layout.py`, `test_canvas_window.py` |
 | User files untouched | `test_house_rules.py` |
 
@@ -19,6 +22,8 @@ What is still missing: `docs/FEATURES.md`.
 ## Known limits
 
 - New files on disk appear after *Reload* (F5), not by themselves (step 10).
+- Between cards that touch, there is no room for the arrow; only the word shows. Move the cards apart.
+- Relations are read from the folders above up to the home folder, when a canvas is opened.
 - A link does not follow an original that was renamed; it is marked "Source not found".
 - A group's title can be hidden behind cards that sit right above the group; raise the group (`]`) to see it.
 - Undo is per canvas and ends when you leave it.

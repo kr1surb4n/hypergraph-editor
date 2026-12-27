@@ -8,6 +8,14 @@ from pathlib import Path
 from PIL import Image
 
 from harness import ShellWindow, VirtualScreen
+from workspace_shell_dpg.menu import (
+    add_link_command,
+    add_portal_command,
+    move_command,
+    relate_command,
+    set_portal_projection_command,
+)
+from workspace_shell_dpg.session import CanvasSession
 
 
 # Build a small folder that looks like somebody's project.
@@ -23,6 +31,23 @@ def _build_garden(folder: Path) -> None:
     note = {"placement_id": "idea", "x": 50, "y": 180, "w": 220, "h": 100, "label": "Idea", "kind": "note"}
     note |= {"representation_id": "virtual_note", "note_text": "Beans climb. Put them next to the fence."}
     (folder / "seeds" / ".canvas" / "shell_canvas.json").write_text(json.dumps({"version": 4, "cards": [note]}))
+
+
+# Lay out a garden with relations, two of its ends living in the folder below.
+def _relate_garden(folder: Path) -> None:
+    session = CanvasSession(folder)
+    below = (folder / "seeds").resolve()
+    for name, dx, dy in (("fs:seeds", 220, 0), ("fs:water.py", 220, 60), ("fs:sunset.png", 190, 70)):
+        session.run(move_command([name], dx, dy))
+    for name, x in (("fs:beans.txt", 50), ("idea", 420)):
+        session.run(add_link_command(session.canvas_of(below).card_by_id(name), "seeds", name, x, 420))
+    links = [card.placement_id for card in session.scene.cards if card.proxy is not None]
+    session.run(add_portal_command(680, 50, w=300, h=470, placement_id="p", label="seeds", target={"path": "seeds", "kind": "folder_canvas"}))
+    session.run(set_portal_projection_command("p", open=True, pan_x=0.0, pan_y=-60.0, zoom=1.0))
+    session.run(relate_command(["fs:water.py", "fs:plan.md"], "implements"))
+    session.run(relate_command(["fs:plan.md", "fs:sunset.png", links[0]], "needs"))
+    session.run(relate_command(links, "explains"))
+    session.flush()
 
 
 # Walk through the main features and take a picture of each.
@@ -66,6 +91,19 @@ def main(target: Path) -> None:
             shell.key("ctrl+g")
             shell.wait_for(lambda: shell.saved().get("groups"), "the group")
             snap("4-group.png")
+            shell.close()
+            # A second garden shows relations, here and in the folder below.
+            folder = Path(place) / "project"
+            _build_garden(folder)
+            # Leave room between the two things below, so the arrow can be seen.
+            path = folder / "seeds" / ".canvas" / "shell_canvas.json"
+            path.write_text(path.read_text().replace('"y": 180', '"y": 380'))
+            beans = CanvasSession(folder / "seeds")
+            beans.run(move_command(["fs:beans.txt"], 0, 100 - beans.scene.card_by_id("fs:beans.txt").y))
+            beans.flush()
+            _relate_garden(folder)
+            shell = ShellWindow(screen, folder)
+            snap("5-relations.png")
             shell.close()
     finally:
         screen.close()
