@@ -1,6 +1,6 @@
 # Every planned feature, and whether it exists
 
-*Checked against the code on 2026-12-25. Gathered from the design documents of both attempts.*
+*Checked against the code on 2026-12-27. Gathered from the design documents of both attempts.*
 
 | Mark | Meaning |
 |---|---|
@@ -21,6 +21,8 @@
 | ✅ | Resize any card | – | the first one could resize boxes only |
 | ✅ | Select several cards with Ctrl+click | yes | |
 | ✅ | Select several cards by drawing a rectangle | yes | Shift+drag |
+| ✅ | Find a card by its name, or a note by its words | – | Ctrl+F; added 2026-12-27, not in the old plans |
+| ✅ | Open another folder from the window | – | Ctrl+O; added 2026-12-27, not in the old plans |
 | ✅ | Undo and redo | – | |
 | ✅ | Hide cards and show them again | code | |
 | ✅ | Levels: move a card up or down the pile | – | |

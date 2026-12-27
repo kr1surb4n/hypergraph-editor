@@ -14,7 +14,8 @@
 | Text grows with its box; names stay readable when zoomed out | `test_drawing.py` |
 | Levels: which card lies on top | `test_levels.py`, `test_canvas_window.py` |
 | Relations: write, follow, search; shown in the folders below | `test_relations.py`, `test_relation_drawing.py`, `test_relations_window.py` |
-| Groups | `test_scene_layout.py`, `test_canvas_window.py` |
+| Groups; taking cards out and putting them in | `test_scene_layout.py`, `test_group_members.py`, `test_canvas_window.py` |
+| Choosing with a rectangle; finding a card; opening a folder | `test_canvas_input.py`, `test_finding.py`, `test_find_and_open_window.py` |
 | Real files: locked, unlocked per card, never overwritten, undo | `test_real_files.py`, `test_real_files_window.py` |
 | Changes on disk show by themselves; undo survives them | `test_watching.py`, `test_watching_window.py` |
 | Everything else leaves user files untouched | `test_house_rules.py` |
