@@ -104,6 +104,10 @@ def main(target: Path) -> None:
             _relate_garden(folder)
             shell = ShellWindow(screen, folder)
             snap("5-relations.png")
+            # The same relations once more, as a graph.
+            shell.key("g")
+            shell.wait_for(lambda: shell.sees("Graph ·"), "the graph")
+            snap("6-graph.png")
             shell.close()
     finally:
         screen.close()

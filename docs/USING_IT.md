@@ -26,6 +26,7 @@ Arranging cards never changes your files. A real file changes only when you unlo
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | undo / redo |
 | Ctrl+O | open another folder |
 | Ctrl+F | find a card by its name, or a note by its words; Enter goes to the first one |
+| G | switch between the canvas and the graph |
 | R | relate the selected cards |
 | Ctrl+G / Ctrl+Shift+G | group the selected cards / take them out of their group, or remove a group's frame |
 | Delete | remove notes, portals, links, relations and group frames; on one unlocked file, ask to move it to the trash. Locked files are refused |
@@ -72,6 +73,29 @@ A relation says in words how cards belong together: `water.py` *implements* `pla
 - **A relation also shows in the folders below**, when everything it joins is there. It is paler and says "from …". It can only be changed where it was written; its menu takes you there.
 - To relate things in another folder, bring them here first: *Use on this canvas* (see links).
 - Removing a card removes its relations too. Undo brings both back.
+
+- **A relation can point at a relation:** choose a card, Ctrl+click the word of a relation, press R.
+- A long phrase is cut on the arrow. The list shows all of it.
+
+## The graph
+
+![The graph](pictures/6-graph.png)
+
+Press **G**, or the *Graph* button. The same window now shows only what is related, and it reads from left to right: the subject, the word, the objects. G goes back.
+
+- Drag things where you like them. Their places on the canvas stay as they are. Right-click an empty place → *Tidy up* lets the graph arrange itself again.
+- Relating, editing, searching, hiding and undo work as on the canvas. Levels, sizes and groups belong to the canvas.
+- Things in folded groups are shown too. Hidden things stay hidden.
+- Right-click an empty place → **Most connected…** lists what takes part in most relations. A click goes there.
+
+### Exchange with other programs
+
+Right-click an empty place → *Export to HIF…* or *Import from HIF…*. [HIF](https://github.com/HIF-org/HIF-standard) is a common format of hypergraph programs.
+
+- Export always makes a new file. It leaves out what is hidden and what was written in a folder above. Undo does not remove the file.
+- Import makes a note for everything that is not here yet, below your cards. One Ctrl+Z takes it all back. Importing the same file again adds nothing.
+- A relation needs two ends, so edges with one node are left out; the line at the bottom says how many.
+- An arrow is shown even when the file says its edges have no direction. Export does not claim one then.
 
 ## When files change
 

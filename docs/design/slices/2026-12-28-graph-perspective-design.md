@@ -31,4 +31,6 @@ The official format: https://github.com/HIF-org/HIF-standard. Export writes a ne
 | subject / objects | `tail` / `head`; the file is `directed` |
 | relation as an end | a node with the edge's id and `kind: relation` |
 
+Hidden things and relations from folders above are not exported. In files of other programs, names count only within that file (by its file name), so two files that both count from zero do not mix.
+
 Import finds known cards by their id, makes notes of unknown nodes, and is one undo step. Weights and attributes this program does not use are kept and exported again. Edges with fewer than two nodes cannot be shown; the message says how many were left out. Importing the same file twice adds nothing.

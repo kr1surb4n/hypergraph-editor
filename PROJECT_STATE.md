@@ -14,6 +14,8 @@
 | Text grows with its box; names stay readable when zoomed out | `test_drawing.py` |
 | Levels: which card lies on top | `test_levels.py`, `test_canvas_window.py` |
 | Relations: write, follow, search; shown in the folders below | `test_relations.py`, `test_relation_drawing.py`, `test_relations_window.py` |
+| The graph: arranging, moving there, most connected | `test_graph.py`, `test_graph_window.py` |
+| Exchange with other programs (HIF) | `test_hif.py`, `test_graph_window.py` |
 | Groups; taking cards out and putting them in | `test_scene_layout.py`, `test_group_members.py`, `test_canvas_window.py` |
 | Choosing with a rectangle; finding a card; opening a folder | `test_canvas_input.py`, `test_finding.py`, `test_find_and_open_window.py` |
 | Real files: locked, unlocked per card, never overwritten, undo | `test_real_files.py`, `test_real_files_window.py` |
@@ -28,6 +30,9 @@ What is still missing: `docs/FEATURES.md`.
 - Between cards that touch, there is no room for the arrow; only the word shows. Move the cards apart.
 - Relations are read from the folders above up to the home folder.
 - The trash works only for files on the same disk as the home folder; others are refused.
+- In a very tangled graph arrows run behind cards that they do not belong to.
+- Two HIF files with the same file name and the same numbers count as one file.
+- More than 5,000 things in one HIF file are refused.
 - A very big file makes the window wait while it is copied.
 - A link does not follow an original that was renamed; it is marked "Source not found".
 - A group's title can be hidden behind cards that sit right above the group; raise the group (`]`) to see it.

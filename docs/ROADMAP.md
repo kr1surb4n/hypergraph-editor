@@ -30,8 +30,8 @@ Each step must work in the real window before the next one starts.
 
 | Step | What you can do after it |
 |---|---|
-| 11. Graph view | a view of its own for relations (arrows on the canvas came with step 8); relations that end in relations; HIF import and export |
-| 12. Perspectives | the same canvas as canvas, list or table; one per window (rule 10 in `PROJECT.md`) |
+| 11. Graph view ✅ 2026-12-28 | press G and see the relations as a graph; relations about relations; HIF import and export; the most connected things |
+| 12. Perspectives | the same canvas as list or table too (the graph came with step 11); one per window (rule 10 in `PROJECT.md`) |
 | 13. Live cards | a script card that shows its latest output; groups that carry values (`${name}`) |
 | 14. Materialize | turn a group into a real folder |
 | 15. Several programs at once | merge edits without conflicts (start from the archive's `merge.py`) |

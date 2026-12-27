@@ -1,6 +1,6 @@
 # Every planned feature, and whether it exists
 
-*Checked against the code on 2026-12-27. Gathered from the design documents of both attempts.*
+*Checked against the code on 2026-12-28. Gathered from the design documents of both attempts.*
 
 | Mark | Meaning |
 |---|---|
@@ -103,11 +103,12 @@
 | ✅ | Named relation between two things ("this *implements* that") | code | |
 | ✅ | One relation between three or more things | code | |
 | ✅ | Follow and search relations | – | |
-| ✅ | Relations drawn as arrows and junctions | – | on the canvas; a separate graph view is step 11 |
-| ⬜ | A relation that points at another relation | – | step 11 |
+| ✅ | Relations drawn as arrows and junctions | – | on the canvas |
+| ✅ | The relations as a graph that arranges itself | – | G |
+| ✅ | A relation that points at another relation | – | |
 | ✅ | Relations from parent folders also show below | code | paler, changed only where written |
-| ⬜ | Exchange with other hypergraph programs (HIF) | – | step 11 |
-| ⬜ | Calculations, such as "what is most connected" | – | step 11 |
+| ✅ | Exchange with other hypergraph programs (HIF) | – | edges with one node are left out |
+| 🟡 | Calculations, such as "what is most connected" | – | only that one so far |
 
 ## 8. Several views
 
