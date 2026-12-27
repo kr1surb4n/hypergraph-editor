@@ -70,6 +70,15 @@ A relation says in words how cards belong together: `water.py` *implements* `pla
 - To relate things in another folder, bring them here first: *Use on this canvas* (see links).
 - Removing a card removes its relations too. Undo brings both back.
 
+## When files change
+
+You do not need to press *Reload*. Files that are added, removed, renamed or edited by any program show up within about a second. The line at the bottom says what came or went.
+
+- New files appear below everything else. Press Home to see them all.
+- A file that goes away keeps its place and relations for when it returns.
+- Your undo, selection and unlocked cards stay as they are. Only a file that itself vanished or was renamed is locked again.
+- Open portals and links follow their folders too.
+
 ## Real files
 
 Every file and folder is **locked**. To change one:

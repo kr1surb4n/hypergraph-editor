@@ -2,7 +2,7 @@
 
 **Part one (the foundation, slices A–D) is finished.** You can arrange, inspect, link, look into and group everything in a folder.
 
-**Steps 8 and 9 of part two are finished too:** named relations, and changing real files on purpose.
+**Part two (steps 8–10) is finished too:** named relations, changing real files on purpose, and following the disk by itself.
 
 | Works | Proven by |
 |---|---|
@@ -16,15 +16,16 @@
 | Relations: write, follow, search; shown in the folders below | `test_relations.py`, `test_relation_drawing.py`, `test_relations_window.py` |
 | Groups | `test_scene_layout.py`, `test_canvas_window.py` |
 | Real files: locked, unlocked per card, never overwritten, undo | `test_real_files.py`, `test_real_files_window.py` |
+| Changes on disk show by themselves; undo survives them | `test_watching.py`, `test_watching_window.py` |
 | Everything else leaves user files untouched | `test_house_rules.py` |
 
 What is still missing: `docs/FEATURES.md`.
 
 ## Known limits
 
-- New files on disk appear after *Reload* (F5), not by themselves (step 10).
+- A file that is renamed and edited within the same half second counts as gone and new.
 - Between cards that touch, there is no room for the arrow; only the word shows. Move the cards apart.
-- Relations are read from the folders above up to the home folder, when a canvas is opened.
+- Relations are read from the folders above up to the home folder.
 - The trash works only for files on the same disk as the home folder; others are refused.
 - A very big file makes the window wait while it is copied.
 - A link does not follow an original that was renamed; it is marked "Source not found".

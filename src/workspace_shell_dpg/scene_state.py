@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 import math
 import os
-from dataclasses import dataclass, field, fields
+from dataclasses import dataclass, field, fields, replace
 from pathlib import Path
 from typing import Any
 
@@ -80,6 +80,25 @@ class SceneChange:
     edits: tuple[SourceEdit | FileStep, ...] = ()
 
 
+# Copy a card under the new names of files that were renamed outside.
+def _under_new_names(card: SceneCard | None, names: dict[str, str]) -> SceneCard | None:
+    if card is None:
+        return None
+    clone = copy.copy(card)
+    new = names.get(card.placement_id)
+    if new is not None:
+        path = new.removeprefix(FILE_ID_PREFIX)
+        # A name the user gave the card stays.
+        if clone.label == clone.source_path:
+            clone.label = path
+        clone.placement_id, clone.source_path = new, path
+    if clone.members is not None:
+        clone.members = tuple(names.get(name, name) for name in clone.members)
+    if clone.ends is not None:
+        clone.ends = tuple(names.get(name, name) for name in clone.ends)
+    return clone
+
+
 class SceneState:
     # Wrap one scene so a dispatcher can change it. The folder is needed to follow links.
     def __init__(self, scene: Scene, folder: Path | None = None):
@@ -150,12 +169,16 @@ class SceneState:
             if reason is not None:
                 return refuse(reason)
         wanted = {card.placement_id: card for card in self.scene.cards}
+        known = set(change.order[0]) | set(change.order[1])
         for name, sides in change.cards.items():
             if sides[side] is None:
                 wanted.pop(name, None)
             else:
                 wanted[name] = sides[side]
-        self._become(wanted, change.order[side])
+        # Files may have come or gone since: newcomers stay, and what left is not missed.
+        order = [name for name in change.order[side] if name in wanted]
+        order += [name for name in wanted if name not in known]
+        self._become(wanted, tuple(order))
         # Remembered cards may hold old words of a linked note.
         if self.folder is not None:
             refresh_links(self.folder, self.scene)
@@ -193,6 +216,39 @@ class SceneState:
                 _pour(source, card)
             cards.append(card)
         self.scene.cards[:] = cards
+
+    # Take over what a fresh look at the folder found. Give back the ids that came and those that went.
+    def take_over(self, fresh: Scene, renames: dict[str, str]) -> tuple[list[str], list[str]]:
+        for card in self.scene.cards:
+            card.placement_id = renames.get(card.placement_id, card.placement_id)
+        before = [card.placement_id for card in self.scene.cards]
+        found = {card.placement_id: card for card in fresh.cards}
+        # Everything keeps its turn in the pile; newcomers go last.
+        order = [name for name in before if name in found]
+        old = set(before)
+        came = [name for name in found if name not in old]
+        self._become(found, (*order, *came))
+        self.scene.parked = fresh.parked
+        self.scene.picked = [renames.get(name, name) for name in self.scene.picked]
+        gone = [name for name in before if name not in found]
+        # Whatever happened to a file outside, its card has to be unlocked anew.
+        self.scene.unlocked -= {*gone, *renames}
+        return came, gone
+
+    # Rewrite a remembered change for files that were renamed outside.
+    def renamed_change(self, change: SceneChange, names: dict[str, str]) -> SceneChange:
+        cards = {
+            names.get(name, name): (_under_new_names(before, names), _under_new_names(after, names))
+            for name, (before, after) in change.cards.items()
+        }
+        order = tuple(tuple(names.get(name, name) for name in side) for side in change.order)
+        edits = tuple(
+            replace(edit, card=names.get(edit.card, edit.card), card_after=names.get(edit.card_after, edit.card_after))
+            if isinstance(edit, FileStep)
+            else edit
+            for edit in change.edits
+        )
+        return SceneChange(cards, order, edits)
 
     # ---- commands ----
 

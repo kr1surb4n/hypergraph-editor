@@ -53,6 +53,11 @@ class History:
             del self._undo_steps[:-MAX_STEPS]
         self._gesture_open = True
 
+    # Rewrite every remembered change, for when things got other names outside of the history.
+    def translate(self, rewrite: Callable[[Any], Any]) -> None:
+        for step in [*self._undo_steps, *self._redo_steps]:
+            step.change = rewrite(step.change)
+
     # Report whether there is a step that can be undone.
     def can_undo(self) -> bool:
         return bool(self._undo_steps)

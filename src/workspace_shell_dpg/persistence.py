@@ -447,6 +447,11 @@ class CanvasFile:
             return None
         return (info.st_ino, info.st_mtime_ns, info.st_size)
 
+    # Describe the file when somebody else wrote it since we last did, or None.
+    def changed_by_others(self) -> tuple[int, int, int] | None:
+        now = self._stamp()
+        return now if now != self._seen else None
+
     # Load the saved canvas. A damaged one gives an empty canvas and a problem, never a crash.
     def load(self) -> ShellCanvasData:
         self.problem = None

@@ -39,20 +39,15 @@ def _entry_id(rel_path: str) -> str:
     return f"fs:{rel_path}"
 
 
-# Find a saved file-backed card matching one current listing entry, or None when new.
-def _find_saved_for_entry(entry_rel: str, saved_cards: list[SceneCard], used: set[int]) -> int | None:
-    target_id = _entry_id(entry_rel)
+# List the places of saved file cards under their path and their id, for quick lookups.
+def _places_by_name(saved_cards: list[SceneCard]) -> dict[str, list[int]]:
+    places: dict[str, list[int]] = {}
     for index, card in enumerate(saved_cards):
-        # Skip cards already claimed by an earlier entry.
-        if index in used:
-            continue
-        # Only filesystem-backed saved cards can match a listed entry.
-        if not _is_file_backed(card):
-            continue
-        # Match by source path first, then fall back to the stable placement id.
-        if card.source_path == entry_rel or card.placement_id == target_id:
-            return index
-    return None
+        if _is_file_backed(card):
+            names = {str(card.placement_id)} | ({_entry_id(card.source_path)} if card.source_path else set())
+            for name in names:
+                places.setdefault(name, []).append(index)
+    return places
 
 
 # Name a file by its slot on the disk and the time it was last written.
@@ -66,7 +61,10 @@ def _file_id(path: Path) -> str | None:
 
 
 # Merge the current folder listing with saved view state into one scene.
-def build_folder_scene(folder: Path, saved: Scene | None = None, include_hidden: bool = False) -> Scene:
+# A given dictionary is filled with the ids that changed because a file was renamed.
+def build_folder_scene(
+    folder: Path, saved: Scene | None = None, include_hidden: bool = False, renames: dict[str, str] | None = None
+) -> Scene:
     # Treat a missing saved scene as empty so callers can pass None.
     if saved is None:
         saved = Scene()
@@ -80,10 +78,13 @@ def build_folder_scene(folder: Path, saved: Scene | None = None, include_hidden:
 
     # Match each current entry to a saved file-backed card, if any.
     saved_cards = list(saved.cards)
+    places = _places_by_name(saved_cards)
     used_indices: set[int] = set()
     planned: list[tuple[object, int | None]] = []
     for entry in entries:
-        saved_index = _find_saved_for_entry(entry.rel_path, saved_cards, used_indices)
+        # The first saved card that no other file has taken yet.
+        candidates = places.get(_entry_id(entry.rel_path), ())
+        saved_index = next((index for index in candidates if index not in used_indices), None)
         if saved_index is not None:
             used_indices.add(saved_index)
         planned.append((entry, saved_index))
@@ -102,6 +103,9 @@ def build_folder_scene(folder: Path, saved: Scene | None = None, include_hidden:
             used_indices.add(found)
             planned[position] = (entry, found)
             renamed[saved_cards[found].placement_id] = _entry_id(entry.rel_path)
+
+    if renames is not None:
+        renames.update(renamed)
 
     # Auto-layout only the entries that have no saved view state.
     new_entries = [item for item in planned if item[1] is None]

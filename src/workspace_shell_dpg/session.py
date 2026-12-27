@@ -21,6 +21,7 @@ from workspace_shell_dpg.relations import (
     COMMON_WORDS,
     Statement,
     address_of,
+    folders_above,
     inherited_id,
     inherited_relations,
     statements_above,
@@ -29,10 +30,15 @@ from workspace_shell_dpg.relations import (
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.scene import Scene, SceneCard
 from workspace_shell_dpg.scene_state import SceneState
-from workspace_shell_dpg.sources import refresh_links, source_folder, text_to_copy
+from workspace_shell_dpg.sources import FILE_ID_PREFIX, refresh_links, source_folder, text_to_copy
+from workspace_shell_dpg.watch import FolderLook, Stamp, canvas_stamp, look_at_folder
 
 # How long the canvas rests after a change before it is saved, in seconds.
 SAVE_DELAY = 0.4
+
+# How often the disk is looked at, in seconds. A look that takes long makes the next one wait this many times longer.
+WATCH_EVERY = 0.5
+WATCH_REST = 20
 
 # How many portals deep one can look before having to enter.
 MAX_LOOK_DEPTH = 3
@@ -76,6 +82,8 @@ class CanvasSession:
         self.folder = folder
         self.generation += 1
         self._looks: dict[Path, Scene] = {}
+        # Look before reading, so a change in between is noticed rather than missed.
+        self._start_watching()
         self.preview_cache: dict = {}
         self._file = CanvasFile(folder)
         self._data = self._file.load()
@@ -83,6 +91,7 @@ class CanvasSession:
         self.scene = self._data.scene
         refresh_links(folder, self.scene)
         # Relations written in the folders above show here when all their ends are here.
+        self._above_stamps = self._stamps_above()
         self._above = statements_above(folder)
         self._show_inherited()
         self._joined = self._has_joins()
@@ -138,11 +147,17 @@ class CanvasSession:
 
     # Take back the last step.
     def undo(self) -> CommandResult:
-        return self._after(self.dispatcher.undo(), files_may_differ=True)
+        return self._after_replay(self.dispatcher.undo())
 
     # Bring back the last undone step.
     def redo(self) -> CommandResult:
-        return self._after(self.dispatcher.redo(), files_may_differ=True)
+        return self._after_replay(self.dispatcher.redo())
+
+    # An old step may remember a card whose file is gone by now, so compare with the disk.
+    def _after_replay(self, result: CommandResult) -> CommandResult:
+        if result.ok:
+            self._take_over_folder()
+        return self._after(result, files_may_differ=True)
 
     # Note that something changed, or why it did not.
     def _after(self, result: CommandResult, files_may_differ: bool = False) -> CommandResult:
@@ -165,6 +180,116 @@ class CanvasSession:
     def _refuse(self, reason: str) -> CommandResult:
         self.message = reason
         return CommandResult(ok=False, reason=reason)
+
+    # ---- watching the disk ----
+
+    # Remember how everything looks now.
+    def _start_watching(self) -> None:
+        self._disk = look_at_folder(self.folder)
+        # A new list of files that was seen only once so far.
+        self._unsure: frozenset | None = None
+        # The other folders that are shown or linked here.
+        self._others: dict[Path, FolderLook] = {}
+        self._foreign_canvas: Stamp | None = None
+        self._next_look = self.clock() + WATCH_EVERY
+
+    # Look at the disk when it is time to, and take over what changed. Say whether to draw again.
+    def watch(self) -> bool:
+        if self.clock() < self._next_look:
+            return False
+        started = time.perf_counter()
+        # Each part must run, so no shortcut between them.
+        news = [self._watch_folder(), self._watch_others(), self._watch_above(), self._watch_own_canvas()]
+        self._next_look = self.clock() + max(WATCH_EVERY, WATCH_REST * (time.perf_counter() - started))
+        return any(news)
+
+    # Follow the files of this folder.
+    def _watch_folder(self) -> bool:
+        now = look_at_folder(self.folder)
+        if (now.readable, now.names) != (self._disk.readable, self._disk.names):
+            # Programs save by swapping files, so believe a new list only when it stays.
+            if self._unsure != now.names:
+                self._unsure = now.names
+                return False
+            self._unsure, self._disk = None, now
+            self._announce(*self._take_over_folder())
+            if not now.readable:
+                self.message = "This folder cannot be read right now. Its cards come back when it does."
+            self._show_inherited()
+            return True
+        self._unsure = None
+        if now.versions == self._disk.versions:
+            return False
+        self._disk = now
+        # Same files with new contents: remember their new version, by which a later rename is recognised.
+        for card in self.scene.cards:
+            version = now.versions.get(card.source_path or "") if card.proxy is None else None
+            if version is not None:
+                card.file_id = f"{version[0]}:{version[1]}"
+        # Old previews are never asked for again.
+        self.preview_cache.clear()
+        return True
+
+    # Compare the cards with the files that are there. Give back what came, what went and what was renamed.
+    def _take_over_folder(self) -> tuple[list[str], list[str], dict[str, str]]:
+        renames: dict[str, str] = {}
+        # Cards of vanished files are asked too, because their file may be back.
+        known = Scene(cards=[*self.scene.cards, *self.scene.parked])
+        fresh = build_folder_scene(self.folder, known, renames=renames)
+        state = self.dispatcher.state
+        if renames:
+            self.history.translate(lambda change: state.renamed_change(change, renames))
+        came, gone = state.take_over(fresh, renames)
+        return came, gone, renames
+
+    # Say in the status line what happened outside.
+    def _announce(self, came: list[str], gone: list[str], renames: dict[str, str]) -> None:
+        parts = []
+        for title, names in (("New here", came), ("Gone", gone), ("Renamed", [*renames.values()])):
+            short = [name.removeprefix(FILE_ID_PREFIX) for name in names]
+            if short:
+                more = f" and {len(short) - 3} more" if len(short) > 3 else ""
+                parts.append(f"{title}: {', '.join(short[:3])}{more}")
+        if parts:
+            self.message = " · ".join(parts)
+
+    # Follow the folders seen through portals and those that links lead to.
+    def _watch_others(self) -> bool:
+        wanted = set(self._looks) | {source_folder(self.folder, card.proxy) for card in self.scene.cards if card.proxy is not None}
+        changed = False
+        for folder in wanted:
+            now = look_at_folder(folder)
+            changed = changed or self._others.get(folder, now) != now
+            self._others[folder] = now
+        for folder in set(self._others) - wanted:
+            del self._others[folder]
+        if changed:
+            self._looks.clear()
+            refresh_links(self.folder, self.scene)
+        return changed
+
+    # Describe the saved canvases of the folders above.
+    def _stamps_above(self) -> list[Stamp | None]:
+        return [canvas_stamp(folder) for folder in folders_above(self.folder)]
+
+    # Follow the relations written in the folders above.
+    def _watch_above(self) -> bool:
+        now = self._stamps_above()
+        if now == self._above_stamps:
+            return False
+        self._above_stamps = now
+        self._above = statements_above(self.folder)
+        self._show_inherited()
+        return True
+
+    # Notice when another program writes the canvas that is open here.
+    def _watch_own_canvas(self) -> bool:
+        foreign = self._file.changed_by_others()
+        if foreign is None or foreign == self._foreign_canvas:
+            return False
+        self._foreign_canvas = foreign
+        self.message = "Another program changed this canvas. Reload shows its version; if you go on here, it is kept aside."
+        return True
 
     # ---- links ----
 
@@ -339,9 +464,10 @@ class CanvasSession:
             return Look(None, folder, f"Folder not found: {target}", chain)
         return Look(self.canvas_of(folder), folder, "", (*chain, folder))
 
-    # Read another folder's canvas without changing it, once until the next reload.
+    # Read another folder's canvas without changing it, once until something there changes.
     def canvas_of(self, folder: Path) -> Scene:
         if folder not in self._looks:
+            self._others[folder] = look_at_folder(folder)
             scene = build_folder_scene(folder, CanvasFile(folder).load().scene)
             refresh_links(folder, scene)
             # This canvas may hold relations about that folder which are not saved yet.

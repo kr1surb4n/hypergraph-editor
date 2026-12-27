@@ -93,7 +93,7 @@ def statements_in(folder: Path, scene: Scene) -> list[Statement]:
 
 
 # List the folders above a folder, nearest first, and no further than the home folder.
-def _folders_above(folder: Path) -> list[Path]:
+def folders_above(folder: Path) -> list[Path]:
     home, found = Path.home().resolve(), []
     if folder == home:
         return found
@@ -107,7 +107,7 @@ def _folders_above(folder: Path) -> list[Path]:
 # Read the relations written in all folders above. An open canvas can be given to be used instead of its file.
 def statements_above(folder: Path, open_canvases: dict[Path, Scene] | None = None) -> list[Statement]:
     found = []
-    for parent in _folders_above(Path(folder)):
+    for parent in folders_above(Path(folder)):
         scene = (open_canvases or {}).get(parent)
         # A canvas that cannot be read simply has nothing to say here.
         found += statements_in(parent, CanvasFile(parent).load().scene if scene is None else scene)

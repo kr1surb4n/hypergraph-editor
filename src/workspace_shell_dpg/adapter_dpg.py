@@ -443,6 +443,9 @@ class ShellWindow:
     def frame(self) -> None:
         self._follow_window_size()
         self.session.save_if_due()
+        # A running drag must not have its cards changed under the pointer.
+        if not self.pointer.busy and self.session.watch():
+            self.needs_drawing = True
         self._show_trail()
         # Drawing once per frame keeps fast drags smooth, however many events arrive.
         if self.needs_drawing:
