@@ -84,7 +84,8 @@
 |---|---|---|---|
 | ✅ | Enter a folder and come back along the trail | 🟡 | tabs instead of a trail |
 | ✅ | Look into another folder on this canvas (portal), also nested; loops are stopped | 🟡 | a floating window instead |
-| ⬜ | Several folders open in tabs | yes | |
+| ✖ | Several folders open in tabs | yes | one window per perspective; docking is the window manager's job |
+| ⬜ | Open a folder or a group in a new window | – | step 17; portals not decided |
 | ✅ | Use a note, file or folder from another canvas here (link) | – | |
 | ⬜ | Link a portal or a group | – | |
 | ✅ | Links are read-only until you allow editing | – | |
@@ -113,8 +114,8 @@
 | | Feature | First version | Note |
 |---|---|---|---|
 | ⬜ | The same canvas as list, table or text | – | step 12 |
-| ⬜ | Several views side by side; a change in one shows in all | – | step 12 |
-| ⬜ | Saved arrangements of views | – | step 12 |
+| ⬜ | Several windows on one canvas; a change in one shows in all | – | steps 15 and 17 |
+| ✖ | Saved arrangements of views | – | the window manager's job |
 
 ## 9. Saving
 

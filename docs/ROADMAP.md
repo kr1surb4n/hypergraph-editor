@@ -31,11 +31,19 @@ Each step must work in the real window before the next one starts.
 | Step | What you can do after it |
 |---|---|
 | 11. Graph view | a view of its own for relations (arrows on the canvas came with step 8); relations that end in relations; HIF import and export |
-| 12. Perspectives | the same canvas as canvas, list or table, side by side |
+| 12. Perspectives | the same canvas as canvas, list or table; one per window (rule 10 in `PROJECT.md`) |
 | 13. Live cards | a script card that shows its latest output; groups that carry values (`${name}`) |
 | 14. Materialize | turn a group into a real folder |
 | 15. Several programs at once | merge edits without conflicts (start from the archive's `merge.py`) |
 | 16. Dogfooding | organise this project inside itself |
+| 17. Open in a new window | right-click a folder or a group → *Open in new window*; dock the windows with your window manager |
+
+**About step 17** (asked for by the user on 2026-12-28)
+
+- Wanted for sure: folders and groups. Portals: not decided. Proposal: yes, and it opens the folder the portal looks into.
+- A **folder** is a canvas of its own, so this part needs nothing else and could come at any time.
+- A **group** lives on the same canvas as the window it came from. Two windows would then change one canvas, so step 15 comes first. Today the second one to save puts the other's version aside.
+- A window on a group also needs a way to show only that group.
 
 ## How every step is done
 

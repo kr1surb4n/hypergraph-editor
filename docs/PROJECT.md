@@ -6,6 +6,8 @@
 
 A desktop program that shows a folder as an **infinite canvas**. Files, folders, notes and whole other canvases are objects you can place, size and arrange. Each object can be **shown in many ways** (its name, its content, its picture, its properties) without becoming a different object. The files on disk stay the truth; the canvas is your arrangement of them.
 
+It is a **perspective editor**: each window shows one perspective, and several windows together show the whole, like the views of a technical drawing.
+
 ## Why
 
 - Tools for hypergraphs ask you to learn graph theory before you can connect two things. People understand *places* and *objects* first. A graph that grows out of a canvas you arranged yourself is one you can read.
@@ -37,6 +39,7 @@ A desktop program that shows a folder as an **infinite canvas**. Files, folders,
 8. **No node editor.** The canvas draws itself, so it never loses its shape.
 
 9. **Real files are locked.** Moving or deleting one must first be unlocked, on that one card. (Decided 2026-12-25; built 2026-12-27.)
+10. **One window shows one perspective.** This is a perspective editor. For several perspectives, like the views of a technical drawing, you open several windows and dock them side by side. Docking is the job of the window manager, never ours: no tabs, no split panes. (Decided 2026-12-28.)
 
 ## Not part of this
 
