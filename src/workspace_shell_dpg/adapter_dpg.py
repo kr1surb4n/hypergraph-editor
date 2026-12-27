@@ -72,6 +72,7 @@ class ShellWindow:
                 dpg.add_button(label="Redo", callback=lambda: self.act(session.redo))
                 dpg.add_button(label="Fit", callback=lambda: self.act(self.fit))
                 dpg.add_button(label="Reload", callback=lambda: self.act(session.reload))
+                dpg.add_button(label="Find", callback=lambda: self.act(self.find_card))
                 dpg.add_button(label="Up one", callback=lambda: self.change_level(1))
                 dpg.add_button(label="Down one", callback=lambda: self.change_level(-1))
                 dpg.add_button(label="Relate", callback=lambda: self.act(self.ask_relation))
@@ -163,6 +164,8 @@ class ShellWindow:
             self.dialogs.close_dialog()
             self.act(lambda: (self.pointer.cancel(), select_only(session.scene, None)))
             return
+        if key in (dpg.mvKey_Return, dpg.mvKey_NumPadEnter) and self.dialogs.enter():
+            return
         if self.dialogs.open:
             return
         control = dpg.is_key_down(dpg.mvKey_LControl) or dpg.is_key_down(dpg.mvKey_RControl)
@@ -185,6 +188,8 @@ class ShellWindow:
             self.act(lambda: session.run(remove_command(selected)))
         elif key in (dpg.mvKey_Close_Brace, dpg.mvKey_Open_Brace):
             self.change_level(1 if key == dpg.mvKey_Close_Brace else -1, all_the_way=shift)
+        elif control and key == dpg.mvKey_F:
+            self.act(self.find_card)
         elif key == dpg.mvKey_R and not control:
             self.act(self.ask_relation)
         elif key == dpg.mvKey_F5:
@@ -365,6 +370,20 @@ class ShellWindow:
             "",
             lambda text: self.act(lambda: session.run(relate_command(chosen, text))),
             suggestions=session.words_to_offer(),
+        )
+
+    # Search all cards by name, and notes by their words too.
+    def find_card(self) -> None:
+        session = self.session
+        entries = session.card_list()
+        if not entries:
+            session.message = "There are no cards here"
+            return
+        self.dialogs.show_list(
+            "Find a card",
+            [shown for shown, _words, _place in entries],
+            lambda number: self.act(lambda: session.jump_to(entries[number][2], *self.canvas_size())),
+            words=[words for _shown, words, _place in entries],
         )
 
     # List all relations, or those of one card. A click shows the relation.

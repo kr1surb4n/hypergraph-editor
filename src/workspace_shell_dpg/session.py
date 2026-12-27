@@ -24,6 +24,7 @@ from workspace_shell_dpg.relations import (
     folders_above,
     inherited_id,
     inherited_relations,
+    short_name,
     statements_above,
     statements_in,
 )
@@ -338,6 +339,36 @@ class CanvasSession:
         x, y, w, h = self.scene.bounds(placement_id)
         self.camera.pan_x = width / 2 - (x + w / 2) * self.camera.zoom
         self.camera.pan_y = height / 2 - (y + h / 2) * self.camera.zoom
+
+    # List every card for searching, as (what is shown, all words to search in, where to go).
+    def card_list(self) -> list[tuple[str, str, str]]:
+        around, found = self.scene.groups_around(), []
+        for card in self.scene.cards:
+            if card.ends is not None:
+                continue
+            # A card in a folded group is found at the outermost folded one.
+            place, group, steps = card, around.get(card.placement_id), 0
+            while group is not None and steps < 100:
+                place = group if group.collapsed else place
+                group, steps = around.get(group.placement_id), steps + 1
+            shown = f"{short_name(card)}   ({card.kind})"
+            if card.hidden:
+                shown += "   — hidden"
+            elif place is not card:
+                shown += f"   — folded away in “{place.label}”"
+            words = " ".join([shown, card.label, card.source_path or "", card.note_text or ""])
+            found.append((shown, words, place.placement_id))
+        return sorted(found, key=lambda entry: entry[0].lower())
+
+    # Go to a card that was searched for, close enough to read it.
+    def jump_to(self, placement_id: str, width: float, height: float) -> None:
+        card = self.scene.find_card(placement_id)
+        if card is not None and card.hidden:
+            self.message = "This card is hidden. Right-click an empty place and choose Show hidden."
+            return
+        if self.camera.zoom < 0.5:
+            self.camera.zoom = 1.0
+        self.look_at_card(placement_id, width, height)
 
     # ---- relations ----
 

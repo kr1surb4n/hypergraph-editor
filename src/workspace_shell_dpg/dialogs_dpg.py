@@ -24,6 +24,8 @@ MENU_INDENT = 12
 class Dialogs:
     # Make entries that cannot be used look that way.
     def __init__(self) -> None:
+        # What Enter does while a list is open.
+        self._enter: Callable[[], None] | None = None
         with dpg.theme() as self._theme, dpg.theme_component(dpg.mvButton, enabled_state=False):
             dpg.add_theme_color(dpg.mvThemeCol_Text, (110, 114, 124))
             # A button that does nothing must not light up under the pointer either.
@@ -44,8 +46,16 @@ class Dialogs:
     def close_menu(self) -> None:
         self._close(MENU)
 
+    # The Enter key was pressed. Say whether a list took it.
+    def enter(self) -> bool:
+        if self._enter is None:
+            return False
+        self._enter()
+        return True
+
     # Close whatever dialog is open.
     def close_dialog(self) -> None:
+        self._enter = None
         self._close(FILE_PICKER)
         self._close(DIALOG)
 
@@ -169,8 +179,11 @@ class Dialogs:
         dpg.focus_item(ANSWER)
 
     # Show a list that gets shorter while typing. A click on an entry reports its number.
-    def show_list(self, title: str, entries: list[str], choose: Callable[[int], None]) -> None:
+    # Enter takes the first entry left. The words to search in can be more than what is shown.
+    def show_list(self, title: str, entries: list[str], choose: Callable[[int], None], words: list[str] | None = None) -> None:
         self.close_dialog()
+        searched = [text.lower() for text in words or entries]
+        fitting = list(range(len(entries)))
 
         # Close the list and report the clicked entry.
         def chosen(_sender, _data, number: int) -> None:
@@ -179,9 +192,17 @@ class Dialogs:
 
         # Keep only the entries that contain every typed word.
         def narrow(_sender, typed: str) -> None:
-            for number, entry in enumerate(entries):
-                fits = all(word in entry.lower() for word in typed.lower().split())
-                dpg.configure_item(rows[number], show=fits)
+            wanted = typed.lower().split()
+            fitting[:] = [number for number, text in enumerate(searched) if all(word in text for word in wanted)]
+            for number, row in enumerate(rows):
+                dpg.configure_item(row, show=False)
+            for number in fitting:
+                dpg.configure_item(rows[number], show=True)
+
+        # Take the first entry that is still there.
+        def first() -> None:
+            if fitting:
+                chosen(None, None, fitting[0])
 
         width, height = 620, min(520, 110 + 27 * len(entries))
         with dpg.window(tag=DIALOG, label=title, no_collapse=True, width=width, height=height, pos=self._place(width, height), on_close=self.close_dialog):
@@ -190,3 +211,4 @@ class Dialogs:
                 rows = [dpg.add_button(label=entry, user_data=number, callback=chosen) for number, entry in enumerate(entries)]
             dpg.add_button(label="Close", callback=lambda: self.close_dialog())
         dpg.focus_item(ANSWER)
+        self._enter = first
