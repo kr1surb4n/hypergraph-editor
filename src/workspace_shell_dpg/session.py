@@ -446,6 +446,17 @@ class CanvasSession:
         self.trail.append(Place(folder, label or breadcrumb_label(folder)))
         return True
 
+    # Start over in another folder, with a new trail. The path may be short, such as ~ or a name in this folder.
+    def open_folder(self, path: str) -> bool:
+        wanted = str(path).strip()
+        folder = (self.folder / Path(wanted).expanduser()).resolve()
+        if not wanted or not folder.is_dir():
+            self.message = f"Folder not found: {wanted or '(nothing was typed)'}"
+            return False
+        self._leave_for(folder)
+        self.trail = [Place(folder, breadcrumb_label(folder))]
+        return True
+
     # Go back to an earlier step of the trail.
     def go_to(self, index: int) -> None:
         if not 0 <= index < len(self.trail) - 1:

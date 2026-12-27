@@ -24,6 +24,7 @@ Arranging cards never changes your files. A real file changes only when you unlo
 | Key | Does |
 |---|---|
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | undo / redo |
+| Ctrl+O | open another folder |
 | Ctrl+F | find a card by its name, or a note by its words; Enter goes to the first one |
 | R | relate the selected cards |
 | Ctrl+G / Ctrl+Shift+G | group the selected cards / take them out of their group, or remove a group's frame |

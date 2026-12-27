@@ -130,6 +130,7 @@ class Dialogs:
         browse_from: Path | None = None,
         browsed: Callable[[str], str] | None = None,
         suggestions: list[str] | None = None,
+        yes: str = "Save",
     ) -> None:
         self.close_dialog()
 
@@ -170,7 +171,7 @@ class Dialogs:
             options = {"multiline": True, "height": 230} if multiline else {"on_enter": True, "callback": save}
             dpg.add_input_text(tag=ANSWER, default_value=initial, width=-1, **options)
             with dpg.group(horizontal=True):
-                dpg.add_button(label="Save", callback=save)
+                dpg.add_button(label=yes, callback=save)
                 if browse_from is not None:
                     dpg.add_button(label="Browse", callback=browse)
                 dpg.add_button(label="Cancel", callback=lambda: self.close_dialog())

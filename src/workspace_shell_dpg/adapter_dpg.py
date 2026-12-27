@@ -68,6 +68,7 @@ class ShellWindow:
         self._shown_trail: list[str] = []
         with dpg.window(tag=WINDOW, no_scrollbar=True, no_scroll_with_mouse=True):
             with dpg.group(horizontal=True):
+                dpg.add_button(label="Open", callback=lambda: self.act(self.ask_folder))
                 dpg.add_button(label="Undo", callback=lambda: self.act(session.undo))
                 dpg.add_button(label="Redo", callback=lambda: self.act(session.redo))
                 dpg.add_button(label="Fit", callback=lambda: self.act(self.fit))
@@ -188,6 +189,8 @@ class ShellWindow:
             self.act(lambda: session.run(remove_command(selected)))
         elif key in (dpg.mvKey_Close_Brace, dpg.mvKey_Open_Brace):
             self.change_level(1 if key == dpg.mvKey_Close_Brace else -1, all_the_way=shift)
+        elif control and key == dpg.mvKey_O:
+            self.act(self.ask_folder)
         elif control and key == dpg.mvKey_F:
             self.act(self.find_card)
         elif key == dpg.mvKey_R and not control:
@@ -306,13 +309,25 @@ class ShellWindow:
         )
 
     # List the folders on this canvas, and the one above, as places to put a file.
-    def _folders_to_offer(self, card: SceneCard) -> list[str]:
+    def _folders_to_offer(self, card: SceneCard | None = None) -> list[str]:
         folders = [
             other.source_path
             for other in self.session.scene.cards
             if other.kind == "folder" and other.proxy is None and other.source_path and other is not card
         ]
         return ["..", *folders][:9]
+
+    # Ask which folder to work in.
+    def ask_folder(self) -> None:
+        folder = self.session.folder
+        self.dialogs.ask_text(
+            "Open which folder?  (.. is the folder above)",
+            str(folder),
+            lambda text: self.act(lambda: self.session.open_folder(text)),
+            browse_from=folder,
+            suggestions=self._folders_to_offer(),
+            yes="Open",
+        )
 
     # Ask for a new name of the real file.
     def ask_rename_file(self, card: SceneCard) -> None:

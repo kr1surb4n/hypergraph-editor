@@ -186,3 +186,21 @@ def test_inner_camera_is_saved(session, world, add_portal):
     session.run(set_portal_projection_command("p1", open=True, zoom=0.5))
     session.flush()
     assert saved(world)["portals"][0]["portal"]["view_state"]["projection"]["zoom"] == 0.5
+
+
+# Opening another folder saves this one and starts a new trail.
+def test_open_another_folder(session, world, monkeypatch):
+    session.run(move_command(["fs:a.txt"], 5, 0))
+    assert session.open_folder("sub")
+    assert saved(world)["cards"][0]["x"] == 55
+    assert [place.label for place in session.trail] == ["sub"] and "fs:inner.txt" in session.scene.index()
+    monkeypatch.setenv("HOME", str(world))
+    assert session.open_folder(" ~ ") and session.folder == world.resolve()
+    assert session.open_folder(str(world / "sub"))
+
+
+# A folder that does not exist is explained, and everything stays open.
+def test_open_nowhere(session, world):
+    for path in ("nowhere", "", "a.txt"):
+        assert not session.open_folder(path)
+        assert "Folder not found" in session.message and session.folder == world.resolve()
