@@ -114,7 +114,7 @@
 
 | | Feature | First version | Note |
 |---|---|---|---|
-| ⬜ | The same canvas as list, table or text | – | step 12 |
+| 🟡 | The same canvas as list, table or text | – | L and T; as text is missing |
 | ✅ | Several windows on one canvas; a change in one shows in all | – | |
 | ✖ | Saved arrangements of views | – | dropped by the user on 2026-12-28 |
 

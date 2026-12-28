@@ -26,7 +26,8 @@ Arranging cards never changes your files. A real file changes only when you unlo
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | undo / redo |
 | Ctrl+O | open another folder |
 | Ctrl+F | find a card by its name, or a note by its words; Enter goes to the first one |
-| G | switch between the canvas and the graph |
+| C / G / L / T | show the canvas / the graph / the list / the table |
+| Up / Down | choose the next row, in the list and the table |
 | R | relate the selected cards |
 | Ctrl+G / Ctrl+Shift+G | group the selected cards / take them out of their group, or remove a group's frame |
 | Delete | remove notes, portals, links, relations and group frames; on one unlocked file, ask to move it to the trash. Locked files are refused |
@@ -66,7 +67,7 @@ Right-click a folder or a portal → **Open in new window**. A portal opens the 
 - Each window has its own perspective, undo and trail. Closing one leaves the others open.
 - What you change in one shows in the portals, links and relations of the others within about a second.
 
-**Canvas and graph side by side:** right-click an empty place → *Graph in a new window*. Both windows work on the same folder, and what you do in one shows in the other within about a second.
+**Canvas and graph side by side:** right-click an empty place → *Graph in a new window* (or list, or table). Both windows work on the same folder, and what you do in one shows in the other within about a second.
 
 - Selection, zoom, undo and unlocked files belong to each window. Ctrl+Z takes back only what you did in *that* window.
 - If both change the same thing at the same moment, the last one to save wins. If it was text, the other version is kept as `.canvas/shell_canvas.kept-<time>.json`, and the line at the bottom says so.
@@ -94,14 +95,26 @@ A relation says in words how cards belong together: `water.py` *implements* `pla
 
 ![The graph](pictures/6-graph.png)
 
-Press **G**, or the *Graph* button. The same window now shows only what is related, and it reads from left to right: the subject, the word, the objects. G goes back.
+Press **G**, or the *Graph* button. The same window now shows only what is related, and it reads from left to right: the subject, the word, the objects. C goes back.
 
 - Drag things where you like them. Their places on the canvas stay as they are. Right-click an empty place → *Tidy up* lets the graph arrange itself again.
 - Relating, editing, searching, hiding and undo work as on the canvas. Levels, sizes and groups belong to the canvas.
 - Things in folded groups are shown too. Hidden things stay hidden.
 - Right-click an empty place → **Most connected…** lists what takes part in most relations. A click goes there.
 
-### Exchange with other programs
+## List and table
+
+![The table](pictures/8-table.png)
+
+Press **L** for a list, **T** for a table, **C** for the canvas. These are the same cards, so everything you do here happens on the canvas too.
+
+- **List:** groups with their cards below them, then everything else by name, relations last.
+- **Table:** click the title of a column to sort by it, click again to turn it round.
+- Shift+click chooses everything in between, Ctrl+click adds one row. The wheel scrolls.
+- Double-click a group to see only what is in it.
+- Moving, sizes, levels and folding belong to the canvas. A new note gets a free place below your cards there.
+
+## Exchange with other programs
 
 Right-click an empty place → *Export to HIF…* or *Import from HIF…*. [HIF](https://github.com/HIF-org/HIF-standard) is a common format of hypergraph programs.
 

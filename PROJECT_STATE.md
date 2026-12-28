@@ -15,6 +15,7 @@
 | Levels: which card lies on top | `test_levels.py`, `test_canvas_window.py` |
 | Relations: write, follow, search; shown in the folders below | `test_relations.py`, `test_relation_drawing.py`, `test_relations_window.py` |
 | The graph: arranging, moving there, most connected | `test_graph.py`, `test_graph_window.py` |
+| The list and the table | `test_rows.py`, `test_rows_window.py` |
 | Exchange with other programs (HIF) | `test_hif.py`, `test_graph_window.py` |
 | A folder or portal in a window of its own | `test_new_window.py`, `test_second_window.py` |
 | Several windows on one canvas: merging, undo per window, saving at the same moment | `test_sharing.py`, `test_second_window.py` |
