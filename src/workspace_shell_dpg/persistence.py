@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from workspace_shell_dpg.canvas_state import ShellCanvasData
-from workspace_shell_dpg.scene import Scene, SceneCard
+from workspace_shell_dpg.scene import LEAST_LETTERS, MOST_LETTERS, Scene, SceneCard
 
 # The namespaced folder that holds this shell's canvas sidecar.
 SIDECAR_DIR = ".canvas"
@@ -31,7 +31,7 @@ SUPPORTED_VERSIONS = (1, 2, 3, 4)
 _CARD_FIELDS = {
     "placement_id", "x", "y", "w", "h", "label", "kind", "representation_id", "note_text", "source_path",
     "ephemeral", "hidden", "missing", "file_id", "origin", "members", "collapsed", "target", "mutability", "portal", "z", "ends", "graph",
-    "values", "every",
+    "values", "every", "letters",
 }
 
 
@@ -78,6 +78,13 @@ def _every(record: dict) -> float | None:
     return every if usable else None
 
 
+# Read how big the letters are; a damaged number counts as normal.
+def _letters(record: dict) -> float:
+    letters = record.get("letters")
+    usable = isinstance(letters, (int, float)) and not isinstance(letters, bool) and LEAST_LETTERS <= letters <= MOST_LETTERS
+    return float(letters) if usable else 1.0
+
+
 # Turn one durable scene card into a plain dictionary for the versioned canvas document.
 def _card_to_dict(card: SceneCard) -> dict:
     # Only durable cards arrive here, so ephemeral helpers never get a saved record.
@@ -107,6 +114,8 @@ def _card_to_dict(card: SceneCard) -> dict:
         card_dict["values"] = card.values
     if card.every is not None:
         card_dict["every"] = card.every
+    if card.letters != 1.0:
+        card_dict["letters"] = card.letters
     if card.file_id:
         card_dict["file_id"] = card.file_id
     if card.origin:
@@ -157,6 +166,7 @@ def _card_from_dict(record: dict) -> SceneCard | None:
         graph=_graph_place(record),
         values=_values(record),
         every=_every(record),
+        letters=_letters(record),
         extra=_unknown_fields(record),
     )
 

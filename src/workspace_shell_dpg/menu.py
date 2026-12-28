@@ -204,6 +204,11 @@ def to_edge_command(placement_ids: list[str], top: bool) -> Command:
     return _view_command("change_level", placement_ids=list(placement_ids), edge="top" if top else "bottom")
 
 
+# Make the letters of things bigger or smaller by a number of steps; 0 gives them their normal size.
+def letters_command(placement_ids: list[str], by: int) -> Command:
+    return _view_command("size_letters", placement_ids=list(placement_ids), by=by)
+
+
 # Change the words of a note.
 def set_note_text_command(placement_id: str, text: str, linked: bool = False) -> Command:
     command = _view_command("set_note_text", placement_id=placement_id, note_text=text)
@@ -608,6 +613,19 @@ def _level_item(placement_ids: list[str]) -> MenuItem:
     )
 
 
+# Build the entries that size the letters.
+def _letters_item(placement_ids: list[str]) -> MenuItem:
+    return MenuItem(
+        id="letters",
+        label="Letters",
+        items=(
+            _entry("letters_bigger", "Bigger   Ctrl +", lambda: letters_command(placement_ids, 1)),
+            _entry("letters_smaller", "Smaller   Ctrl -", lambda: letters_command(placement_ids, -1)),
+            _entry("letters_normal", "Normal size   Ctrl 0", lambda: letters_command(placement_ids, 0)),
+        ),
+    )
+
+
 # Build the entry that takes the target off the canvas: files are hidden, the rest is removed.
 def _take_away_items(card: Any, placement_id: str) -> list[MenuItem]:
     kind = getattr(card, "kind", None)
@@ -783,7 +801,7 @@ _CANVAS_ENTRIES = {
 }
 
 # The same for a list and a table, where groups can be made and taken apart.
-_NOT_IN_ROWS = {"level", "collapse", "open_portal_projection", "close_portal_projection"}
+_NOT_IN_ROWS = {"level", "letters", "collapse", "open_portal_projection", "close_portal_projection"}
 
 
 # Build the context menu for one target card from the registry and its representations.
@@ -836,7 +854,9 @@ def build_context_menu(
         if group is not None:
             leave = lambda: leave_group_command([placement_id])
             action_items.append(_entry("leave_group", f"Take out of “{group}”", leave))
-        action_items.append(_level_item(selected if selected and placement_id in selected else [placement_id]))
+        meant = selected if selected and placement_id in selected else [placement_id]
+        action_items.append(_letters_item(meant))
+        action_items.append(_level_item(meant))
         action_items.extend(_take_away_items(_target_object(target), placement_id))
     action_items.append(_inspect_item(placement_id))
 

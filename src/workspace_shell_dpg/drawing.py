@@ -19,7 +19,8 @@ from workspace_shell_dpg.scene import (
     SceneCard,
     edge_point,
     portal_target_path,
-    text_scale,
+    has_contents,
+    name_scale,
 )
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.values import filled
@@ -376,11 +377,13 @@ def _draw_card(
 ) -> None:
     card = placed.card
     open_group = card.members is not None and not card.collapsed
-    # Everything on a card is laid out at its normal size and then enlarged, so text grows with the box.
-    scale = text_scale(card.kind, placed.w, placed.h, open_group)
     left, top, _right, _bottom = view.rect(placed.x, placed.y, 0, 0)
-    pen = _Pen(ops, View(left, top, view.zoom * scale, view.clip))
-    x, y, w, h = 0.0, 0.0, placed.w / scale, placed.h / scale
+    # The name grows with the height of the card. Contents have the letters the user gave them.
+    of_name = name_scale(card, placed.w, placed.h)
+    of_contents = card.letters if has_contents(card) else 1.0 if card.representation_id == "image" else of_name
+    # Both are laid out at their normal size and then enlarged.
+    pen = _Pen(ops, View(left, top, view.zoom * of_contents, view.clip))
+    x, y, w, h = 0.0, 0.0, placed.w / of_contents, placed.h / of_contents
     fill, border = STYLES.get(card.kind, STYLES["file"])
     if card.kind == "group" and card.collapsed:
         fill, border = FOLDED_GROUP
@@ -397,8 +400,13 @@ def _draw_card(
         pen.block(x + PAD, y + PAD, inner_w, h - 2 * PAD, card.note_text or "Empty note", BRIGHT if card.note_text else DIM)
     else:
         # In portals and groups something fixed lies below the name, so the name has only that much room.
-        fixed = {"portal": TITLE_H, "group": GROUP_TITLE_H + GROUP_PAD if open_group else h}.get(card.kind)
-        title_h = _draw_name(pen, f"unlocked · {_title(card)}" if unlocked else _title(card), inner_w, h if fixed is None else fixed)
+        whole = placed.h / of_name
+        room = {"portal": TITLE_H, "group": GROUP_TITLE_H + GROUP_PAD if open_group else whole}.get(card.kind, whole)
+        name_pen = _Pen(ops, View(left, top, view.zoom * of_name, view.clip))
+        name = f"unlocked · {_title(card)}" if unlocked else _title(card)
+        # The margin does not grow, so that the name starts right above the contents.
+        margin = PAD / of_name
+        title_h = _draw_name(name_pen, name, placed.w / of_name - 2 * margin, room, margin) * of_name / of_contents
         if card.kind == "portal":
             _draw_portal_inside(ops, session, placed, view, chain)
         elif card.missing:
@@ -416,7 +424,7 @@ def _draw_card(
 
 
 # Draw a card's name and give the height it takes. Far away it shrinks less than the card, to stay readable.
-def _draw_name(pen: _Pen, name: str, width: float, room: float) -> float:
+def _draw_name(pen: _Pen, name: str, width: float, room: float, margin: float) -> float:
     zoom = pen.view.zoom
     size = TITLE_SIZE
     if size * zoom < READABLE_NAME:
@@ -424,7 +432,7 @@ def _draw_name(pen: _Pen, name: str, width: float, room: float) -> float:
         size = max(size, min(READABLE_NAME / zoom, room / line_pitch(1000.0) * 1000.0 - 2 / zoom))
     height = line_pitch(size * zoom) / zoom
     top = min(5.0, max(0.0, (max(TITLE_H, height) - height) / 2))
-    pen.words(PAD, top, shorten(name, width, size), size, BRIGHT)
+    pen.words(margin, top, shorten(name, width, size), size, BRIGHT)
     return max(TITLE_H, top + height)
 
 
@@ -505,7 +513,7 @@ def _draw_portal_inside(ops: list, session: CanvasSession, placed: Placed, view:
     if not projection["open"]:
         hint = "Double-click to enter" if portal_target_path(placed.card) else "Right-click to set a target"
         # The hint grows with the portal, like its name.
-        scale = text_scale("portal", placed.w, placed.h)
+        scale = name_scale(placed.card, placed.w, placed.h)
         left, top, _right, _bottom = view.rect(placed.x, placed.y, 0, 0)
         pen = _Pen(ops, View(left, top, view.zoom * scale, view.clip))
         pen.block(PAD, TITLE_H, placed.w / scale - 2 * PAD, placed.h / scale - TITLE_H - PAD, hint, DIM)

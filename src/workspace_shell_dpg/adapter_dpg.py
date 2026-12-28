@@ -28,6 +28,7 @@ from workspace_shell_dpg.menu import (
     group_command,
     label_command,
     leave_group_command,
+    letters_command,
     level_command,
     make_folder_command,
     move_file_command,
@@ -64,6 +65,17 @@ TITLE = "Hypergraph Workspace"
 BARS_H = 84
 
 # The keys that lead to the perspectives.
+# The keys that size letters, together with Ctrl: on the main keyboard and on the number pad.
+# The key with = and + on it has no name in DearPyGUI, only this number.
+_KEY_EQUAL = 602
+_LETTER_KEYS = {
+    _KEY_EQUAL: 1,
+    dpg.mvKey_Add: 1,
+    dpg.mvKey_Minus: -1,
+    dpg.mvKey_Subtract: -1,
+    dpg.mvKey_0: 0,
+    dpg.mvKey_NumPad0: 0,
+}
 _PERSPECTIVE_KEYS = {dpg.mvKey_C: "canvas", dpg.mvKey_G: "graph", dpg.mvKey_L: "list", dpg.mvKey_T: "table"}
 
 
@@ -147,6 +159,14 @@ class ShellWindow:
         command = to_edge_command(chosen, top=by > 0) if all_the_way else level_command(chosen, by)
         self.act(lambda: self.session.run(command))
 
+    # Make the letters of the chosen things bigger or smaller, or give them their normal size.
+    def size_letters(self, by: int) -> None:
+        chosen = self.session.scene.selected_ids()
+        if not chosen:
+            self.act(lambda: setattr(self.session, "message", "Select something first, then size its letters"))
+            return
+        self.act(lambda: self.session.run(letters_command(chosen, by)))
+
     # ---- mouse ----
 
     # Give the pointer's place on the canvas, also while it is dragged outside of it.
@@ -221,6 +241,8 @@ class ShellWindow:
             self.act(lambda: session.run(remove_command(selected)))
         elif key in (dpg.mvKey_Close_Brace, dpg.mvKey_Open_Brace):
             self.change_level(1 if key == dpg.mvKey_Close_Brace else -1, all_the_way=shift)
+        elif control and key in _LETTER_KEYS:
+            self.size_letters(_LETTER_KEYS[key])
         elif control and key == dpg.mvKey_O:
             self.act(self.ask_folder)
         elif control and key == dpg.mvKey_F:
@@ -697,9 +719,11 @@ class ShellWindow:
             things = f"{count} thing{'s' if count != 1 else ''} · {joins} relation{'s' if joins != 1 else ''}"
             # Rows have no zoom.
             return f"{session.perspective.capitalize()} · {things}{chosen}" + (f" · {zoom}" if not session.in_rows else "")
-        # One chosen card says how high it lies.
+        # One chosen card says how high it lies, and how big its letters are when that is not normal.
         if len(selected) == 1:
             chosen += f" · level {session.scene.level(selected[0])}"
+            letters = session.scene.card_by_id(selected[0]).letters
+            chosen += f" · letters {round(letters * 100)}%" if letters != 1.0 else ""
         if joins:
             chosen = f" · {joins} relation{'s' if joins != 1 else ''}{chosen}"
         return f"{count} cards{chosen} · {zoom}"

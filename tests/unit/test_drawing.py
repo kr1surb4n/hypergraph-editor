@@ -126,33 +126,50 @@ def line(ops, text):
     return next(op for op in ops if isinstance(op, Words) and text in op.text)
 
 
-# Twice the box means twice the letters, in the name and in the content.
-def test_text_grows_with_its_box(session):
+# A bigger box shows more; the letters of its contents stay as they are.
+def test_contents_keep_their_letters(session):
     session.run(look_as("fs:a.txt", "preview"))
-    small = draw(session)
+    before = line(draw(session), "alpha").size
     card = session.scene.card_by_id("fs:a.txt")
-    card.w, card.h = card.w * 2, card.h * 2
-    big = draw(session)
-    for text in ("a.txt", "alpha"):
-        assert line(big, text).size == pytest.approx(line(small, text).size * 2)
+    card.w, card.h = card.w * 3, card.h * 4
+    assert line(draw(session), "alpha").size == before
 
 
-# A box made only wider keeps its letters, so they always fit its height.
-def test_text_follows_the_smaller_side(session):
+# A card that is only a name: twice as high means twice the letters.
+def test_a_name_follows_the_height(session):
     before = line(draw(session), "a.txt").size
-    session.scene.card_by_id("fs:a.txt").w *= 4
-    assert line(draw(session), "a.txt").size == before
+    session.scene.card_by_id("fs:a.txt").h *= 2
+    assert line(draw(session), "a.txt").size == pytest.approx(before * 2)
 
 
-# The words of a note grow, and break into the same lines.
-def test_note_text_grows_with_its_box(session):
-    session.run(add_note_command(0, 600, placement_id="n", w=180, h=120, note_text="many small words that need several lines"))
+# Only wider changes no letters, but shows more of a name that was cut.
+def test_width_uncovers_the_name(session):
+    card = session.scene.card_by_id("fs:a.txt")
+    card.label, card.h = "a rather long name for a file.txt", card.h * 2
+    cut = line(draw(session), "a rat")
+    assert cut.text.endswith("…")
+    card.w *= 4
+    whole = line(draw(session), "a rat")
+    assert (whole.text, whole.size) == (card.label, cut.size)
+
+
+# Above contents the title grows more slowly, so that a tall card is there for its contents.
+def test_a_title_leaves_room_for_the_contents(session):
+    session.run(look_as("fs:a.txt", "preview"))
+    before = line(draw(session), "a.txt").size
+    session.scene.card_by_id("fs:a.txt").h *= 4
+    assert line(draw(session), "a.txt").size == pytest.approx(before * 2)
+
+
+# A bigger note shows more words, not bigger ones.
+def test_a_bigger_note_shows_more(session):
+    session.run(add_note_command(0, 600, placement_id="n", w=180, h=120, note_text="many small words that need lines " * 9))
     small = [op for op in draw(session) if isinstance(op, Words) and op.y > 600]
     card = session.scene.card_by_id("n")
-    card.w, card.h = 540, 360
+    card.h = 360
     big = [op for op in draw(session) if isinstance(op, Words) and op.y > 600]
-    assert [op.text for op in big] == [op.text for op in small]
-    assert big[0].size == pytest.approx(small[0].size * 3)
+    assert len(big) > len(small)
+    assert big[0].size == small[0].size
 
 
 # Zoomed far out, a name stays readable while its content goes away.
@@ -196,5 +213,5 @@ def test_portal_name_grows_with_the_portal(session, add_portal):
     session.run(set_portal_projection_command("p1", open=True))
     ops = draw(session)
     name = line(ops, "→ sub")
-    assert name.size == pytest.approx(42)
+    assert name.size == pytest.approx(14 * 3**0.5)
     assert line(ops, "inner.txt").y >= name.y + name.size

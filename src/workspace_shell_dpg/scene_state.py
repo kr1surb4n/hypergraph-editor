@@ -13,9 +13,17 @@ from workspace_core.commands import Command, CommandResult
 from workspace_shell_dpg.files import FileStep, bad_name, explain, write_log
 from workspace_shell_dpg.hif import without_directions
 from workspace_shell_dpg.materialize import FolderStep, NotPossible, plan, real_files
-from workspace_shell_dpg.portal_projection import normalized_portal_projection
+from workspace_shell_dpg.portal_projection import get_portal_projection, is_portal_projection_open, normalized_portal_projection
 from workspace_shell_dpg.relations import relation_size, shown_words
-from workspace_shell_dpg.scene import STUB_PORTAL_TARGET, Scene, SceneCard, portal_target_path
+from workspace_shell_dpg.scene import (
+    LEAST_LETTERS,
+    LETTER_STEP,
+    MOST_LETTERS,
+    STUB_PORTAL_TARGET,
+    Scene,
+    SceneCard,
+    portal_target_path,
+)
 from workspace_shell_dpg.persistence import SIDECAR_DIR
 from workspace_shell_dpg.sharing import make_groups_sound, merge_members
 from workspace_shell_dpg.values import filled, name_problem
@@ -46,7 +54,7 @@ CANVAS_ONLY = {
 }
 
 # What makes no sense in a list or a table.
-NOT_IN_ROWS = {"move_placement", "resize_placement", "change_level", "set_collapsed", "set_portal_projection"}
+NOT_IN_ROWS = {"move_placement", "resize_placement", "size_letters", "change_level", "set_collapsed", "set_portal_projection"}
 
 
 # Refuse a command with a reason a person can read.
@@ -575,6 +583,44 @@ class SceneState:
         card.every = every if every is not None and every >= 1 else None
         return True
 
+    # Make letters a number of steps bigger or smaller; no steps means the normal size.
+    def _size_letters(self, payload: dict) -> bool | CommandResult:
+        cards, by = self._targets(payload), _number(payload, "by")
+        if not cards or by is None:
+            return False
+        fitting = [card for card in cards if card.ends is None]
+        if not fitting:
+            return refuse("The word on an arrow has its own size")
+        # Only the canvas shows what is inside a portal.
+        looks_inside = self.scene.perspective == "canvas"
+        opened = [card for card in fitting if looks_inside and card.portal is not None and is_portal_projection_open(card)]
+        fitting = [card for card in fitting if card.portal is None]
+        if not fitting and not opened:
+            return refuse("Open the portal on the canvas first. Then this sizes what is inside.")
+        changed = False
+        for card in fitting:
+            before = card.letters
+            card.letters = max(LEAST_LETTERS, min(MOST_LETTERS, round(before * LETTER_STEP**by, 6))) if by else 1.0
+            # Steps there and back end exactly where they began.
+            if abs(card.letters - 1.0) < 0.001:
+                card.letters = 1.0
+            changed = changed or card.letters != before
+        for card in opened:
+            changed = self._zoom_inside(card, by) or changed
+        if not changed:
+            return refuse("The letters have their normal size already" if not by else f"The letters are as {'big' if by > 0 else 'small'} as they can be")
+        return True
+
+    # Show the inside of an open portal bigger or smaller, with its corner staying where it is.
+    def _zoom_inside(self, card: SceneCard, by: float) -> bool:
+        inside = get_portal_projection(card)
+        zoom = max(0.2, min(5.0, inside["zoom"] * LETTER_STEP**by)) if by else 1.0
+        grown = zoom / inside["zoom"]
+        if abs(grown - 1.0) < 0.001:
+            return False
+        moved = {"pan_x": inside["pan_x"] * grown, "pan_y": inside["pan_y"] * grown, "zoom": zoom}
+        return self._set_portal_projection({"placement_id": card.placement_id, **moved})
+
     # Join cards with a word or a short phrase.
     def _add_relation(self, payload: dict) -> bool | CommandResult:
         ends, label = payload.get("ends"), " ".join(str(payload.get("label") or "").split())
@@ -1072,6 +1118,7 @@ class SceneState:
         "set_label": _set_label,
         "set_values": _set_values,
         "set_every": _set_every,
+        "size_letters": _size_letters,
         "add_relation": _add_relation,
         "add_things": _add_things,
         "turn_relation": _turn_relation,

@@ -14,12 +14,20 @@ from workspace_shell_dpg.graph import arrange
 GROUP_PAD = 16.0
 GROUP_TITLE_H = 26.0
 
-# The box size at which text has its normal size. Everything not listed is like a file card.
-_FILE_BOX = (160.0, 80.0)
-_TEXT_BOXES = {"note": (180.0, 120.0), "command": (300.0, 130.0), "portal": (420.0, 300.0)}
-# An open group is measured around its members, first without and then with its title.
+# The height at which a name has its normal size. Everything not listed is like a file card.
+_FILE_HEIGHT = 80.0
+_NAME_HEIGHTS = {"note": 120.0, "command": 130.0, "portal": 300.0}
+# A name on a card takes this much height at its normal size.
+NAME_H = 26.0
+
+# The looks that show words of their own below the name. Their letters change only when the user says so.
+_WORDY_LOOKS = {"virtual_note", "preview", "properties", "properties_raw", "output"}
+
+# One step bigger, and how small and how big letters can get.
+LETTER_STEP = 1.25
+LEAST_LETTERS, MOST_LETTERS = 0.5, 10.0
+# The size of what is inside an open group at which its name has its normal size.
 _GROUP_INSIDE = (420.0, 300.0)
-_GROUP_BOX = (_GROUP_INSIDE[0], _GROUP_INSIDE[1] + GROUP_TITLE_H)
 
 
 # In the graph all things have the same size, because sizes belong to the canvas.
@@ -28,8 +36,8 @@ GRAPH_W, GRAPH_H = 180.0, 80.0
 Box = tuple[float, float, float, float]
 
 
-# Say how many times bigger than normal the text is in a box. The tighter side decides, so text always fits.
-def _text_scale(box: tuple[float, float], w: float, h: float) -> float:
+# Say how many times bigger than normal the name of an open group is. The tighter side decides, so it always fits.
+def _frame_scale(box: tuple[float, float], w: float, h: float) -> float:
     return max(1.0, min(w / box[0], h / box[1]))
 
 
@@ -80,13 +88,30 @@ class SceneCard:
     values: dict[str, str] | None = None
     # For a script: run it again after this many seconds, once somebody has started it.
     every: float | None = None
+    # How many times bigger than normal the user made the letters.
+    letters: float = 1.0
     # Carry saved fields this version does not know, so newer data survives.
     extra: dict[str, Any] = field(default_factory=dict)
 
 
-# Say how many times bigger than normal the text of a card of this kind and size is.
-def text_scale(kind: str, w: float, h: float, open_group: bool = False) -> float:
-    return _text_scale(_GROUP_BOX if open_group else _TEXT_BOXES.get(kind, _FILE_BOX), w, h)
+# Say whether a card shows words of its own below its name.
+def has_contents(card: SceneCard) -> bool:
+    return card.members is None and card.portal is None and card.representation_id in _WORDY_LOOKS
+
+
+# Say how many times bigger than normal the name of a card is. The height decides; the width only cuts the name.
+def name_scale(card: SceneCard, w: float, h: float) -> float:
+    if card.members is not None and not card.collapsed:
+        # The frame is as high as its inside and its title together, and the title depends on the letters.
+        return card.letters * _frame_scale((_GROUP_INSIDE[0], _GROUP_INSIDE[1] + GROUP_TITLE_H * card.letters), w, h)
+    grown = max(1.0, h / _NAME_HEIGHTS.get(card.kind, _FILE_HEIGHT))
+    # Above contents the name grows more slowly, because a tall card is there for its contents.
+    if has_contents(card) or card.portal is not None:
+        return grown**0.5
+    if card.representation_id == "image":
+        grown = grown**0.5
+    # Where the name is all there is to read, the user sizes the name. It never gets higher than the card.
+    return min(grown * card.letters, max(1.0, h / NAME_H))
 
 
 # Find where a line from the middle of a box to a point leaves the box, or None when the point is inside.
@@ -291,8 +316,8 @@ class Scene:
                 top = min(y for _x, y, _w, _h in boxes) - GROUP_PAD
                 right = max(x + w for x, _y, w, _h in boxes) + GROUP_PAD
                 bottom = max(y + h for _x, y, _w, h in boxes) + GROUP_PAD
-                # A bigger group has a bigger name, so it needs a higher title.
-                title = GROUP_TITLE_H * _text_scale(_GROUP_INSIDE, right - left, bottom - top)
+                # A bigger group has a bigger name, and so have bigger letters; both need a higher title.
+                title = GROUP_TITLE_H * card.letters * _frame_scale(_GROUP_INSIDE, right - left, bottom - top)
                 return (left, top - title, right - left, bottom - top + title)
         dx, dy = self._drag_preview.get(card.placement_id, (0.0, 0.0)) if preview else (0.0, 0.0)
         dw, dh = self._resize_preview.get(card.placement_id, (0.0, 0.0)) if preview else (0.0, 0.0)
