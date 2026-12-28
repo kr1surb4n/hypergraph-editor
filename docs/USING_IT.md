@@ -80,7 +80,17 @@ A pipe sends what one card says to the next, like `A | B` in a shell. It is a gr
 - A circle is refused, and the cards in it are named.
 - The menu of the arrow can run and stop the flow too.
 
-**A filter on the arrow:** type `| grep error` instead of `|`, or double-click the word of a pipe to change it. Only what the filter lets through arrives. When a filter fails, its arrow turns orange; right-click it → *Whole output…* shows why.
+**See what passes:** below the word of the arrow stands how many lines went through and what the last one was, such as `19 lines · 97`. While the flow runs the arrow is thicker. Right-click it → *What passed…* lists the latest lines.
+
+**On and on:** a program that never ends, such as `tail -f log.txt`, keeps its flow running. *Run every…* on any card or arrow repeats the whole flow, also one without a script. 0 ends it.
+
+**Stop everything:** the line at the bottom says how many cards are running, also out of sight. Right-click an empty place → *Stop everything that runs*.
+
+While a program runs, its card shows the newest lines. After a normal end it shows the beginning.
+
+`awk` may hold its lines back while a slow flow runs. `awk -W interactive` helps where `awk` is `mawk`, as on Debian.
+
+**A filter on the arrow:** type `| grep error` instead of `|`, or double-click the word of a pipe to change it. Only what the filter lets through arrives. When a filter fails, its arrow turns orange; right-click it → *What passed…* shows why.
 
 **Notes and files at the ends:**
 
