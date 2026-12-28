@@ -95,6 +95,9 @@ class HiddenField:
 
     # Take the keyboard back after a click or a dialog.
     def keep_focus(self) -> None:
+        # Taking it while a mouse button is held would undo the click on a button of the bar.
+        if any(dpg.is_mouse_button_down(button) for button in (dpg.mvMouseButton_Left, dpg.mvMouseButton_Right, dpg.mvMouseButton_Middle)):
+            return
         # After Esc a field still counts as focused, but it does not listen any more.
         if self._on and not dpg.is_item_active(_FIELDS[self._turn]):
             dpg.focus_item(_FIELDS[self._turn])
