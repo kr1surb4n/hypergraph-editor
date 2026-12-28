@@ -140,7 +140,7 @@ Code opens in colour and with line numbers. The button *Plain* or *Code* above t
 
 ### Nested lists
 
-HTML, YAML and JSON files also open as rows that fold: right-click the card → *Open as nested list*, or press the button *List* above the text. *Text* leads back.
+HTML, CSS, JavaScript, Python, YAML and JSON files also open as rows that fold: right-click the card → *Open as nested list*, or press the button *List* above the text. *Text* leads back.
 
 | Do this | What happens |
 |---|---|
@@ -167,7 +167,8 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 - **HTML:** type the tag as in the file, `<li class="big">Home`; the closing tag follows by itself. Suggestions stand below: Tab takes the marked one, ↑ ↓ mark another.
 - **JSON:** `name: shop` is enough, the quotes are added.
 - What would break the file is refused, with the reason in the line at the bottom.
-- CSS and JavaScript inside a page, and rows of several lines, are changed as text.
+- **Code:** a coloured band goes along everything in a block. `if x` is enough; the rest of an empty block comes by itself. A block moves with its inside and with the comments right above it.
+- Rows of several lines, and several statements in one line, are changed as text.
 
 ## Scripts
 
