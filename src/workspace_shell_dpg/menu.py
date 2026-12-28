@@ -686,13 +686,15 @@ def _file_items(card: Any, placement_id: str | None, unlocked: bool) -> tuple[Me
 
 
 # Build the entries of a script or a command. The state is "ready", "repeating" or "running".
-def _script_items(state: str, hears: bool, typed: bool) -> tuple[MenuItem, ...]:
-    items = [] if state == "running" else [_entry("run", "Run", lambda: _request("run_script"))]
+def _script_items(state: str, hears: bool, typed: bool, connected: int = 1) -> tuple[MenuItem, ...]:
+    # Say how many start and stop together.
+    all_of_them = f" {connected} connected cards" if connected > 1 else ""
+    items = [] if state == "running" else [_entry("run", f"Run{all_of_them}", lambda: _request("run_script"))]
     if hears:
         items.append(_entry("send_line", "Send a line…", lambda: _request("send_line")))
         items.append(_entry("end_input", "End the input", lambda: _request("end_input")))
     if state != "ready":
-        items.append(_entry("stop", "Stop", lambda: _request("stop_script")))
+        items.append(_entry("stop", f"Stop{all_of_them}", lambda: _request("stop_script")))
     if typed:
         items.append(_entry("edit_command", "Edit command…", lambda: _request("edit_command")))
     items.append(_entry("repeat", "Run every…", lambda: _request("ask_repeat")))
@@ -846,6 +848,7 @@ def build_context_menu(
     perspective: str = "canvas",
     script: str | None = None,
     hears: bool = False,
+    connected: int = 1,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -909,7 +912,7 @@ def build_context_menu(
     # A script is there to be run, so that comes before its looks.
     if script is not None:
         typed = getattr(_target_object(target), "kind", None) == "command"
-        items = _script_items(script, hears, typed)
+        items = _script_items(script, hears, typed, connected)
         sections.append(MenuSection(id="script", label="Command" if typed else "Script", items=items))
     # A choice of one look is no choice, so it is left out.
     if len(represent_as.items) > 1:

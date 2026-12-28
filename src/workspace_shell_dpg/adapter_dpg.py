@@ -309,6 +309,7 @@ class ShellWindow:
                 perspective=session.perspective,
                 script=session.script_state(request.card),
                 hears=session.hears(request.card),
+                connected=session.connected_count(request.card),
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 
@@ -648,7 +649,7 @@ class ShellWindow:
             f"{names[0]}  —  … ?  →  {', '.join(names[1:])}",
             "",
             lambda text: self.act(lambda: session.run(relate_command(chosen, text))),
-            suggestions=session.words_to_offer(),
+            suggestions=session.words_to_offer(chosen),
         )
 
     # Search all cards by name, and notes by their words too.

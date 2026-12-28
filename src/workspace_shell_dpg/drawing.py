@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from workspace_shell_dpg.flow import is_pipe
 from workspace_shell_dpg.image_preview import image_fallback_lines
 from workspace_shell_dpg.hittest import RESIZE_SQUARE_PX, fit_corner
 from workspace_shell_dpg.navigation import resolve_portal_target_folder
@@ -62,6 +63,9 @@ PALE_WORD_BOX: Color = (46, 38, 43, 255)
 HEAD_LENGTH = 11.0
 UNLOCKED: Color = (255, 128, 48, 255)
 LINKED: Color = (186, 146, 230, 255)
+# Pipes, here and from a folder above.
+PIPE_COLOR: Color = (110, 200, 120, 255)
+PALE_PIPE: Color = (110, 200, 120, 120)
 SELECTED: Color = (255, 216, 110, 255)
 BAND: Color = (255, 216, 110, 28)
 BRIGHT: Color = (238, 238, 240, 255)
@@ -318,6 +322,8 @@ def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, cha
 
 # Choose the colour of a relation: chosen, from a folder above, or an ordinary one.
 def _relation_color(card: SceneCard) -> Color:
+    if is_pipe(card) and not card.selected:
+        return PIPE_COLOR if card.written_in is None else PALE_PIPE
     return SELECTED if card.selected else ARROW if card.written_in is None else PALE_ARROW
 
 
@@ -519,7 +525,7 @@ def _draw_output(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Pat
             hint = f"{hint}\n{card.note_text}"
         pen.block(x + PAD, y, w - 2 * PAD, h - PAD, hint, DIM)
         return
-    failed = not run.running and run.code != 0
+    failed = run.failed
     repeats = f" · every {card.every:g} s" if card.every else ""
     pen.words(x + PAD, y, shorten(run.status + repeats, w - 2 * PAD, BODY_SIZE), BODY_SIZE, WARN if failed else DIM)
     pitch = line_pitch(BODY_SIZE)

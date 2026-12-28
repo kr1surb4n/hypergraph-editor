@@ -21,6 +21,7 @@ from workspace_shell_dpg.hif import NotUsable, export_document, read_document, r
 from workspace_shell_dpg.hittest import select_many, select_only
 from workspace_shell_dpg.materialize import real_files
 from workspace_shell_dpg.menu import add_link_command, add_note_command, add_things_command, repeat_command, set_note_text_command
+from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, flow_of, pipes_of
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
 from workspace_shell_dpg.persistence import CanvasFile, canvas_from, document_of, read_canvas
 from workspace_shell_dpg.relations import (
@@ -37,7 +38,7 @@ from workspace_shell_dpg.relations import (
 )
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.rows import HEADER_H, ROW_H, ROWS
-from workspace_shell_dpg.runner import Run, Runner, command_line, command_of
+from workspace_shell_dpg.runner import Job, Run, Runner, command_line, command_of
 from workspace_shell_dpg.scene import Scene, SceneCard
 from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
@@ -545,9 +546,15 @@ class CanvasSession:
         if not self.is_script(card):
             return None
         run = self.output_of(card)
-        if run is not None and run.running:
+        # Cards that were started together are stopped together, so all of them count as running.
+        if run is not None and run.flowing:
             return "running"
-        return "repeating" if card.placement_id in self._repeating else "ready"
+        names, _pipes = connected(pipes_of(self.scene), card.placement_id)
+        return "repeating" if names & self._repeating.keys() else "ready"
+
+    # Count the cards that run together with a card, itself included.
+    def connected_count(self, card: SceneCard) -> int:
+        return len(connected(pipes_of(self.scene), card.placement_id)[0])
 
     # Name what a card runs. A command with other words is another command, so it never shows the old output.
     def _run_key(self, card: SceneCard, folder: Path | None = None) -> Hashable:
@@ -592,39 +599,69 @@ class CanvasSession:
         if not self.is_script(card):
             self.message = "Only scripts and commands on this canvas can be run"
             return False
-        if not self._start(card):
+        names = self._start(card)
+        if not names:
             return False
-        self.message = ""
-        if card.representation_id != "output":
-            self.run(set_representation_command(card.placement_id, "output"))
+        for name in names:
+            if self.scene.card_by_id(name).representation_id != "output":
+                self.run(set_representation_command(name, "output"))
+        self.message = f"Started {len(names)} connected cards" if len(names) > 1 else ""
         return True
 
-    # Start a script with the values that hold at its place.
-    def _start(self, card: SceneCard) -> bool:
-        key, path = self._run_key(card), self._file_behind(card)
+    # Start a card and everything connected to it by pipes. Give the names of all, or none when it did not work.
+    def _start(self, card: SceneCard) -> tuple[str, ...]:
+        try:
+            flow = flow_of(self.scene, card.placement_id, self.is_script)
+        except NotAFlow as error:
+            self.message = str(error)
+            return ()
+        cards = {name: self.scene.card_by_id(name) for name in flow.names}
+        repeats = [one for one in (card, *cards.values()) if one.every is not None]
+        # Nobody may be there to answer something that repeats.
+        jobs = [self._job(one, takes_input=not repeats) for one in cards.values()]
+        if None in jobs:
+            self.message = f"“{short_name(list(cards.values())[jobs.index(None)])}” is not a script any more"
+            return ()
+        keys = {name: job.key for name, job in zip(cards, jobs)}
+        readers = {keys[name]: tuple(keys[one] for one in others) for name, others in flow.readers.items()}
+        reason = self.runner.start(jobs, readers)
+        if reason is not None:
+            self.message = reason
+            return ()
+        if repeats:
+            self._repeat_later(repeats[0])
+        return flow.names
+
+    # Say how a card runs, with the values that hold at its place, or None when it is no script any more.
+    def _job(self, card: SceneCard, takes_input: bool) -> Job | None:
+        path = self._file_behind(card)
         # A script works in its own folder, a command in the folder of the canvas.
         command = command_line(card.note_text) if card.kind == "command" else command_of(path)
         folder = self.folder if card.kind == "command" else path.parent
         if command is None:
-            self.message = f"“{short_name(card)}” is not a script any more"
-            return False
-        # Nobody may be there to answer something that repeats.
-        values, alone = values_around(self.scene, card.placement_id), card.every is not None
-        reason = self.runner.start(key, short_name(card), command, folder, values, takes_input=not alone)
-        if reason is not None:
-            self.message = reason
-            return False
-        if alone:
-            self._repeat_later(card)
-        return True
+            return None
+        return Job(self._run_key(card), short_name(card), command, folder, values_around(self.scene, card.placement_id), takes_input)
 
-    # Note when a card's script runs again.
+    # Describe what runs together with a card: which programs, and who sends to whom.
+    def _flow_mark(self, card: SceneCard) -> Hashable:
+        names, pipes = connected(pipes_of(self.scene), card.placement_id)
+        known = self.scene.index()
+        keys = frozenset(self._run_key(known[name]) if name in known else name for name in names)
+        return (keys, frozenset((pipe.label.strip(), pipe.ends) for pipe in pipes))
+
+    # Note when a card's script runs again. Of connected cards only one keeps the time.
     def _repeat_later(self, card: SceneCard) -> None:
-        self._repeating[card.placement_id] = (self.clock() + card.every, self._run_key(card))
+        self._forget_repeating(card)
+        self._repeating[card.placement_id] = (self.clock() + card.every, self._flow_mark(card))
 
-    # Ask a script to end, and do not run it again.
+    # Do not run a card, or anything connected to it, again.
+    def _forget_repeating(self, card: SceneCard) -> None:
+        for name in connected(pipes_of(self.scene), card.placement_id)[0]:
+            self._repeating.pop(name, None)
+
+    # Ask a script and everything connected to it to end, and do not run it again.
     def stop_script(self, card: SceneCard) -> None:
-        self._repeating.pop(card.placement_id, None)
+        self._forget_repeating(card)
         self.runner.stop(self._run_key(card))
 
     # Run a script every so many seconds, starting now. Nothing or 0 ends that.
@@ -636,7 +673,7 @@ class CanvasSession:
         if not (every == 0 or 1 <= every < math.inf):
             self.message = "Type a number of seconds, 1 or more; 0 ends it"
             return False
-        self._repeating.pop(card.placement_id, None)
+        self._forget_repeating(card)
         if not self.run(repeat_command(card.placement_id, every or None)).ok or not every:
             return not every
         if self.script_state(card) == "running":
@@ -654,16 +691,16 @@ class CanvasSession:
                 card = self.scene.find_card(key[1])
                 if card is None or self._run_key(card) != key:
                     self.runner.stop(key)
-        for name, (due, key) in list(self._repeating.items()):
+        for name, (due, mark) in list(self._repeating.items()):
             card = self.scene.find_card(name)
             # Somebody pressed Run for these words only, not for others that came later.
-            if card is None or card.every is None or self._run_key(card) != key:
+            if card is None or card.every is None or self._flow_mark(card) != mark:
                 del self._repeating[name]
             elif self.clock() >= due and self.script_state(card) != "running":
                 news = True
                 # A script that cannot be started once will not be tried forever.
                 if not self._start(card):
-                    del self._repeating[name]
+                    self._forget_repeating(card)
         return news
 
     # Save, and end what was started here, because the window closes.
@@ -815,9 +852,13 @@ class CanvasSession:
         return [(f"{shown} — {-less} relation{'s' if less != -1 else ''}", name) for less, shown, name in sorted(named)]
 
     # Collect words for a new relation: the ones used here first, then the common ones.
-    def words_to_offer(self, most: int = 6) -> list[str]:
+    def words_to_offer(self, chosen: list[str] | None = None, most: int = 6) -> list[str]:
         used = [card.label for card in reversed(self.scene.everything()) if card.ends is not None]
-        return list(dict.fromkeys([*used, *COMMON_WORDS]))[:most]
+        # Only what can run can be connected by a pipe.
+        cards = [self.scene.find_card(name) for name in chosen or ()]
+        pipes = bool(cards) and all(card is not None and self.is_script(card) for card in cards)
+        words = [PIPE] * pipes + [word for word in (*used, *COMMON_WORDS) if word != PIPE]
+        return list(dict.fromkeys(words))[:most]
 
     # Go to the folder in which a relation from above was written.
     def go_home_of(self, card: SceneCard, width: float, height: float) -> None:
