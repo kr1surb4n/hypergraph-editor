@@ -16,6 +16,7 @@
 | Editing text files | `test_editing_text.py`, `test_editing_window.py` |
 | Coloured code, line numbers, indenting | `test_code_editing.py`, `test_editing_window.py` |
 | Rich notes, written on the card | `test_rich_notes.py`, `test_writing_notes_window.py` |
+| Big libraries in a database | `test_database.py`, `test_library_in_database.py`, `test_database_window.py` |
 | What stands out among the relations, in plain words | `test_whole.py`, `test_analysis.py`, `test_analysing.py`, `test_analysis_window.py` |
 | Tests, fixtures and documents joined to their code | `test_joined.py`, `test_joined_cards.py`, `test_classes_window.py` |
 | Changing the code by changing the UML | `test_python_names.py`, `test_python_changes.py`, `test_changing_classes.py`, `test_classes_window.py` |

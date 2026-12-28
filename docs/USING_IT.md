@@ -195,6 +195,12 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 - The arrows "tests", "sets up" and "describes" follow the words in the files.
 - Choose it again to add what is new. For a file, the message names what no test uses.
 
+**Very many relations:** from 2000 relations on, the canvas menu has *Keep the relations in a database*. Everything works as before, but changes and questions stay fast.
+
+- The old text file stays in `.canvas` under another name.
+- *Keep the relations as text* in the same menu leads back.
+- In a terminal: `hypergraph store database` and `hypergraph store text`.
+
 **What stands out:** right-click the canvas, *Analyse the relations…*. After a few seconds a list of sentences opens.
 
 - Click a sentence to see its things. *What the analysis found…* in the same menu opens the list again.
