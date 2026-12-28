@@ -1,0 +1,61 @@
+# The words of the library: things, what joins them, and sentences about that.
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any
+
+# A thing is known everywhere by the folder it lives in and its id there.
+Address = tuple[Path, str]
+
+RELATION, GROUP = "relation", "group"
+
+
+class NotPossible(ValueError):
+    # Says in plain words why a change cannot be made.
+    pass
+
+
+class Damaged(ValueError):
+    # Says in plain words why the saved library cannot be read.
+    pass
+
+
+@dataclass(frozen=True)
+class Edge:
+    # Something that joins any number of things: a relation its ends, the subject first; a group its members.
+    id: str
+    kind: str
+    label: str
+    joins: tuple[str, ...]
+    # The values a group carries for what is inside.
+    values: dict[str, str] | None = None
+    # Fields this version does not know.
+    extra: dict[str, Any] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Thing:
+    # What a joined thing is called, so that a relation can be read without opening anything else.
+    id: str
+    kind: str
+    name: str
+    # For a link: the folder where the thing really lives, seen from here, and its id there.
+    canvas: str | None = None
+    element: str | None = None
+
+
+@dataclass(frozen=True)
+class Statement:
+    # One relation as a sentence that is understood outside its own folder.
+    relation_id: str
+    label: str
+    folder: Path
+    ends: tuple[Address, ...]
+    names: tuple[str, ...]
+
+    # Say the relation in words, and where it was written when that is elsewhere.
+    def sentence(self, seen_from: Path | None = None) -> str:
+        words = f"{self.names[0]} — {self.label} → {', '.join(self.names[1:])}"
+        return words if seen_from in (None, self.folder) else f"{words}  (from {self.folder.name or self.folder})"

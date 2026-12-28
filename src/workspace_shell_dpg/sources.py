@@ -4,10 +4,12 @@ from __future__ import annotations
 
 import json
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any
 
+from hypergraph_library import Library, Thing
+from workspace_shell_dpg.names import short_name
 from workspace_shell_dpg.persistence import CanvasFile, DOC_NAME, SIDECAR_DIR, load_shell_canvas, locked, write_document
 from workspace_shell_dpg.scene import Scene, SceneCard
 
@@ -107,8 +109,22 @@ def _write_note(sidecar: Path, element: str, expected: str, wanted: str) -> str 
             write_document(sidecar, document)
         except OSError as error:
             return f"The original could not be saved: {error.strerror or error}"
+        _tell_library(sidecar.parent, element, wanted)
         return None
     return "Source not found"
+
+
+# Give a note its new name in the library too, when something joins it there.
+def _tell_library(folder: Path, element: str, words: str) -> None:
+    library = Library(folder)
+    try:
+        thing = library.get(element)
+        if isinstance(thing, Thing):
+            named = SceneCard(element, 0.0, 0.0, 0.0, 0.0, kind="note", note_text=words)
+            library.change(things=[replace(thing, name=short_name(named))])
+    except (OSError, ValueError):
+        # The note itself is saved, and the name is written again with that canvas.
+        pass
 
 
 # Read what a real copy of a card would contain, as (words, None) or (None, reason).

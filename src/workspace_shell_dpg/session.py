@@ -518,7 +518,7 @@ class CanvasSession:
         their_document = document_of(self.folder, theirs)
         merged, clashes = merge_documents(self._agreed, document_of(self.folder, self._data), their_document)
         # Nobody's words get lost, also when only one version can be shown.
-        kept = self._file.keep_aside() if clashes else None
+        kept = self._file.keep_aside() if clashes else []
         # Mostly only the other side changed something, and then its version is ready to be shown.
         if merged != their_document:
             theirs = canvas_from(self.folder, merged)
@@ -526,8 +526,8 @@ class CanvasSession:
         self._show_merged(theirs)
         self._agreed = their_document
         self._file.took_over(content)
-        if kept is not None:
-            self.message = f"Two windows changed the same words. Yours are shown, the other version is in {kept.name}"
+        if kept:
+            self.message = f"Two windows changed the same words. Yours are shown, the other version is in {' and '.join(path.name for path in kept)}"
         return True
 
     # Put a merged canvas on the screen, keeping undo, selection and view.

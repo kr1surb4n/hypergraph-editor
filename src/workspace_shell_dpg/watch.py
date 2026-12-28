@@ -7,8 +7,9 @@ import stat
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from hypergraph_library.store import LIBRARY_NAME, SIDECAR_DIR
 from workspace_shell_dpg.listing import can_be_shown, read_link
-from workspace_shell_dpg.persistence import DOC_NAME, SIDECAR_DIR
+from workspace_shell_dpg.persistence import DOC_NAME
 
 # What tells one version of a file from another: slot on the disk, time of writing, size.
 # For a Unix link the same three of what it leads to follow.
@@ -24,9 +25,10 @@ def stamp(path: Path) -> Stamp | None:
     return (info.st_ino, info.st_mtime_ns, info.st_size)
 
 
-# Describe the saved canvas of a folder.
+# Describe the two files of a saved canvas, or None when neither is there.
 def canvas_stamp(folder: Path) -> Stamp | None:
-    return stamp(Path(folder) / SIDECAR_DIR / DOC_NAME)
+    parts = [stamp(Path(folder) / SIDECAR_DIR / name) for name in (DOC_NAME, LIBRARY_NAME)]
+    return None if parts == [None, None] else tuple(number for part in parts for number in part or (0, 0, 0))
 
 
 @dataclass(frozen=True)

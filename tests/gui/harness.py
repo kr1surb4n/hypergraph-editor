@@ -18,6 +18,8 @@ from pathlib import Path
 
 from PIL import Image, ImageGrab
 
+from workspace_shell_dpg.persistence import read_document
+
 APP = Path(__file__).with_name("app_under_test.py")
 SCREEN_W, SCREEN_H = 1200, 900
 
@@ -243,8 +245,7 @@ class ShellWindow:
 
     # Read the saved canvas, or None when nothing was saved yet.
     def saved(self, folder: Path | None = None) -> dict | None:
-        path = (folder or self.folder) / ".canvas" / "shell_canvas.json"
-        return json.loads(path.read_text()) if path.is_file() else None
+        return read_document(folder or self.folder)
 
     # Find one saved card by its file name or label.
     def saved_card(self, name: str) -> dict | None:

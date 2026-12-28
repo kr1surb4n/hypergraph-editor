@@ -16,7 +16,7 @@ from workspace_shell_dpg.menu import (
     repeat_command,
     set_values_command,
 )
-from workspace_shell_dpg.persistence import load_shell_canvas
+from workspace_shell_dpg.persistence import load_shell_canvas, read_document
 from workspace_shell_dpg.runner import MOST_OUTPUT, STOP_AFTER
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.values import NotValues, fill, read_values, values_around
@@ -259,11 +259,13 @@ def test_values_from_elsewhere(nested, world):
     session, _card = nested
     session.flush()
     path = world / ".canvas" / "shell_canvas.json"
-    document = json.loads(path.read_text())
+    document = read_document(world)
     for group in document["groups"]:
         group["values"] = {"LD_PRELOAD": "evil.so", "PATH": "/evil", "colour": 7} if group["placement_id"] == "outer" else ["odd"]
     next(one for one in document["cards"] if one["placement_id"] == "fs:job.sh")["every"] = "soon"
+    # As a canvas from before the library, in one file.
     path.write_text(json.dumps(document))
+    (path.parent / "hypergraph.json").unlink()
     session.reload()
     assert values_around(session.scene, "n") == {"colour": "7"}
     assert run(session, session.scene.card_by_id("fs:job.sh")).lines == ["7"]

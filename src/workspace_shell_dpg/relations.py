@@ -2,54 +2,22 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
 from pathlib import Path
 
-from workspace_shell_dpg.note_lines import plain_words
+from hypergraph_library import Address, Statement
+from hypergraph_library.library import folders_above
+from workspace_shell_dpg.names import WORD_H, WORD_PAD, WORD_SIZE, relation_size, short_name, shown_words
 from workspace_shell_dpg.persistence import CanvasFile
 from workspace_shell_dpg.scene import Scene, SceneCard
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, source_folder
 from workspace_shell_dpg.values import filled
-from workspace_shell_dpg.text_layout import text_width
-
-# Letter size of the word on a relation, and the size of the label around it.
-WORD_SIZE = 12.0
-WORD_PAD = 8.0
-WORD_H = 20.0
 
 # The word is kept at least this big on screen, but never grows more than this many times.
 READABLE_WORD = 9.5
 MOST_GROWTH = 3.0
 
-# More letters than this are not shown on an arrow, because they would cover the cards beside it.
-MOST_LETTERS = 40
-
 # Words offered for a new relation, taken from the plan of this project.
 COMMON_WORDS = ("implements", "depends on", "derived from", "explains", "see also")
-
-# A thing is known everywhere by the folder it lives in and its id there.
-Address = tuple[Path, str]
-
-
-@dataclass(frozen=True)
-class Statement:
-    # One relation as a sentence that is understood outside its own canvas.
-    relation_id: str
-    label: str
-    folder: Path
-    ends: tuple[Address, ...]
-    names: tuple[str, ...]
-
-    # Say the relation in words, and where it was written when that is elsewhere.
-    def sentence(self, seen_from: Path | None = None) -> str:
-        words = f"{self.names[0]} — {self.label} → {', '.join(self.names[1:])}"
-        return words if seen_from in (None, self.folder) else f"{words}  (from {self.folder.name or self.folder})"
-
-
-# Give the size of the label around a word.
-def relation_size(text: str) -> tuple[float, float]:
-    return (text_width(text, WORD_SIZE) + 2 * WORD_PAD, WORD_H)
-
 
 # Give the box of a word as it is seen. Far away it shrinks less than the canvas, to stay readable.
 def seen_box(box: tuple[float, float, float, float], zoom: float) -> tuple[float, float, float, float]:
@@ -66,29 +34,11 @@ def relation_text(card: SceneCard) -> str:
     return words if card.written_in is None else f"{words} · from {Path(card.written_in).name or card.written_in}"
 
 
-# Cut a long phrase to what is shown on an arrow.
-def shown_words(label: str) -> str:
-    return label if len(label) <= MOST_LETTERS else label[: MOST_LETTERS - 1].rstrip() + "…"
-
-
 # Find where a card really lives. A link counts as its original.
 def address_of(folder: Path, card: SceneCard) -> Address:
     if card.proxy is not None:
         return (source_folder(folder, card.proxy), str(card.proxy["element"]))
     return (Path(folder), card.placement_id)
-
-
-# Give a card a short name for use in a sentence.
-def short_name(card: SceneCard) -> str:
-    # A note or a command is known by its first words, everything else by its name.
-    first = (card.note_text or "").strip().split("\n")[0]
-    if card.kind == "note":
-        # The signs of Markdown are no part of a name.
-        first = plain_words(first).strip() or first
-    # A command that was given a name goes by that.
-    wordy = card.kind == "note" or (card.kind == "command" and not card.label)
-    name = first if wordy and first else card.label or card.source_path or card.placement_id
-    return name if len(name) <= 40 else name[:39] + "…"
 
 
 # Name something that a relation may join. A relation is named by its whole sentence.
@@ -113,18 +63,6 @@ def statements_in(folder: Path, scene: Scene) -> list[Statement]:
         ends = [address_of(folder, known[end]) if end in known else (Path(folder), end) for end in card.ends]
         names = [name_of_end(end, known) for end in card.ends]
         found.append(Statement(card.placement_id, card.label, Path(folder), tuple(ends), tuple(names)))
-    return found
-
-
-# List the folders above a folder, nearest first, and no further than the home folder.
-def folders_above(folder: Path) -> list[Path]:
-    home, found = Path.home().resolve(), []
-    if folder == home:
-        return found
-    for parent in folder.parents:
-        found.append(parent)
-        if parent == home:
-            break
     return found
 
 

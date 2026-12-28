@@ -13,7 +13,7 @@ from typing import Any
 from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.files import _identity, _to_trash, rename_without_overwriting, tied_here
 from workspace_shell_dpg.note_lines import plain_words
-from workspace_shell_dpg.persistence import DOC_NAME, SIDECAR_DIR, document_of, write_document
+from workspace_shell_dpg.persistence import DOC_NAME, LIBRARY_NAME, SIDECAR_DIR, Saved, document_of, read_saved, save_document
 from workspace_shell_dpg.relations import name_of_end
 from workspace_shell_dpg.scene import Scene, SceneCard, portal_target_path
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, READ_ONLY
@@ -42,7 +42,7 @@ class FolderStep:
     moves: list[tuple[str, Path]]
     # How the folder looked when it was finished: which files moved, and what was written.
     _moved: dict[str, tuple[int, int]] = field(default_factory=dict)
-    _canvas: bytes = b""
+    _canvas: Saved = Saved(None, None)
 
     # Name the files that would have to be unlocked first.
     def locked(self, unlocked: set[str]) -> list[str]:
@@ -59,7 +59,7 @@ class FolderStep:
         sidecar, written, moved = self.target / SIDECAR_DIR, [], []
         try:
             sidecar.mkdir()
-            write_document(sidecar, self.document)
+            save_document(self.target, self.document)
             for name, content in self.notes.items():
                 written.append(self.target / name)
                 with open(written[-1], "xb") as handle:
@@ -67,13 +67,13 @@ class FolderStep:
             for _card, source in self.moves:
                 rename_without_overwriting(source, self.target / source.name)
                 moved.append(source)
-            self._canvas = (sidecar / DOC_NAME).read_bytes()
+            self._canvas = read_saved(self.target)
             self._moved = {source.name: _identity(self.target / source.name) for source in moved}
         except BaseException:
             for source in reversed(moved):
                 rename_without_overwriting(self.target / source.name, source)
             # Only what was written a moment ago goes, one by one. A folder with anything else in it stays.
-            for path in (*written, sidecar / DOC_NAME):
+            for path in (*written, sidecar / DOC_NAME, sidecar / LIBRARY_NAME):
                 path.unlink(missing_ok=True)
             for place in (sidecar, self.target):
                 if place.exists():
@@ -86,8 +86,8 @@ class FolderStep:
         try:
             return (
                 set(os.listdir(self.target)) != {SIDECAR_DIR, *self.notes, *self._moved}
-                or os.listdir(sidecar) != [DOC_NAME]
-                or (sidecar / DOC_NAME).read_bytes() != self._canvas
+                or not set(os.listdir(sidecar)) <= {DOC_NAME, LIBRARY_NAME}
+                or read_saved(self.target) != self._canvas
                 or any((self.target / name).read_bytes() != content for name, content in self.notes.items())
                 or any(_identity(self.target / name) != known for name, known in self._moved.items())
             )

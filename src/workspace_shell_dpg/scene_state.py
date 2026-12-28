@@ -30,6 +30,7 @@ from workspace_shell_dpg.scene import (
     portal_target_path,
 )
 from workspace_shell_dpg.persistence import SIDECAR_DIR
+from workspace_shell_dpg.two_files import FOLDED_H, FOLDED_W
 from workspace_shell_dpg.sharing import make_groups_sound, merge_members
 from workspace_shell_dpg.text_files import TextStep
 from workspace_shell_dpg.values import filled, name_problem
@@ -50,10 +51,6 @@ LINK_W, LINK_H = 160.0, 80.0
 # Smallest world-space size a card may have.
 MIN_CARD_W = 120.0
 MIN_CARD_H = 80.0
-
-# Size of a group once it is folded up.
-FOLDED_W = 180.0
-FOLDED_H = 80.0
 
 # Size of an empty group that waits for lines, and how far it is from what sends them, so that the arrow has room.
 PLUG_W, PLUG_H = 320.0, 160.0

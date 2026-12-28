@@ -5,6 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from hypergraph_library.rules import sound_groups
 from workspace_shell_dpg.scene import PLUG, Scene
 
 # Stands for a field that is not there, because None is a value like any other.
@@ -127,25 +128,10 @@ def merge_members(base, mine, theirs) -> list[str]:
 # A group that waits for lines may be empty.
 def make_groups_sound(scene: Scene) -> None:
     groups = {card.placement_id: card for card in scene.cards if card.members is not None}
-    around: dict[str, str] = {}
-    # Going by name makes every window repair it in the same way.
-    for group_id in sorted(groups):
-        kept = []
-        for name in dict.fromkeys(groups[group_id].members):
-            outer, circle = group_id, name == group_id
-            # Walk outwards from this group; meeting the member there would close a circle.
-            while outer in around and not circle:
-                outer = around[outer]
-                circle = outer == name
-            if name not in around and not circle:
-                around[name] = group_id
-                kept.append(name)
-        if tuple(kept) != groups[group_id].members:
-            groups[group_id].members = tuple(kept)
-    # Removing one group may empty the group around it.
-    while empty := {name for name, card in groups.items() if not card.members and not card.extra.get(PLUG)}:
-        scene.cards[:] = [card for card in scene.cards if card.placement_id not in empty]
-        groups = {name: card for name, card in groups.items() if name not in empty}
-        for card in groups.values():
-            if empty & set(card.members):
-                card.members = tuple(name for name in card.members if name not in empty)
+    plugs = {name for name, card in groups.items() if card.extra.get(PLUG)}
+    sound = sound_groups({name: card.members for name, card in groups.items()}, plugs)
+    for name, members in sound.items():
+        if members != groups[name].members:
+            groups[name].members = members
+    if len(sound) < len(groups):
+        scene.cards[:] = [card for card in scene.cards if card.members is None or card.placement_id in sound]

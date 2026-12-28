@@ -20,6 +20,7 @@ from workspace_shell_dpg.menu import (
     set_values_command,
     trash_file_command,
 )
+from hypergraph_library import Library
 from workspace_shell_dpg.persistence import load_shell_canvas
 from workspace_shell_dpg.session import CanvasSession
 
@@ -293,3 +294,13 @@ def test_a_running_script_stays(session, world, how):
         assert session.run(command).ok, session.message
     finally:
         session.close()
+
+
+# What is joined inside the group goes along into the library of the new folder, and undo takes the folder away whole.
+def test_the_library_goes_along(ready, world, own_trash):
+    ready.run(relate_command([A, "n"], "explains"))
+    assert make(ready).ok
+    library = Library(world / "Garden")
+    assert [one.label for one in library.find()] == ["explains"] and library.path.is_file()
+    ready.undo()
+    assert not (world / "Garden").exists() and ready.scene.find_card("g") and (world / "a.txt").is_file()

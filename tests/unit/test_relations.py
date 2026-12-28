@@ -17,7 +17,7 @@ from workspace_shell_dpg.menu import (
     to_edge_command,
     turn_relation_command,
 )
-from workspace_shell_dpg.persistence import load_shell_canvas
+from workspace_shell_dpg.persistence import load_shell_canvas, read_document
 from workspace_shell_dpg.session import CanvasSession
 
 
@@ -224,18 +224,20 @@ def test_saving(notes, world):
     notes.run(move_command([name], 5, 70))
     notes.flush()
     path = world / ".canvas" / "shell_canvas.json"
-    document = json.loads(path.read_text())
+    document = read_document(world)
     assert [record["ends"] for record in document["relations"]] == [["a", "b"]]
     assert all(card["kind"] != "relation" for card in document["cards"])
     document["relations"][0]["strength"] = 3
     document["relations"].append({"placement_id": "strange"})
+    # As a canvas from before the library, in one file.
     path.write_text(json.dumps(document))
+    (path.parent / "hypergraph.json").unlink()
 
     again = CanvasSession(world)
     assert middle(again, name) == pytest.approx((1305, 120))
     again.run(move_command(["a"], 1, 0))
     again.flush()
-    records = json.loads(path.read_text())["relations"]
+    records = read_document(world)["relations"]
     assert records[0]["strength"] == 3 and records[1] == {"placement_id": "strange"}
 
 

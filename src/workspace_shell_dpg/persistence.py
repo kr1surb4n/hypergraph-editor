@@ -2,27 +2,29 @@
 
 from __future__ import annotations
 
-import fcntl
 import json
 import math
-import os
-import shutil
-import tempfile
 import time
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
+from hypergraph_library import Damaged, Library, NotPossible, Thing
+from hypergraph_library.library import edges_in
+from hypergraph_library.rules import in_circles
+from hypergraph_library.store import LIBRARY_NAME, SIDECAR_DIR, keep_copy, locked, read_library, stamp_of, write_text
 from workspace_shell_dpg.canvas_state import ShellCanvasData
+from workspace_shell_dpg.names import short_name
 from workspace_shell_dpg.scene import CANVAS_LINK, LEAST_LETTERS, MOST_LETTERS, Scene, SceneCard
+from workspace_shell_dpg.sharing import make_groups_sound
+from workspace_shell_dpg.two_files import APART, WHOLE, put_together, take_apart
+from workspace_shell_dpg.values import filled
 
-# The namespaced folder that holds this shell's canvas sidecar.
-SIDECAR_DIR = ".canvas"
 # The versioned document name for the shell canvas sidecar.
 DOC_NAME = "shell_canvas.json"
-# The document version this persistence layer writes for new shell canvas saves.
-VERSION = 4
+# The version of a document that holds the whole canvas. A file with a library beside it has the next one.
+VERSION = WHOLE
 # Older sidecar versions this layer still reads, so saved virtual notes keep loading after an upgrade.
 SUPPORTED_VERSIONS = (1, 2, 3, 4)
 
@@ -355,20 +357,74 @@ def _relation_from_record(record: Any) -> SceneCard | None:
     )
 
 
-# Write a document into a sidecar folder in one step, so nobody ever sees half of it.
+# Turn the document of one file into its text.
+def _text(document: dict) -> str:
+    return json.dumps(document, indent=2, sort_keys=True, ensure_ascii=False) + "\n"
+
+
+# Write the canvas file alone. What is joined is not touched.
 def write_document(sidecar: Path, document: dict) -> None:
-    target = sidecar / DOC_NAME
-    # Write the finished document to a temp file first, then swap it in one step.
-    handle_fd, temp_path = tempfile.mkstemp(dir=sidecar, prefix="shell_canvas-", suffix=".json")
+    write_text(sidecar / DOC_NAME, _text(document))
+
+
+# Give the function that tells whether a relation of this document can be shown, and so belongs in the library.
+def _usable_in(document: dict[str, Any]) -> Callable[[Any], bool]:
+    taken = {record["placement_id"] for section in ("cards", "portals", "groups", "proxies") for record in document[section] if "placement_id" in record}
+    ends = {}
+    for record in document["relations"]:
+        card = _relation_from_record(record)
+        if card is not None and card.placement_id not in taken:
+            ends.setdefault(card.placement_id, (card.ends, id(record)))
+    circles = in_circles({name: joined for name, (joined, _which) in ends.items()})
+    good = {which for name, (_joined, which) in ends.items() if name not in circles}
+    return lambda record: id(record) in good
+
+
+# Say what the joined things of a document are called and where linked ones live.
+def _things_of(document: dict[str, Any], joined: set[str]) -> list[Thing]:
+    makers = (("cards", _card_from_dict), ("groups", _card_from_dict), ("portals", _portal_card_from_record), ("proxies", _link_from_record))
+    # Groups are needed too, because they carry values for the words inside them.
+    cards = [make(record) for section, make in makers for record in document[section] if section == "groups" or record.get("placement_id") in joined]
+    scene = Scene(cards=[card for card in cards if card is not None])
+    around, found = scene.groups_around(), []
+    for card in scene.cards:
+        if card.members is None:
+            where = (str(card.proxy["canvas"]), str(card.proxy["element"])) if card.proxy is not None else ()
+            found.append(Thing(card.placement_id, card.kind, short_name(filled(scene, card, around)), *where))
+    return found
+
+
+# Keep the canvas file from before relations moved to the library. It is the last one that says everything itself.
+def _keep_old_version(path: Path) -> None:
     try:
-        with os.fdopen(handle_fd, "w", encoding="utf-8") as handle:
-            json.dump(document, handle, indent=2, sort_keys=True, ensure_ascii=False)
-            handle.write("\n")
-        os.replace(temp_path, target)
-    except BaseException:
-        # Remove the half-written temp file so a crash cannot leave debris behind.
-        Path(temp_path).unlink(missing_ok=True)
-        raise
+        content = path.read_bytes()
+        # Files of the new kind have this key, and in the words of a note it would be written differently.
+        old = None if b'"edges"' in content else json.loads(content.decode("utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return
+    if isinstance(old, dict) and (old.get("groups") or old.get("relations")):
+        keep_copy(path, f"{path.stem}.v{WHOLE}")
+
+
+# Save a whole document: what is joined goes to the library, the rest to the canvas file.
+def save_document(folder: Path, document: dict[str, Any]) -> None:
+    sidecar = Path(folder) / SIDECAR_DIR
+    sidecar.mkdir(parents=True, exist_ok=True)
+    canvas, edges = take_apart(document, _usable_in(document))
+    # What cannot be written must show before anything is written.
+    text = _text(canvas)
+    with locked(sidecar):
+        library = Library(folder)
+        kept = {edge.id for edge in edges}
+        gone = {edge.id for edge in library.edges()} - kept
+        # The library comes first. Should the program end now, a relation only has no place yet.
+        try:
+            library.change(edges, gone, _things_of(document, {name for edge in edges for name in edge.joins}))
+        except NotPossible as error:
+            raise OSError(str(error)) from error
+        if edges:
+            _keep_old_version(sidecar / DOC_NAME)
+        write_text(sidecar / DOC_NAME, text)
 
 
 # Turn canvas data into the versioned document that is saved, keeping durable cards only.
@@ -400,39 +456,60 @@ def document_of(folder: Path, data: Scene | ShellCanvasData) -> dict[str, Any]:
     }
 
 
-# Write the shell canvas data into the versioned sidecar in one step.
+# Write the shell canvas data into its two files.
 def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
-    # Save into the canvas sidecar folder, creating it when the folder is fresh.
-    sidecar = Path(folder) / SIDECAR_DIR
-    sidecar.mkdir(parents=True, exist_ok=True)
-    write_document(sidecar, document_of(folder, data))
+    save_document(folder, document_of(folder, data))
 
 
-# How long to wait for another program that is just saving the same canvas, in seconds.
-LOCK_WAIT = 2.0
+class Saved(NamedTuple):
+    # The bytes of the two files of a canvas; None for one that is not there.
+    canvas: bytes | None
+    library: bytes | None
 
 
-# Keep other windows from saving the same canvas until this is done. The sidecar folder must exist.
-@contextmanager
-def locked(sidecar: Path) -> Iterator[None]:
-    handle = os.open(sidecar, os.O_RDONLY | os.O_DIRECTORY)
+# Read the bytes of a file, or None when there are none to read.
+def _bytes_of(path: Path) -> bytes | None:
     try:
-        deadline = time.monotonic() + LOCK_WAIT
-        while True:
-            try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                break
-            except BlockingIOError:
-                if time.monotonic() > deadline:
-                    raise OSError("another program does not let go of this canvas") from None
-                time.sleep(0.005)
-            except OSError:
-                # Some network disks know no locks. Saving in one step still keeps the file whole.
-                break
-        yield
-    finally:
-        # Closing the folder gives the lock back.
-        os.close(handle)
+        return path.read_bytes()
+    except OSError:
+        return None
+
+
+# Read the two files of a folder as they belong together.
+def read_saved(folder: Path) -> Saved:
+    sidecar = Path(folder) / SIDECAR_DIR
+    try:
+        # Another window may have written only one of them so far.
+        with locked(sidecar):
+            return Saved(_bytes_of(sidecar / DOC_NAME), _bytes_of(sidecar / LIBRARY_NAME))
+    except OSError:
+        return Saved(_bytes_of(sidecar / DOC_NAME), _bytes_of(sidecar / LIBRARY_NAME))
+
+
+# Put the bytes of the two files together into one document. A damaged library can be left out on purpose.
+def whole_document(folder: Path, saved: Saved, with_library: bool = True) -> Any:
+    if saved.canvas is None:
+        document = {"version": WHOLE, "canvas": _minimal_canvas(folder)}
+    else:
+        document = json.loads(saved.canvas.decode("utf-8"), parse_constant=_refuse_constant)
+    # A canvas file that is damaged or too new is refused where documents are read.
+    if not isinstance(document, dict) or (saved.library is None and document.get("version") != APART):
+        return document
+    if document.get("version") not in (None, *SUPPORTED_VERSIONS, APART):
+        return document
+    if not with_library:
+        return put_together(document, [])
+    if saved.library is None:
+        if document.get("edges"):
+            raise Damaged(f"{LIBRARY_NAME} is missing")
+        return put_together(document, [])
+    return put_together(document, edges_in(read_library(saved.library)))
+
+
+# Read the whole saved canvas of a folder as one document, or None when nothing is saved.
+def read_document(folder: Path) -> dict[str, Any] | None:
+    saved = read_saved(folder)
+    return whole_document(folder, saved) if any(part is not None for part in saved) else None
 
 
 # Sections of the document this version understands.
@@ -456,27 +533,28 @@ def _check_shape(document: Any) -> None:
 
 # Take relations that point at each other in a circle off the scene, and give back their records to be kept.
 def _take_out_circles(scene: Scene, records: list[Any]) -> list[Any]:
-    waiting = {card.placement_id: card for card in scene.cards if card.ends is not None}
-    # Whatever joins only cards or settled relations is settled itself; a circle never gets there.
-    while settled := [name for name, card in waiting.items() if not waiting.keys() & set(card.ends)]:
-        for name in settled:
-            del waiting[name]
+    waiting = in_circles({card.placement_id: card.ends for card in scene.cards if card.ends is not None})
+    if not waiting:
+        return []
     scene.cards[:] = [card for card in scene.cards if card.placement_id not in waiting]
     return [record for record in records if isinstance(record, dict) and record.get("placement_id") in waiting]
 
 
-# Read the versioned shell canvas sidecar back into canvas data, or empty data when absent.
+# Read the saved canvas of a folder into canvas data, or empty data when there is none.
 def load_shell_canvas(folder: Path) -> ShellCanvasData:
-    path = Path(folder) / SIDECAR_DIR / DOC_NAME
-    # A folder without a sidecar has no saved shell canvas yet, so start with minimal canvas data.
-    if not path.is_file():
+    return read_canvas(folder, read_saved(folder))
+
+
+# Turn the bytes of a saved canvas into canvas data. Damaged ones raise an error.
+def read_canvas(folder: Path, saved: Saved, with_library: bool = True) -> ShellCanvasData:
+    # A folder without files has no saved canvas yet, so start with minimal canvas data.
+    if saved == (None, None):
         return ShellCanvasData(canvas=_minimal_canvas(folder), scene=Scene(), portals=[], proxies=[])
-    return read_canvas(folder, path.read_bytes())
-
-
-# Read the bytes of a saved canvas into canvas data. Damaged ones raise an error.
-def read_canvas(folder: Path, content: bytes) -> ShellCanvasData:
-    return canvas_from(folder, json.loads(content.decode("utf-8"), parse_constant=_refuse_constant))
+    data = canvas_from(folder, whole_document(folder, saved, with_library))
+    if saved.library is not None and with_library:
+        # Another program may have put a thing into two groups by hand.
+        make_groups_sound(data.scene)
+    return data
 
 
 # Turn a document into canvas data with live cards.
@@ -542,56 +620,63 @@ class CanvasFile:
     def __init__(self, folder: Path):
         self.folder = Path(folder)
         self.path = self.folder / SIDECAR_DIR / DOC_NAME
+        self.library = self.folder / SIDECAR_DIR / LIBRARY_NAME
         # Says in plain words why the saved canvas could not be used, or None when all is well.
         self.problem: str | None = None
         self._seen = self._stamp()
         # The bytes this program last read or wrote. They tell our own version from others when the stamp cannot.
-        self._content: bytes | None = None
+        self._content = Saved(None, None)
 
-    # Describe the file on disk closely enough to notice when someone else writes it.
-    def _stamp(self) -> tuple[int, int, int] | None:
-        try:
-            info = self.path.stat()
-        except OSError:
-            return None
-        return (info.st_ino, info.st_mtime_ns, info.st_size)
+    # Describe the two files on disk closely enough to notice when someone else writes one.
+    def _stamp(self) -> tuple[Any, Any]:
+        return (stamp_of(self.path), stamp_of(self.library))
 
-    # Describe the file when somebody else wrote it since we last did, or None.
-    def changed_by_others(self) -> tuple[int, int, int] | None:
+    # Describe the files when somebody else wrote one since we last did, or None.
+    def changed_by_others(self) -> tuple[Any, Any] | None:
         now = self._stamp()
         return now if now != self._seen else None
 
     # Load the saved canvas. A damaged one gives an empty canvas and a problem, never a crash.
     def load(self) -> ShellCanvasData:
         self.problem = None
-        self._seen, self._content = self._stamp(), self._read()
+        self._seen, self._content = self._stamp(), read_saved(self.folder)
         try:
-            if self._content is not None:
-                return read_canvas(self.folder, self._content)
-            # Nothing is saved yet, or the file cannot be opened; the normal way tells which.
-            return load_shell_canvas(self.folder)
-        except (ValueError, TypeError, AttributeError, OSError) as error:
-            self.problem = f"The saved canvas could not be read ({error}). It will be kept when you change something."
-            return ShellCanvasData(canvas=_minimal_canvas(self.folder))
+            if self._content.canvas is None and self.path.is_file():
+                # The file is there but cannot be opened; trying once more tells why.
+                self.path.read_bytes()
+            return read_canvas(self.folder, self._content)
+        except Damaged as error:
+            return self._load_without_library(error)
+        except (ValueError, TypeError, AttributeError, OSError, RecursionError) as error:
+            return self._nothing_usable(error)
 
-    # Read the bytes of the saved canvas, or None when there are none to read.
-    def _read(self) -> bytes | None:
+    # Show the cards alone when only what joins them cannot be read.
+    def _load_without_library(self, reason: Damaged) -> ShellCanvasData:
         try:
-            return self.path.read_bytes()
-        except OSError:
-            return None
+            data = read_canvas(self.folder, self._content, with_library=False)
+        except (ValueError, TypeError, AttributeError, RecursionError) as error:
+            return self._nothing_usable(error)
+        self.problem = f"The relations and groups could not be read ({reason}). The saved files will be kept when you change something."
+        return data
+
+    # Begin with an empty canvas and say why.
+    def _nothing_usable(self, error: Exception) -> ShellCanvasData:
+        self.problem = f"The saved canvas could not be read ({error}). It will be kept when you change something."
+        return ShellCanvasData(canvas=_minimal_canvas(self.folder))
 
     # Give the bytes that somebody else wrote since we last read or wrote, or None.
-    def others_version(self) -> bytes | None:
-        now, content = self._stamp(), self._read()
-        if content is None or content == self._content:
-            # A file that was only touched is not news.
-            self._seen = now if content is not None else self._seen
+    def others_version(self) -> Saved | None:
+        now, content = self._stamp(), read_saved(self.folder)
+        # A canvas file that was deleted is no version to take over.
+        deleted = content.canvas is None and (self._content.canvas is not None or content.library is None)
+        if deleted or content == self._content:
+            # Files that were only touched are not news.
+            self._seen = self._seen if deleted else now
             return None
         return content
 
     # Note that a version of somebody else was taken over, so it is not in the way any more.
-    def took_over(self, content: bytes) -> None:
+    def took_over(self, content: Saved) -> None:
         self._content, self._seen, self.problem = content, self._stamp(), None
 
     # Keep other windows from saving this canvas for a moment.
@@ -603,23 +688,26 @@ class CanvasFile:
 
     # Save the canvas. Give back the path of a kept copy when a file we did not write was in the way.
     def save(self, data: ShellCanvasData) -> Path | None:
-        in_the_way = self.path.exists() and (self.problem is not None or self._read() != self._content)
-        kept = self.keep_aside() if in_the_way else None
-        save_shell_canvas(self.folder, data)
+        # Make the document first, so that a canvas that cannot be saved moves nothing.
+        document = document_of(self.folder, data)
+        there = self.path.exists() or self.library.exists()
+        kept = self.keep_aside() if there and (self.problem is not None or read_saved(self.folder) != self._content) else []
+        self._clear_damaged_library()
+        save_document(self.folder, document)
         self.problem = None
-        self._seen, self._content = self._stamp(), self._read()
-        return kept
+        self._seen, self._content = self._stamp(), read_saved(self.folder)
+        return kept[0] if kept else None
 
-    # Give the current file a second name, so writing over it loses nothing.
-    def keep_aside(self) -> Path:
-        base = f"shell_canvas.kept-{time.strftime('%Y%m%d-%H%M%S')}"
-        target, number = self.path.with_name(f"{base}.json"), 1
-        while target.exists():
-            number += 1
-            target = self.path.with_name(f"{base}-{number}.json")
+    # Take a library away that cannot be read. It was given a second name before.
+    def _clear_damaged_library(self) -> None:
+        content = _bytes_of(self.library)
         try:
-            os.link(self.path, target)
-        except OSError:
-            # Some disks know no second names; a copy does the same job.
-            shutil.copy2(self.path, target)
-        return target
+            if content is not None:
+                read_library(content)
+        except Damaged:
+            self.library.unlink()
+
+    # Give the current files second names, so writing over them loses nothing.
+    def keep_aside(self) -> list[Path]:
+        when = time.strftime("%Y%m%d-%H%M%S")
+        return [keep_copy(path, f"{path.stem}.kept-{when}") for path in (self.path, self.library) if path.exists()]
