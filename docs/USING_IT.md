@@ -17,7 +17,7 @@ Arranging cards never changes your files. A real file changes only when you unlo
 | Ctrl+click or Shift+click | add a card to the selection, or take it out |
 | Shift+drag | select everything a rectangle touches (Ctrl+drag from an empty place adds to the selection) |
 | Right-click | menu |
-| Double-click | enter a folder or portal, edit a note, fold or unfold a group, change the word of a relation |
+| Double-click | enter a folder or portal, edit a note or a command, answer a running program, fold or unfold a group, change the word of a relation |
 
 ## Keys
 
@@ -55,6 +55,9 @@ Right-click a script → **Run**. Its card shows what it said last, when, and ho
 - **Run every…** repeats it after that many seconds. *Stop* ends it, together with what it started. *Whole output…* shows more than fits on the card.
 - **Nothing starts by itself.** A canvas remembers "every 5 seconds", but you have to press *Run* again after opening or reloading it. Leaving the canvas or closing the window stops its scripts.
 - A script runs as you and can change your files. The lock on cards does not hold it back, so run only what you know.
+- **Type a command:** right-click an empty place → *Add command…*, for example `df -h`. It runs in the folder of the canvas, when you choose *Run*. Double-click the card to change it; the new command waits for *Run* again.
+- **Answer a program:** while it runs, double-click its card, or right-click → *Send a line…*. *End the input* tells it that nothing more comes. A program that repeats takes no input.
+- It is no full terminal: `htop`, `vim` and password questions do not work.
 - The output is never saved. *Represent as…* → *Preview* shows the source again.
 
 ## Portals and links
@@ -166,7 +169,7 @@ Select two or more cards, press Ctrl+G. Drag the frame to move them together. Do
 
 - **Take one out:** right-click the card → *Take out of “…”*. It moves beside the frame.
 - **Put one in:** select the group and the card, right-click → *Put into “…”*.
-- **Give it values:** right-click its frame → *Values…*, then one `name = value` per line. Notes inside show the value where they say `${name}`, and scripts inside get it as `$name`. In groups inside groups, the innermost one decides.
+- **Give it values:** right-click its frame → *Values…*, then one `name = value` per line. Notes inside show the value where they say `${name}`, and scripts inside get it as `$name`. In groups inside groups, the innermost one decides. The name of the group, and names and targets of portals inside, can use `${name}` too: a portal to `${project}/docs`.
 - **See only the group:** right-click its frame → *Enter*, or *Open in new window*. New cards you make there join the group. Go back with the trail at the top.
 - **Make it a real folder:** right-click its frame → *Turn into a folder…* and type a name.
   - The folder is made inside this one. Files move into it, and the arrangement, inner groups and relations go along.
