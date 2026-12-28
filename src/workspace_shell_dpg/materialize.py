@@ -13,6 +13,7 @@ from typing import Any
 from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.files import _identity, _to_trash, rename_without_overwriting, tied_here
 from workspace_shell_dpg.note_lines import plain_words
+from workspace_shell_dpg.piece_cards import follow_files
 from workspace_shell_dpg.persistence import DOC_NAME, LIBRARY_NAME, SIDECAR_DIR, Saved, document_of, read_saved, save_document
 from workspace_shell_dpg.relations import name_of_end
 from workspace_shell_dpg.scene import Scene, SceneCard, portal_target_path
@@ -182,6 +183,10 @@ def plan(scene: Scene, folder: Path, group: SceneCard, name: str, notes_as_files
         # The frame goes along, because it is what carries the values.
         members = tuple(new_ids.get(one, one) for one in group.members if one in known)
         there.append(replace(group, members=members, values=values, collapsed=False, hidden=False, z=0, selected=False))
+    # Files that go along are beside their pieces again; all others are further away now, or in the new folder.
+    along = {card.source_path for card in files}
+    for card in there:
+        follow_files(card, lambda path: None if path.partition("/")[0] in along else _seen_from(path, folder, target))
     _move_to_corner(there)
     document = document_of(target, ShellCanvasData(canvas={"canvas_id": str(target), "source": str(target), "title": name}, scene=Scene(cards=there)))
     step = FolderStep(target, document, notes, [(card.placement_id, folder / card.source_path) for card in files])
@@ -242,6 +247,9 @@ def _cards_here(scene: Scene, group: SceneCard, name: str, going: set[str], new_
                         "Remove that relation, or put everything it joins into the group."
                     )
         relation.ends = tuple(stands_for[end].placement_id if end in stands_for else end for end in relation.ends)
+    along = {known[one].source_path for one in going if known[one].source_path and known[one].proxy is None}
+    for card in here:
+        follow_files(card, lambda path: os.path.join(name, path) if path.partition("/")[0] in along else None)
     links = [card for card in stands_for.values() if card is not made]
     for link in links:
         # Find room one after the other, so that they do not cover each other or the folder.

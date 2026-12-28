@@ -16,10 +16,15 @@ from workspace_core.representations import (
     RepresentationSpec,
     set_representation_command,
 )
+from workspace_shell_dpg.piece_cards import PIECES
 from workspace_shell_dpg.portal_projection import is_portal_projection_open
 from workspace_shell_dpg.sending import changes_in
 from workspace_shell_dpg.scene import ARRIVED, CANVAS_LINK, METER_LOOKS, PLUG, has_arrived, is_canvas_link
 from workspace_shell_dpg.sources import READ_ONLY, READ_WRITE, may_edit_source
+
+# The size of a new card with pieces of files, and how many such cards are offered in a list.
+PIECES_W, PIECES_H = 380.0, 220.0
+MOST_CARDS = 6
 
 
 # Default size of a freshly created note, large enough for the placeholder text.
@@ -403,8 +408,8 @@ def link_here_command(world_x: float, world_y: float, path: str) -> Command:
 
 
 # Save the new text of a file. The step knows the file and what changes in it.
-def write_text_command(placement_id: str, name: str, step: Any) -> Command:
-    return _file_command("write_text", placement_id=placement_id, path=name, step=step)
+def write_text_command(placement_id: str, name: str, step: Any, **more: Any) -> Command:
+    return _file_command("write_text", placement_id=placement_id, path=name, step=step, **more)
 
 
 # Turn a group into a real folder. Real files in it move along, so each of them must be unlocked.
@@ -672,7 +677,7 @@ def _kind_items(card: Any, placement_id: str) -> list[MenuItem]:
         items.append(_entry("ask_values", "Values…", lambda: _request("ask_values", placement_id=placement_id)))
         make = lambda: _request("ask_make_folder", placement_id=placement_id)
         items.append(_entry("ask_make_folder", "Turn into a folder…", make))
-    if kind in ("group", "portal", "command"):
+    if kind in ("group", "portal", "command", PIECES):
         items.append(_entry("rename", "Rename…", lambda: _request("rename", placement_id=placement_id)))
     return items
 
@@ -723,7 +728,7 @@ def _take_away_items(card: Any, placement_id: str) -> list[MenuItem]:
     kind = getattr(card, "kind", None)
     items = [_entry("hide", "Hide", lambda: hide_command([placement_id]))]
     # Removing a link never touches the original, so links to files may go too.
-    if kind in ("note", "command", "portal") or getattr(card, "proxy", None) is not None:
+    if kind in ("note", "command", "portal", PIECES) or getattr(card, "proxy", None) is not None:
         items.append(_entry("remove", "Remove from canvas", lambda: remove_command([placement_id])))
     return items
 
@@ -964,6 +969,8 @@ def build_context_menu(
     waiting: str | None = None,
     views: bool = False,
     fixed: bool | None = None,
+    piece: tuple[int, str, int, list[tuple[int, str, dict]]] | None = None,
+    browsable: bool = False,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -989,6 +996,10 @@ def build_context_menu(
         action_items.append(_entry("edit_text", "Edit text", lambda: _request("edit_text", placement_id=placement_id)))
     if placement_id is not None and listable:
         action_items.append(_entry("open_list", "Open as nested list", lambda: _request("open_list", placement_id=placement_id)))
+    if placement_id is not None and browsable:
+        action_items.append(_entry("open_browser", "Open in browser", lambda: _request("open_browser", placement_id=placement_id)))
+    if placement_id is not None and piece is not None:
+        action_items.extend(_piece_items(_target_object(target), placement_id, piece))
     # A file with several pages, sheets or tables can be turned.
     if placement_id is not None and part is not None and part[1] > 1:
         now, count, word = part
@@ -1093,12 +1104,16 @@ def build_text_menu(chosen: bool, writable: bool, code: bool = False) -> MenuMod
 
 
 # Build the menu of a text that is seen as a nested list.
-def build_list_menu(chosen: bool, writable: bool = True) -> MenuModel:
+# "cards" are the cards of the canvas that can take the chosen rows, as (id, name); None means that none can.
+def build_list_menu(chosen: bool, writable: bool = True, cards: list[tuple[str, str]] | None = None) -> MenuModel:
     # Build one entry that the editor does.
     def do(name: str, label: str, enabled: bool = True) -> MenuItem:
         return _entry(name, label, lambda: _request(name), enabled=enabled)
 
+    onto = tuple(do(f"onto:{name}", f"Add to “{label}”", chosen) for name, label in (cards or [])[:MOST_CARDS])
+    canvas = (MenuSection("canvas", "Canvas", (do("on_canvas", "Show on the canvas", chosen), *onto)),) if cards is not None else ()
     return MenuModel(sections=(
+        *canvas,
         MenuSection("change", "Change", (
             do("change_row", "Change   Enter", chosen and writable),
             do("new_row", "New row below   Ctrl Enter", writable),
@@ -1139,3 +1154,32 @@ def build_writing_menu(chosen: bool) -> MenuModel:
         MenuSection("look", "Words", (do("bold", "Bold   Ctrl B"), do("italic", "Italic   Ctrl I"), do("link", "Link   Ctrl K"))),
         MenuSection("note", "Note", (do("close", "Done   Esc"),)),
     ))
+
+
+# ---- pieces of files ----
+
+
+# Put a card with pieces of files at a place.
+def add_pieces_command(x: float, y: float, label: str, records: list[dict]) -> Command:
+    return _view_command("add_note", placement_id=f"pieces:{uuid.uuid4().hex}", x=x, y=y, w=PIECES_W, h=PIECES_H, label=label, kind=PIECES, representation_id=PIECES, note_text="", pieces=records)
+
+
+# Choose which pieces a card shows.
+def set_pieces_command(placement_id: str, records: list[dict]) -> Command:
+    return _view_command("set_pieces", placement_id=placement_id, pieces=records)
+
+
+# Build the entries for the piece that was pointed at: its number, its name, how many there are, and the places it could be.
+def _piece_items(card: Any, placement_id: str, piece: tuple[int, str, int, list[tuple[int, str, dict]]]) -> list[MenuItem]:
+    number, name, count, choices = piece
+    records = card.extra[PIECES]
+    items = [
+        # Several places fit, so somebody has to say which one is meant.
+        _entry(f"place:{at}", f"It is line {line}: {words.strip()[:40]}", lambda record=record: set_pieces_command(placement_id, [*records[:number], record, *records[number + 1 :]]))
+        for at, (line, words, record) in enumerate(choices)
+    ]
+    items.append(_entry("edit_piece", f"Edit “{name}”", lambda: _request("edit_piece", placement_id=placement_id, number=number), enabled=not choices))
+    items.append(_entry("piece_in_file", "Show it in its file", lambda: _request("piece_in_file", placement_id=placement_id, number=number)))
+    if count > 1:
+        items.append(_entry("drop_piece", f"Take “{name}” off this card", lambda: set_pieces_command(placement_id, [*records[:number], *records[number + 1 :]])))
+    return items

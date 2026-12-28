@@ -263,11 +263,11 @@ class TextEditor:
         if self.list is not None:
             self.list.follow()
             self.message, self.list.message = self.message or self.list.message, ""
-            parts = [self.file.path.name, *self.list.about(), "unsaved" if self.buffer.changed else "saved"]
+            parts = [self.file.title, *self.list.about(), "unsaved" if self.buffer.changed else "saved"]
             return " · ".join(parts) + (f" — {self.message}" if self.message else "")
         line, column = self.buffer.cursor
         chosen = self.buffer.selected()
-        parts = [self.file.path.name, f"line {line + 1} of {len(self.buffer.lines)}, column {column + 1}"]
+        parts = [self.file.title, f"line {line + 1} of {len(self.buffer.lines)}, column {column + 1}"]
         parts += [f"{len(chosen)} selected"] if chosen else []
         parts += ["unsaved" if self.buffer.changed else "saved", *self._about_code()]
         return " · ".join(parts) + (f" — {self.message}" if self.message else "")

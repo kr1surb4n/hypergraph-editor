@@ -14,7 +14,7 @@ from hypergraph_library.choosing import VALUES, content, words_of
 from hypergraph_library.code_words import suggest_code, taken_code
 from hypergraph_library.html_words import suggest, taken
 from hypergraph_library.pieces import Piece, Pieces, pieces_of
-from workspace_shell_dpg.code_colours import colour_lines, lexer_for
+from workspace_shell_dpg.code_colours import coloured_lines
 from workspace_shell_dpg.drawing import CHOSEN, CURSOR, INDENT, NOTHING, PAGE_COLORS, STRIPE, Box, Color, Line, Words
 from workspace_shell_dpg.row_line import RowLine
 from workspace_shell_dpg.text_buffer import TextBuffer
@@ -71,14 +71,7 @@ def _band(row: Row) -> Color | None:
 # Colour a row of code. The words of a language are the same everywhere, so this is remembered.
 @lru_cache(maxsize=4096)
 def _coloured(words: str, language: str) -> tuple[tuple[str, str], ...]:
-    lexer = lexer_for({"python": "a.py", "javascript": "a.js", "css": "a.css"}[language], "")
-    if lexer is None:
-        return ((words, "text"),)
-    parts, done = [], 0
-    for first, last, style in colour_lines(words, lexer)[0]:
-        parts += [(words[done:first], "text"), (words[first:last], style)]
-        done = last
-    return tuple(part for part in [*parts, (words[done:], "text")] if part[0])
+    return coloured_lines(words, {"python": "a.py", "javascript": "a.js", "css": "a.css"}[language])[0]
 
 
 # Bring words into one line. What is far behind is out of sight anyway.
@@ -494,6 +487,24 @@ class PieceList:
         self.current = self._anchor = None
         if self.rows:
             self.choose(self.seen[self._place(self.rows[min(number, len(self.rows) - 1)])])
+
+    # List the chosen pieces that lie in no other chosen one.
+    def chosen_tops(self) -> list[Piece]:
+        self.follow()
+        return [row.piece for row in self._tops()]
+
+    # Choose the row of the piece that begins at a place in the text, and unfold what is around it.
+    def choose_at(self, start: int) -> None:
+        self.follow()
+        row = next((row for row in self.rows if row.piece.start == start), None)
+        if row is None:
+            return
+        around = row.outer
+        while around is not None:
+            self.folded.discard(around.key)
+            around = around.outer
+        self.show()
+        self.choose(row)
 
     # ---- searching ----
 

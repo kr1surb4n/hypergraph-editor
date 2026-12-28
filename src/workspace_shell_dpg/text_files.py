@@ -52,6 +52,16 @@ class TextFile:
     card: str = ""
     draft: str | None = None
 
+    # Say what is edited.
+    @property
+    def title(self) -> str:
+        return self.path.name
+
+    # Under this name unsaved words are kept.
+    @property
+    def draft_path(self) -> Path:
+        return self.path
+
     # Turn a text into the bytes of this file.
     def encode(self, text: str) -> bytes:
         return self.mark + text.replace("\n", self.line_break).encode(self.encoding)
@@ -115,9 +125,13 @@ class TextStep(Change):
 
     # Follow a file that was renamed outside.
     def renamed(self, names: dict[str, str]) -> TextStep:
-        if self.card not in names:
+        # A piece is saved through its own card, so the name of the file may be the only thing to go by.
+        old = self.card if self.card in names else f"fs:{self.source.name}"
+        if old not in names or not old.endswith(f":{self.source.name}"):
             return self
-        new = names[self.card]
+        new = names[old]
+        if self.card != old:
+            return replace(self, source=self.source.with_name(new.rpartition(":")[2]))
         return replace(self, card=new, source=self.source.with_name(new.rpartition(":")[2]))
 
     # Say the change in a few words.

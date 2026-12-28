@@ -112,3 +112,20 @@ def serve() -> None:
 
 if __name__ == "__main__":
     serve()
+
+
+# Colour the words of a piece of a file. Cards are drawn often, so this is remembered.
+@lru_cache(maxsize=256)
+def coloured_lines(words: str, name: str) -> tuple[tuple[tuple[str, str], ...], ...]:
+    lexer = lexer_for(name, words)
+    lines = words.split("\n")
+    if lexer is None:
+        return tuple(((line, "text"),) for line in lines)
+    coloured = []
+    for line, pieces in zip(lines, [*colour_lines(words, lexer), *([[]] * len(lines))]):
+        parts, done = [], 0
+        for first, last, style in pieces:
+            parts += [(line[done:first], "text"), (line[first:last], style)]
+            done = last
+        coloured.append(tuple(part for part in [*parts, (line[done:], "text")] if part[0]))
+    return tuple(coloured)

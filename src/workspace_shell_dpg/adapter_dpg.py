@@ -12,6 +12,8 @@ import dearpygui.dearpygui as dpg
 
 from workspace_core.commands import Command
 from workspace_core.representations import ActionDescriptor
+from hypergraph_library.gathered import Place
+from hypergraph_library.marks import mark_of
 from hypergraph_library import Kind
 from hypergraph_library.model import word_key
 from workspace_shell_dpg.across import End
@@ -54,6 +56,7 @@ from workspace_shell_dpg.menu import (
     ungroup_command,
 )
 from workspace_shell_dpg.monitors import MONITORS
+from workspace_shell_dpg.piece_cards import PieceFile
 from workspace_shell_dpg.navigation import breadcrumb_label, name_of_target, resolve_portal_target_folder
 from workspace_shell_dpg.note_editor import NoteEditor
 from workspace_shell_dpg.painter_dpg import Painter
@@ -69,7 +72,7 @@ from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.scene_state import ARRIVED_REASON
 from workspace_shell_dpg.sources import READ_ONLY_REASON, may_edit_source
 from workspace_shell_dpg.text_editor import TextEditor
-from workspace_shell_dpg.text_files import may_list
+from workspace_shell_dpg.text_files import TextFile, may_list
 from workspace_shell_dpg.text_view import NORMAL_SIZE
 from workspace_shell_dpg.typing_dpg import HiddenField, WindowClipboard, key_name
 from workspace_shell_dpg.values import NotValues, read_values, write_values
@@ -348,7 +351,42 @@ class ShellWindow:
 
     # Show the text of a file in place of the canvas. When nobody says whether as a list, it looks like last time.
     def edit_text(self, card: SceneCard, as_list: bool | None = None) -> None:
-        file = self.session.open_text(card)
+        self._show_text(self.session.open_text(card), as_list)
+
+    # Show one piece of a file in place of the canvas.
+    def edit_piece(self, card: SceneCard, number: int) -> None:
+        self._show_text(self.session.open_piece(card, number), False)
+
+    # Show the whole file of a piece, with the piece chosen.
+    def show_in_file(self, card: SceneCard, number: int) -> None:
+        opened = self.session.open_file_of(card, number)
+        if opened is None:
+            return
+        file, start = opened
+        self._show_text(file, may_list(file.path))
+        if start is not None and self.editor.list is not None:
+            self.editor.settle(*self.canvas_size())
+            self.editor.list.choose_at(start)
+        elif start is not None:
+            self.editor.buffer.go((file.text.count("\n", 0, start), 0))
+            self.editor.view.show_cursor()
+
+    # Show the chosen rows of the list on the canvas: on a new card, or on one that is there.
+    def rows_on_canvas(self, onto: str | None) -> None:
+        editor, session = self.editor, self.session
+        found = editor.list.found
+        file = os.path.relpath(editor.file.path, session.folder)
+        places = [Place(file, mark_of(found, piece)) for piece in editor.list.chosen_tops()]
+        if not places:
+            editor.message = "Choose rows first"
+            return
+        result = session.show_pieces(places, editor.file.card) if onto is None else session.add_pieces(onto, places)
+        editor.message, session.message = session.message or "It is on the canvas now", ""
+        if result.ok and editor.buffer.changed:
+            editor.message += ", and shows what is saved"
+
+    # Show a text that was opened. None means that it could not be read.
+    def _show_text(self, file: TextFile | None, as_list: bool | None) -> None:
         if file is None:
             return
         self.pointer.cancel()
@@ -377,7 +415,9 @@ class ShellWindow:
     # Remember how the file is seen. The buttons say what they lead to, and hide when they mean nothing.
     def _remember_look(self) -> None:
         path, as_list = self.editor.file.path, self.editor.list is not None
-        (self._as_list.add if as_list else self._as_list.discard)(path)
+        # How one piece is seen says nothing about its file.
+        if not isinstance(self.editor.file, PieceFile):
+            (self._as_list.add if as_list else self._as_list.discard)(path)
         dpg.set_item_label("text_code", "Plain" if self.editor.code else "Code")
         dpg.set_item_label("text_list", "Text" if as_list else "List")
         dpg.configure_item("text_code", show=not as_list)
@@ -389,7 +429,7 @@ class ShellWindow:
         if editor.buffer.changed and not throw_away:
             self.dialogs.ask_sure(
                 "Not saved yet",
-                [f"“{editor.file.path.name}” has changes that are not saved."],
+                [f"“{editor.file.title}” has changes that are not saved."],
                 "Save and close",
                 lambda: self.act(lambda: self.save_text(then_close=True)),
                 no="Go on writing",
@@ -406,7 +446,7 @@ class ShellWindow:
 
     # Save the text, and ask when that is not simple.
     def save_text(self, then_close: bool = False, **how) -> None:
-        editor, name = self.editor, self.editor.file.path.name
+        editor, name = self.editor, self.editor.file.title
         outcome = self.session.save_text(editor, **how)
         questions = {
             "changed": ([f"Another program changed “{name}” since you opened it.", "Ctrl+Z on the canvas would bring its text back."], "Write mine over it", {"sure": True}),
@@ -438,6 +478,9 @@ class ShellWindow:
             return
         if self.note is not None and what in NOTE_BUTTONS.values() and what not in ("undo", "redo"):
             self.note.do(what)
+            return
+        if what == "on_canvas" or what.startswith("onto:"):
+            self.rows_on_canvas(what.removeprefix("onto:") if what != "on_canvas" else None)
             return
         {
             "save": self.save_text,
@@ -508,7 +551,8 @@ class ShellWindow:
                 editor.list.choose(row)
             elif row is not None:
                 editor.list.current = row
-            self.dialogs.show_menu(build_list_menu(bool(editor.list.chosen), editor.file.writable), lambda action: self.act(lambda: self.do_in_text(action.id)))
+            cards = None if isinstance(editor.file, PieceFile) else [(card.placement_id, card.label) for card in self.session.piece_cards()]
+            self.dialogs.show_menu(build_list_menu(bool(editor.list.chosen), editor.file.writable, cards), lambda action: self.act(lambda: self.do_in_text(action.id)))
         elif button == dpg.mvMouseButton_Right:
             chosen = editor.buffer.selection() is not None
             menu = build_writing_menu(chosen) if self.note is not None else build_text_menu(chosen, editor.file.writable, editor.code)
@@ -554,6 +598,8 @@ class ShellWindow:
             self.edit_note(request.card, at)
         elif request.kind == "edit_text":
             self.edit_text(request.card)
+        elif request.kind == "edit_piece":
+            self.edit_piece(request.card, session.piece_at(request.card, request.place[1]))
         elif request.kind == "edit_command":
             self.ask_command(request.card)
         elif request.kind == "send_line":
@@ -602,6 +648,8 @@ class ShellWindow:
                 waiting=session.waiting_name(),
                 views=bool(session.views),
                 fixed=session.is_fixed(request.card),
+                piece=session.about_piece(request.card, request.place[1]),
+                browsable=session.can_browse(request.card),
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 
@@ -612,6 +660,9 @@ class ShellWindow:
             "inspect": lambda: self.inspect(card),
             "edit_note": lambda: self.edit_note(card),
             "edit_text": lambda: self.edit_text(card, as_list=False),
+            "edit_piece": lambda: self.edit_piece(card, command.payload["number"]),
+            "piece_in_file": lambda: self.show_in_file(card, command.payload["number"]),
+            "open_browser": lambda: self.session.open_in_browser(card),
             "open_list": lambda: self.edit_text(card, as_list=True),
             "edit_portal_target": lambda: self.ask_target(card),
             "rename": lambda: self.ask_name(card),
@@ -1230,7 +1281,7 @@ class ShellWindow:
         here = self.session.trail[-1]
         name = here.label if here.group is None else f"{breadcrumb_label(here.folder)} › {here.label}"
         if self.editor is not None and self.note is None:
-            name, how = self.editor.file.path.name, ""
+            name, how = self.editor.file.title, ""
         title = f"{name}{how} — {TITLE}"
         if title != self._shown_title:
             self._shown_title = title

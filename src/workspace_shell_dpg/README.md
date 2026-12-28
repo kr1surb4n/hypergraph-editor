@@ -27,6 +27,8 @@ mouse, keys ── adapter_dpg ── interaction ── command ── session 
 | `sources.py` | links: find, read and write the original |
 | `views.py`, `markdown.py`, `page.py` | what a file is, read into a page of words, tables or bytes, and laid out for a card |
 | `documents.py`, `databases.py`, `media.py` | office documents, SQLite, and PDF, video and sound with the help of other programs |
+| `piece_cards.py` (with `hypergraph_library/gathered.py`) | cards that show pieces of any files, and editing one of them |
+| `serving.py` | shows a folder to the web browser of this computer |
 | `piece_list.py` (with `hypergraph_library/choosing.py`) | a file as rows that fold, and which are chosen; the text editor shows it in place of the words |
 | `row_line.py` (with `hypergraph_library/arranging.py` and `html_words.py`) | the line in which one row is typed, and its suggestions |
 | `text_files.py` (with `hypergraph_library/texts.py`), `text_buffer.py`, `text_view.py`, `text_editor.py` | editing text: reading and saving, the words and undo, rows and drawing, keys and mouse |

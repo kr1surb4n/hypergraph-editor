@@ -6,6 +6,7 @@ from typing import Any
 
 from workspace_core.representations import RepresentationRegistry, RepresentationSpec
 from workspace_shell_dpg.image_preview import is_image_candidate
+from workspace_shell_dpg.piece_cards import PIECES
 from workspace_shell_dpg.runner import PROGRAMS
 from workspace_shell_dpg.scene import RUN_LOOKS
 from workspace_shell_dpg.views import WITH_SOURCE
@@ -178,6 +179,10 @@ OUTPUT_SPEC = RepresentationSpec(
 )
 
 
+# The look of a card with pieces of files.
+PIECES_SPEC = RepresentationSpec(id=PIECES, label="Pieces of files", applicable=lambda obj: getattr(obj, "kind", None) == PIECES, priority=10, is_fallback=False, view_kind="pieces")
+
+
 # The looks that show the numbers in what a program said.
 METER_SPECS = tuple(
     RepresentationSpec(id=name, label=label, applicable=_applies_to_meters, priority=5, is_fallback=False, view_kind="meter")
@@ -191,6 +196,7 @@ def default_registry() -> RepresentationRegistry:
     registry.register(FALLBACK_SPEC)
     registry.register(VIRTUAL_NOTE_SPEC)
     registry.register(PATH_NAME_SPEC)
+    registry.register(PIECES_SPEC)
     registry.register(PREVIEW_SPEC)
     registry.register(IMAGE_SPEC)
     # Register Properties looks so file-backed cards can show their metadata in the menu.

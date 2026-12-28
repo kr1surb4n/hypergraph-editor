@@ -34,6 +34,7 @@ from workspace_shell_dpg.scene import (
     portal_target_path,
 )
 from workspace_shell_dpg.persistence import SIDECAR_DIR
+from workspace_shell_dpg.piece_cards import PIECES, follow_files, renamed_path
 from workspace_shell_dpg.saved_views import ViewStep, view_problem
 from workspace_shell_dpg.sending import arrived_id, changes_in, common_way, is_fixed, put_contents, remember
 from workspace_shell_dpg.two_files import FOLDED_H, FOLDED_W
@@ -164,7 +165,13 @@ def _under_new_names(card: SceneCard | None, names: dict[str, str]) -> SceneCard
         clone.members = tuple(names.get(name, name) for name in clone.members)
     if clone.ends is not None:
         clone.ends = tuple(names.get(name, name) for name in clone.ends)
+    follow_files(clone, lambda path: renamed_path(path, _file_names(names)))
     return clone
+
+
+# Turn new names of cards into new names of their files.
+def _file_names(names: dict[str, str]) -> dict[str, str]:
+    return {old.removeprefix(FILE_ID_PREFIX): new.removeprefix(FILE_ID_PREFIX) for old, new in names.items() if old.startswith(FILE_ID_PREFIX)}
 
 
 class SceneState:
@@ -338,6 +345,8 @@ class SceneState:
         old = set(before)
         came = [name for name in found if name not in old]
         self._become(found, (*order, *came))
+        for card in self.scene.cards if renames else ():
+            follow_files(card, lambda path: renamed_path(path, _file_names(renames)))
         self.scene.parked = fresh.parked
         # Old entries stay, because undo may bring back a relation that needs them.
         self.scene.far.update(fresh.far)
@@ -503,6 +512,7 @@ class SceneState:
                 source_path=None if source_path is None else str(source_path),
                 origin=payload.get("origin"),
                 every=every if every is not None and every >= 1 else None,
+                extra={PIECES: payload[PIECES]} if isinstance(payload.get(PIECES), list) else {},
             )
         )
         return True
@@ -1194,7 +1204,21 @@ class SceneState:
             return refuse("There is no text to write")
         if card is not None and card.proxy is not None:
             return refuse("This file lives in another folder. Go to the source to change it.")
-        return self._do_file_step(step)
+        result = self._do_file_step(step)
+        if result.ok and card is not None and isinstance(payload.get(PIECES), list):
+            # The piece may be called differently now, so it is remembered anew, and undone together with its words.
+            card.extra = {**card.extra, PIECES: payload[PIECES]}
+        return result
+
+    # Choose which pieces of files a card shows.
+    def _set_pieces(self, payload: dict) -> bool | CommandResult:
+        card, records = self._target(payload, PIECES), payload.get(PIECES)
+        if card is None or not isinstance(records, list):
+            return False
+        if not records:
+            return refuse("The last piece goes with its card")
+        card.extra = {**card.extra, PIECES: records}
+        return True
 
     # Give a file another name. Its card, groups and relations go on as before.
     def _rename_file(self, payload: dict) -> CommandResult:
@@ -1376,6 +1400,7 @@ class SceneState:
             path = moved(portal_target_path(filled(self.scene, card, around))) if isinstance(target, dict) else None
             if path is not None:
                 card.portal = {**card.portal, "target": {**target, "path": path}}
+            follow_files(card, moved)
             canvas = moved(card.proxy["canvas"]) if card.proxy is not None else None
             if canvas is not None:
                 card.proxy = {**card.proxy, "canvas": canvas}
@@ -1395,6 +1420,7 @@ class SceneState:
         "set_values": _set_values,
         "set_every": _set_every,
         "set_part": _set_part,
+        "set_pieces": _set_pieces,
         "size_letters": _size_letters,
         "add_relation": _add_relation,
         "relate_across": _relate_across,

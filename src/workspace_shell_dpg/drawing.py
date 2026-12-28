@@ -17,6 +17,8 @@ from workspace_shell_dpg.note_view import Row, lay_out_note
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect
 from workspace_shell_dpg.page import Page, Patch, lay_out
 from workspace_shell_dpg.properties import properties_lines_for_card
+from workspace_shell_dpg.code_colours import coloured_lines
+from workspace_shell_dpg.piece_cards import PIECES, places_of, share_lines
 from workspace_shell_dpg.relations import WORD_PAD, WORD_SIZE, relation_size, relation_text, seen_box
 from workspace_shell_dpg.rows import HEADER_H, Cells, order, row_height, spans
 from workspace_shell_dpg.saved_views import kind_of
@@ -69,10 +71,13 @@ STYLES: dict[str, tuple[Color, Color]] = {
     "folder": ((44, 62, 88, 255), (104, 146, 200, 255)),
     "note": ((92, 77, 44, 255), (206, 168, 88, 255)),
     "command": ((38, 50, 42, 255), (118, 170, 122, 255)),
+    "pieces": ((40, 44, 54, 255), (122, 142, 196, 255)),
     "portal": ((36, 68, 72, 255), (88, 188, 178, 255)),
     "link": ((34, 46, 52, 255), (88, 188, 178, 255)),
     "group": ((255, 255, 255, 10), (150, 150, 165, 200)),
 }
+# The line above each piece of a file.
+PIECE_TITLE: Color = (52, 58, 74, 255)
 FOLDED_GROUP: tuple[Color, Color] = ((66, 62, 84, 255), (158, 146, 204, 255))
 # The arrow, and the box of its word. Relations from folders above are paler.
 ARROW: Color = (232, 128, 140, 255)
@@ -792,9 +797,46 @@ def _draw_body(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
     elif look in METER_LOOKS:
         _draw_meter(pen, session, card, folder, area)
         return
+    elif look == PIECES:
+        _draw_pieces(pen, session, card, folder, area)
+        return
     else:
         text = ""
     pen.block(x + PAD, y, w - 2 * PAD, h - PAD, text, DIM if look == "path_name" else BRIGHT)
+
+
+# Draw the pieces of files on a card, each below a line that says where it is. Remember where they stand, for the mouse.
+def _draw_pieces(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path, area: Rect) -> None:
+    x, y, w, h = area
+    places, pitch = places_of(card), line_pitch(BODY_SIZE)
+    if folder == session.folder:
+        session.piece_areas[card.placement_id] = []
+    # Letters that are too small to be read need no reading.
+    if BODY_SIZE * pen.view.zoom < SMALLEST_TEXT:
+        return
+    seen = [session.gathered.look(folder, place) for place in places]
+    lines = [coloured_lines(one.words, Path(one.place.file).name) if not one.problem else ((((one.problem), "bad"),),) for one in seen]
+    room = int((h - PAD) // pitch) - len(seen)
+    for one, words, count in zip(seen, lines, share_lines([len(one) for one in lines], room)):
+        if y + pitch > area[1] + h - PAD / 2:
+            break
+        top = y
+        where = f"{one.place.file} · line {one.line}" if one.line else one.place.file
+        pen.box(x + PAD / 2, y, w - PAD, pitch, PIECE_TITLE, PIECE_TITLE)
+        pen.words(x + PAD, y, shorten(where, w - 2 * PAD, BODY_SIZE), BODY_SIZE, DIM)
+        y += pitch
+        for number, line in enumerate(words[:count]):
+            left, end = x + PAD, x + w - PAD
+            # The last line says that there is more.
+            parts = line if number + 1 < count or count == len(words) else (("…", "shade"),)
+            for part, style in parts:
+                part = part[: max(0, int((end - left) / text_width("n", BODY_SIZE, "mono")))]
+                pen.words(left, y, part, BODY_SIZE, WARN if style == "bad" else PAGE_COLORS[style], "mono")
+                left += text_width(part, BODY_SIZE, "mono")
+            y += pitch
+        if folder == session.folder:
+            session.piece_areas[card.placement_id].append((top * card.letters, y * card.letters))
+        y += 3.0
 
 
 # Draw what a script said last, below a line that says when that was and how it ended.

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import os
 import time
+import webbrowser
 from collections import Counter
 from dataclasses import dataclass, field, replace
 from pathlib import Path
@@ -15,6 +16,8 @@ from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
 from workspace_core.representations import set_representation_command
 from hypergraph_library import Kind
+from hypergraph_library.gathered import Gathered
+from hypergraph_library.gathered import Place as SomePlace
 from hypergraph_library.model import word_key
 from workspace_shell_dpg.across import End, begin_waiting, end_waiting, read_waiting, tell
 from workspace_shell_dpg.camera import Camera
@@ -25,12 +28,14 @@ from workspace_shell_dpg.hittest import select_many, select_only
 from workspace_shell_dpg.materialize import real_files
 from workspace_shell_dpg.arrivals import Arrivals, Told, lines_of
 from workspace_shell_dpg.kinds import dress, kinds_around, place_name
-from workspace_shell_dpg.menu import add_command_command, add_link_command, add_note_command, add_things_command, relate_across_command, relate_command, repeat_command, set_kind_command, set_view_command, set_note_text_command, show_library_command, set_part_command, write_text_command
+from workspace_shell_dpg.menu import PIECES_H, PIECES_W, add_pieces_command, set_pieces_command, add_command_command, add_link_command, add_note_command, add_things_command, relate_across_command, relate_command, repeat_command, set_kind_command, set_view_command, set_note_text_command, show_library_command, set_part_command, write_text_command
 from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, filter_of, flow_of, is_pipe, is_pipe_word, pipe_words, pipes_of
 from workspace_shell_dpg.meters import Value, values_in
 from workspace_shell_dpg.monitors import Monitor
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
 from workspace_shell_dpg.persistence import CanvasFile, canvas_from, document_of, read_canvas
+from workspace_shell_dpg.piece_cards import PIECES, PieceFile, name_of, piece_step, places_of, records_of
+from workspace_shell_dpg.piece_cards import open_piece as read_piece
 from workspace_shell_dpg.relations import (
     COMMON_WORDS,
     Statement,
@@ -50,6 +55,7 @@ from workspace_shell_dpg.runner import MOST_PAST, Job, Run, Runner, command_line
 from workspace_shell_dpg.scene import ARRIVED, PLUG, RUN_LOOKS, Scene, SceneCard, gone_in, part_wanted
 from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.sending import is_fixed, lines_out, look, note_changes
+from workspace_shell_dpg.serving import BROWSABLE, PageServer
 from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, refresh_links, source_folder, text_to_copy
 from workspace_shell_dpg.text_files import NotText, TextFile, digest, looks_like_text, may_list, open_text, read_draft, remove_draft, text_step, write_draft
@@ -151,6 +157,11 @@ class CanvasSession:
         self.runner = Runner(clock)
         # What was read of files. It stays when another canvas is opened.
         self.shelf = Shelf()
+        # The pieces of files that cards show, and where each stands on its card, counted from the top of the card.
+        self.gathered = Gathered()
+        self.piece_areas: dict[str, list[tuple[float, float]]] = {}
+        # Shows this folder to the web browser, once somebody asked for that.
+        self.pages: PageServer | None = None
         # The note that is being written on its card.
         self.writing: NoteEditor | None = None
         # The things, here or elsewhere, that wait for the other end of a relation.
@@ -163,6 +174,10 @@ class CanvasSession:
         self.folder = folder
         self.generation += 1
         self._looks: dict[Path, Scene] = {}
+        self.gathered.forget()
+        self.piece_areas.clear()
+        if self.pages is not None and self.pages.folder != folder:
+            self._end_pages()
         # Programs belong to the canvas that was left. The next one starts nothing by itself, whatever it says.
         self.runner.stop_all()
         # The scripts somebody started here that run again, and when.
@@ -538,7 +553,7 @@ class CanvasSession:
             return any(news)
         started = time.perf_counter()
         # Each part must run, so no shortcut between them.
-        news += [self._watch_folder(), self._watch_others(), self._watch_above(), self._watch_views(), self._read_facts()]
+        news += [self._watch_folder(), self._watch_others(), self._watch_above(), self._watch_views(), self._read_facts(), self.gathered.news()]
         self._next_look = self.clock() + max(WATCH_EVERY, WATCH_REST * (time.perf_counter() - started))
         return any(news)
 
@@ -1195,6 +1210,7 @@ class CanvasSession:
     # Save, and end what was started here, because the window closes.
     def close(self) -> None:
         self.flush()
+        self._end_pages()
         self.runner.close()
         self.shelf.close()
 
@@ -1225,12 +1241,14 @@ class CanvasSession:
             self.message = str(reason)
             return None
         file.card = card.placement_id
-        file.draft = read_draft(self.folder, file.path)
+        file.draft = read_draft(self.folder, file.draft_path)
         return file
 
     # Save an edited text. Give "saved" or "failed", or what has to be asked first: "changed", "gone" or "letters".
     def save_text(self, editor: TextEditor, sure: bool = False, as_utf8: bool = False) -> str:
         file, text = editor.file, editor.buffer.text()
+        if isinstance(file, PieceFile):
+            return self._save_piece(editor, sure, as_utf8)
         new = replace(file, encoding="utf-8", mark=b"") if as_utf8 else file
         try:
             data = new.encode(text)
@@ -1267,6 +1285,122 @@ class CanvasSession:
             self.message = f"Saved “{file.path.name}”"
         return "saved"
 
+    # List the cards that show pieces of files.
+    def piece_cards(self) -> list[SceneCard]:
+        return [card for card in self.scene.cards if card.kind == PIECES]
+
+    # List the places that a card shows.
+    def places_on(self, card: SceneCard) -> list[SomePlace]:
+        return places_of(card)
+
+    # Show pieces of files on a new card, beside another one when there is one.
+    def show_pieces(self, places: list[SomePlace], beside: str | None = None) -> CommandResult:
+        near = self.scene.find_card(beside)
+        with self.scene.seen_as("canvas"):
+            x, y, w, _h = self.scene.bounds(near.placement_id) if near is not None else (*self.room_below(), -40.0, 0.0)
+        x, y = self.scene.free_spot(x + w + 40.0, y, PIECES_W, PIECES_H)
+        return self.run(add_pieces_command(x, y, name_of(places[0]), records_of(places)))
+
+    # Show more pieces on a card. What it shows already is not shown twice.
+    def add_pieces(self, placement_id: str, places: list[SomePlace]) -> CommandResult:
+        old = places_of(self.scene.card_by_id(placement_id))
+        new = [place for place in places if place not in old]
+        return self.run(set_pieces_command(placement_id, records_of([*old, *new]))) if new else self._refuse("It is there already")
+
+    # Say which piece of a card stands at a height of the canvas. Rows show no heights.
+    def piece_at(self, card: SceneCard, y: float) -> int:
+        areas = self.piece_areas.get(card.placement_id, []) if self.perspective == "canvas" else []
+        inside = y - self.scene.bounds(card.placement_id)[1]
+        return next((number for number, (_top, bottom) in enumerate(areas) if inside < bottom), max(0, len(areas) - 1))
+
+    # Say what the menu needs to know about a piece of a card.
+    def about_piece(self, card: SceneCard, y: float) -> tuple[int, str, int, list[tuple[int, str, dict]]] | None:
+        places = places_of(card) if card.kind == PIECES and card.proxy is None else []
+        if not places:
+            return None
+        number = min(self.piece_at(card, y), len(places) - 1)
+        seen = self.gathered.look(self.folder, places[number])
+        return number, name_of(seen.place), len(places), [(line, words, place.as_record()) for line, words, place in seen.choices]
+
+    # Read one piece of a card for editing. Say why when it does not work.
+    def open_piece(self, card: SceneCard, number: int) -> PieceFile | None:
+        places = places_of(card)
+        self.message = "" if number < len(places) else "There is no piece here"
+        if self.message:
+            return None
+        try:
+            file = read_piece(self.folder, card.placement_id, number, self.gathered.look(self.folder, places[number]).place)
+        except NotText as reason:
+            self.message = str(reason)
+            return None
+        file.draft = read_draft(self.folder, file.draft_path)
+        return file
+
+    # Read the whole file of a piece. Give it with the place in its text where the piece begins.
+    def open_file_of(self, card: SceneCard, number: int) -> tuple[TextFile, int | None] | None:
+        self.message = ""
+        seen = self.gathered.look(self.folder, places_of(card)[number])
+        try:
+            file = open_text(self.folder / seen.place.file)
+        except NotText as reason:
+            self.message = str(reason)
+            return None
+        own = self.scene.find_card(f"{FILE_ID_PREFIX}{seen.place.file}")
+        file.card, file.draft = (own or card).placement_id, read_draft(self.folder, file.draft_path)
+        return file, seen.piece.start if seen.piece is not None else None
+
+    # Put the edited words of a piece into its file. Everything else in the file stays, also what changed meanwhile.
+    def _save_piece(self, editor: TextEditor, sure: bool, as_utf8: bool) -> str:
+        file = editor.file
+        try:
+            planned = piece_step(self.folder, file, editor.buffer.text(), sure, as_utf8)
+        except UnicodeEncodeError:
+            return "letters"
+        except NotText as reason:
+            self.message = f"Not saved: {reason}"
+            return "failed"
+        if planned is None:
+            return "changed"
+        step, place = planned
+        if step is not None:
+            card = self.scene.find_card(file.card)
+            places = places_of(card) if card is not None else []
+            if file.number < len(places):
+                places[file.number] = place
+            if not self.run(write_text_command(file.card, file.path.name, step, pieces=records_of(places))).ok:
+                return "failed"
+        self.drop_draft(editor)
+        fresh = read_piece(self.folder, file.card, file.number, place)
+        editor.file = fresh
+        editor.buffer.mark_saved()
+        if not self.message.startswith("Not saved"):
+            self.message = f"Saved “{name_of(place)}” in “{place.file}”"
+        return "saved"
+
+    # ---- the web browser ----
+
+    # Say whether the browser can show the file of a card.
+    def can_browse(self, card: SceneCard) -> bool:
+        return card.kind == "file" and card.proxy is None and (card.source_path or "").lower().endswith(BROWSABLE)
+
+    # Open a page in the web browser of the user. Only this computer can reach it, and only while this canvas is open.
+    def open_in_browser(self, card: SceneCard) -> bool:
+        try:
+            self.pages = self.pages or PageServer(self.folder)
+        except OSError as error:
+            self.message = f"The page cannot be shown: {error.strerror or error}"
+            return False
+        address = self.pages.address(card.source_path)
+        opened = webbrowser.open(address)
+        self.message = f"{'In the browser' if opened else 'No browser was found. Open this address yourself'}: {address}"
+        return opened
+
+    # Stop showing pages.
+    def _end_pages(self) -> None:
+        if self.pages is not None:
+            self.pages.close()
+            self.pages = None
+
     # Follow what others do to the file that is edited, and keep a draft. Say whether to draw again.
     def follow_text(self, editor: TextEditor) -> bool:
         self._draft_now_and_then(editor)
@@ -1277,7 +1411,7 @@ class CanvasSession:
             editor.told, editor.message = now, "The file is not there any more. Ctrl+S makes it again."
             return True
         try:
-            theirs = open_text(file.path)
+            theirs = read_piece(self.folder, file.card, file.number, file.place) if isinstance(file, PieceFile) else open_text(file.path)
         except NotText as reason:
             editor.told, editor.message = now, f"Changed by another program: {reason}"
             return True
@@ -1309,12 +1443,12 @@ class CanvasSession:
         if not editor.buffer.changed:
             self.drop_draft(editor)
             return
-        write_draft(self.folder, editor.file.path, editor.buffer.text())
+        write_draft(self.folder, editor.file.draft_path, editor.buffer.text())
         editor.drafted, editor.next_draft = editor.buffer.version, None
 
     # Give the unsaved text up.
     def drop_draft(self, editor: TextEditor) -> None:
-        remove_draft(self.folder, editor.file.path)
+        remove_draft(self.folder, editor.file.draft_path)
         editor.drafted, editor.next_draft = editor.buffer.version, None
 
     # ---- pages of files ----

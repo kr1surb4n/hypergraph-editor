@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Any
 
 from workspace_shell_dpg.note_lines import plain_words
 from workspace_shell_dpg.properties import format_human_size
+from workspace_shell_dpg.piece_cards import PIECES, name_of, places_of
 from workspace_shell_dpg.relations import name_of_end, short_name
 from workspace_shell_dpg.values import filled
 from workspace_shell_dpg.scene import Placed, Scene, SceneCard, gone_in, portal_target_path
@@ -41,7 +42,7 @@ COLUMNS = {
 }
 
 # The order of kinds in the list.
-_KINDS = ("group", "portal", "folder", "file", "command", "note")
+_KINDS = ("group", "portal", "folder", "file", "pieces", "command", "note")
 
 
 # Say which columns are shown, as (key, title, share of the width). The name is always the first one.
@@ -115,6 +116,8 @@ class Cells:
             words = " ".join(said.split())
             # A short note is said completely by its name.
             return words if words != short_name(card) else ""
+        if card.kind == PIECES:
+            return ", ".join(f"{name_of(place)} in {place.file}" for place in places_of(card))
         if card.portal is not None:
             return portal_target_path(card) or ""
         if card.members is not None:

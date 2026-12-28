@@ -8,6 +8,7 @@ from pathlib import Path
 from workspace_shell_dpg.gestures import DragGesture, ResizeGesture
 from workspace_shell_dpg.hittest import hit_test, hit_test_resize_handle, select_many, select_only, toggle_selection
 from workspace_shell_dpg.menu import collapse_command, set_portal_projection_command
+from workspace_shell_dpg.piece_cards import PIECES
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect, zoom_portal_camera_around_point
 from workspace_shell_dpg.rows import HEADER_H, row_height, spans
 from workspace_shell_dpg.scene import Scene, SceneCard, is_canvas_link
@@ -312,6 +313,8 @@ class CanvasInput:
             return Request("send_line", card)
         if card.kind == "command":
             return Request("edit_command", card)
+        if card.kind == PIECES:
+            return Request("edit_piece", card, session.camera.screen_to_world(x, y))
         if card.kind == "group" and session.in_rows:
             session.enter_card(card)
         elif card.kind == "group":

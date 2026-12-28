@@ -20,7 +20,7 @@ GROUP_TITLE_H = 26.0
 
 # The height at which a name has its normal size. Everything not listed is like a file card.
 _FILE_HEIGHT = 80.0
-_NAME_HEIGHTS = {"note": 120.0, "command": 130.0, "portal": 300.0}
+_NAME_HEIGHTS = {"note": 120.0, "command": 130.0, "pieces": 220.0, "portal": 300.0}
 # A name on a card takes this much height at its normal size.
 NAME_H = 26.0
 
@@ -30,7 +30,7 @@ METER_LOOKS = ("number", "bars", "curve")
 RUN_LOOKS = ("output", *METER_LOOKS)
 # These show what is in a file: in the way that fits it, as plain text, or as bytes.
 FILE_LOOKS = ("preview", "text", "bytes")
-_WORDY_LOOKS = {"virtual_note", *FILE_LOOKS, "properties", "properties_raw", *RUN_LOOKS}
+_WORDY_LOOKS = {"virtual_note", "pieces", *FILE_LOOKS, "properties", "properties_raw", *RUN_LOOKS}
 
 # One step bigger, and how small and how big letters can get.
 LETTER_STEP = 1.25
