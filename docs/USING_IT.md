@@ -142,6 +142,7 @@ Select two or more cards, press Ctrl+G. Drag the frame to move them together. Do
 
 - **Take one out:** right-click the card → *Take out of “…”*. It moves beside the frame.
 - **Put one in:** select the group and the card, right-click → *Put into “…”*.
+- **See only the group:** right-click its frame → *Enter*, or *Open in new window*. New cards you make there join the group. Go back with the trail at the top.
 
 ## Saving
 

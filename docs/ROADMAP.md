@@ -36,14 +36,14 @@ Each step must work in the real window before the next one starts.
 | 14. Materialize | turn a group into a real folder |
 | 15. Several programs at once ✅ 2026-12-28 | work on one canvas in several windows, for example canvas and graph side by side |
 | 16. Dogfooding | organise this project inside itself |
-| 17. Open in a new window (folders and portals ✅ 2026-12-28) | right-click a folder, a portal or a group → *Open in new window*; dock the windows with your window manager |
+| 17. Open in a new window ✅ 2026-12-28 | right-click a folder, a portal or a group → *Open in new window*; dock the windows with your window manager |
 
 **About step 17** (asked for by the user on 2026-12-28)
 
 - Wanted for sure: folders and groups. Portals: decided 2026-12-28, yes; it opens the folder the portal looks into.
 - A **folder** is a canvas of its own, so this part needed nothing else and is built.
 - A **group** lives on the same canvas as the window it came from. Two windows then change one canvas, which works since step 15.
-- A window on a group also needs a way to show only that group.
+- A window on a group shows only what is inside that group.
 
 ## How every step is done
 

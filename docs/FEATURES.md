@@ -73,7 +73,7 @@
 | ✅ | Groups inside groups | code | |
 | ✅ | Take one card out of a group, or add one to it | yes | |
 | ✖ | Members cannot leave the box when dragged | yes | the frame grows around them instead |
-| ⬜ | A group with a canvas of its own that you can enter | – | |
+| 🟡 | A group with a canvas of its own that you can enter | – | you can enter it; its cards still lie on the folder's canvas |
 | ⬜ | A group that carries values (`${name}`) for what is inside | – | step 13 |
 | ⬜ | A group with inputs and outputs | – | |
 | ⬜ | Turn a group into a real folder | – | step 14 |
@@ -85,7 +85,7 @@
 | ✅ | Enter a folder and come back along the trail | 🟡 | tabs instead of a trail |
 | ✅ | Look into another folder on this canvas (portal), also nested; loops are stopped | 🟡 | a floating window instead |
 | ⬜ | Several folders open in tabs | yes | wanted (2026-12-28); a window still shows one at a time |
-| 🟡 | Open a folder, a portal or a group in a new window | – | folders and portals; groups are missing |
+| ✅ | Open a folder, a portal or a group in a new window | – | |
 | ✅ | Use a note, file or folder from another canvas here (link) | – | |
 | ⬜ | Link a portal or a group | – | |
 | ✅ | Links are read-only until you allow editing | – | |

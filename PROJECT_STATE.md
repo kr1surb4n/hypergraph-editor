@@ -18,6 +18,7 @@
 | Exchange with other programs (HIF) | `test_hif.py`, `test_graph_window.py` |
 | A folder or portal in a window of its own | `test_new_window.py`, `test_second_window.py` |
 | Several windows on one canvas: merging, undo per window, saving at the same moment | `test_sharing.py`, `test_second_window.py` |
+| A group shown alone, here or in its own window | `test_group_window.py`, `test_second_window.py` |
 | Groups; taking cards out and putting them in | `test_scene_layout.py`, `test_group_members.py`, `test_canvas_window.py` |
 | Choosing with a rectangle; finding a card; opening a folder | `test_canvas_input.py`, `test_finding.py`, `test_find_and_open_window.py` |
 | Real files: locked, unlocked per card, never overwritten, undo | `test_real_files.py`, `test_real_files_window.py` |
