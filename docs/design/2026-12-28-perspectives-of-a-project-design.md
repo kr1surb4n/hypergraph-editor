@@ -1,6 +1,6 @@
 # The editor and the hypergraph library: design and plan
 
-*Proposal, third version, 2026-12-28. Waiting for the user's approval. Nothing of it is built. Earlier versions: commits 568f033 and 5c6a488.*
+*Third version, approved by the user on 2026-12-28. What is built already: `docs/ROADMAP.md`. Earlier versions: commits 568f033 and 5c6a488.*
 
 The goals are in `docs/PROJECT.md`, "The two parts of the project". This says how to get there.
 

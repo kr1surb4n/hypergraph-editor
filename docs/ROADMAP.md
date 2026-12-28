@@ -46,6 +46,72 @@ Each step must work in the real window before the next one starts.
 - A **group** lives on the same canvas as the window it came from. Two windows then change one canvas, which works since step 15.
 - A window on a group shows only what is inside that group.
 
+# The editor and the library
+
+Approved by the user on 2026-12-28. Why and how: `design/2026-12-28-perspectives-of-a-project-design.md`. Stages B and C can change places.
+
+## Stage A: comfort (editor)
+
+| Step | What you can do after it |
+|---|---|
+| 19 ✅ 2026-12-28 | use *Browse* in every question window |
+| 20 | size titles and contents separately |
+| 21 | click a link to another canvas; open it in a new window with right-click |
+| 22 | see Unix links and where they lead, follow them, make new ones |
+
+## Stage B: programming by drawing (editor)
+
+| Step | What you can do after it |
+|---|---|
+| 23 | connect two script or command cards with a pipe and run them together |
+| 24 | put a filter on the arrow; split and merge; use notes as source and as screen |
+| 25 | run a whole flow continuously, see what passes, stop it |
+| 26 | show output as a number, a bar or a line over time: a system monitor on a canvas |
+| 27 | plug a program into a group or canvas, so that its lines become cards and relations |
+
+## Stage C: every file (editor)
+
+| Step | What you can do after it |
+|---|---|
+| 28 | see coloured code, Markdown, CSV, SVG, fonts, archives, and bytes of everything unknown |
+| 29 | see PDF, video pictures, sound, office documents, SQLite tables |
+| 30 | edit text files: cursor, selection, copy, paste, undo, search |
+| 31 | switch to coloured code, with line numbers and indenting |
+| 32 | write rich notes directly on the card |
+
+## Stage D: the library begins, and you define your own world (both parts)
+
+| Step | What you can do after it |
+|---|---|
+| 33 | (inside) relations and groups live in the library; the editor looks and works as before |
+| 34 | relate things on two canvases |
+| 35 | define your own kinds of arrows: line, colour, arrowhead, roles, and a filter that comes with them |
+| 36 | save your own views and open them on other folders |
+| 37 | plug the library's answers into cards and canvases, and send changes back |
+
+## Stage E: the hidden hypergraph of software (both parts)
+
+| Step | What you can do after it |
+|---|---|
+| 38 | (inside) pieces of files and patches |
+| 39 | open HTML, YAML and JSON as lists in lists; copy only the chosen rows, with indentation |
+| 40 | change, add and move rows; HTML attributes with suggestions |
+| 41 | do the same with Python, JavaScript and CSS, moving blocks as in Scratch |
+| 42 | let any view show any pieces from any files; a change in one shows in all others and in a web browser. Tested with a small web page |
+| 43 | follow connections between files, such as a class in HTML and its CSS; rename it everywhere at once |
+| 44 | see Python classes as UML that follows the code |
+| 45 | change the code by changing the UML |
+| 46 | have documents, tests and fixtures joined to their code |
+
+## Stage F: hypergraphs for everybody (library)
+
+| Step | What you can do after it |
+|---|---|
+| 47 | analyse your hypergraph with HyperNetX and XGI, in plain words |
+| 48 | keep big hypergraphs in a database, SQLite first |
+| 49 | fly through the whole hypergraph in 3D |
+| 50 | build your own application: a small Python library with examples and a tutorial, and the four doors open to other languages |
+
 ## How every step is done
 
 1. Write what a person should be able to do, in one sentence.

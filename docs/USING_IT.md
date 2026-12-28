@@ -24,7 +24,7 @@ Arranging cards never changes your files. A real file changes only when you unlo
 | Key | Does |
 |---|---|
 | Ctrl+Z / Ctrl+Y (or Ctrl+Shift+Z) | undo / redo |
-| Ctrl+O | open another folder |
+| Ctrl+O | open another folder; *Browse* opens a file browser: click a folder and *OK*, or double-click to look inside |
 | Ctrl+F | find a card by its name, or a note by its words; Enter goes to the first one |
 | C / G / L / T | show the canvas / the graph / the list / the table |
 | Up / Down | choose the next row, in the list and the table |

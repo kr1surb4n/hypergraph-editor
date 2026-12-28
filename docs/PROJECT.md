@@ -72,7 +72,7 @@ The editor comes first because the second part needs it. The editor shows and ch
 
 9. **Real files are locked.** Moving or deleting one must first be unlocked, on that one card. (Decided 2026-12-25; built 2026-12-27.)
 10. **One window shows one perspective.** This is a perspective editor. For several perspectives, like the views of a technical drawing, you open several windows and dock them side by side. Docking is the job of the window manager, never ours, so there are no split panes. Tabs are fine: a window with tabs still shows one perspective at a time. (Decided 2026-12-28.)
-11. **Nothing runs by itself.** Opening a canvas never starts a program. Somebody has to choose *Run* on that card, in that window. (Built 2026-12-28; proposed by Claude, not yet confirmed by the user.)
+11. **Nothing runs by itself.** Opening a canvas never starts a program. Somebody has to choose *Run* on that card, in that window. (Built and confirmed by the user 2026-12-28; it also holds for programs that run continuously.)
 
 ## Not part of this
 

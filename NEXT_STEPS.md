@@ -1,7 +1,9 @@
 # Next steps
 
-**Waiting for the user:** the plan for steps 19–50 in `docs/design/2026-12-28-perspectives-of-a-project-design.md`. When approved, it replaces the list below.
+The road is steps 19 to 50 in `docs/ROADMAP.md`, approved by the user on 2026-12-28.
 
-1. **Use it for a day** on a real folder and write down what annoys. That list goes before everything below.
-2. Links on other canvases that follow a renamed file.
-3. Folders in tabs, lining cards up, copy and paste, typing directly on a note. See `docs/FEATURES.md`.
+1. **Step 20:** titles and contents of cards sized separately.
+2. Step 21: links to other canvases.
+3. Step 22: Unix links.
+
+What annoys the user while using the app goes before all of these. Older wishes without a step: links that follow a renamed file, folders in tabs, lining cards up, copy and paste. See `docs/FEATURES.md`.
