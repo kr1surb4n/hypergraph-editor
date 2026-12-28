@@ -996,7 +996,7 @@ def build_context_menu(
 
 
 # Build the menu of a text that is being edited.
-def build_text_menu(chosen: bool, writable: bool) -> MenuModel:
+def build_text_menu(chosen: bool, writable: bool, code: bool = False) -> MenuModel:
     # Build one entry that the editor does.
     def do(name: str, label: str, enabled: bool = True) -> MenuItem:
         return _entry(name, label, lambda: _request(name), enabled=enabled)
@@ -1008,5 +1008,6 @@ def build_text_menu(chosen: bool, writable: bool) -> MenuModel:
             do("paste", "Paste   Ctrl V", writable),
             do("all", "Select all   Ctrl A"),
         )),
+        MenuSection("look", "Look", (replace(do("code", "Colours and line numbers"), checked=code),)),
         MenuSection("file", "File", (do("find", "Find…   Ctrl F"), do("save", "Save   Ctrl S", writable), do("close", "Close   Esc"))),
     ))

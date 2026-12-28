@@ -112,6 +112,8 @@ class ShellWindow:
         # The text that is edited in place of the canvas, and how big its letters were last time.
         self.editor: TextEditor | None = None
         self._text_size = NORMAL_SIZE
+        # Which files were switched to code or to plain text by hand.
+        self._as_code: dict[Path, bool] = {}
         with dpg.window(tag=WINDOW, no_scrollbar=True, no_scroll_with_mouse=True):
             with dpg.group(horizontal=True, tag=CANVAS_BAR):
                 dpg.add_button(label="Open", callback=lambda: self.act(self.ask_folder))
@@ -131,7 +133,7 @@ class ShellWindow:
                 dpg.add_text("|", color=(110, 114, 126))
                 dpg.add_group(horizontal=True, tag=TRAIL)
             with dpg.group(horizontal=True, tag=TEXT_BAR, show=False):
-                for label, name in (("Save", "save"), ("Undo", "undo"), ("Redo", "redo"), ("Find", "find"), ("Close", "close")):
+                for label, name in (("Save", "save"), ("Undo", "undo"), ("Redo", "redo"), ("Find", "find"), ("Code", "code"), ("Close", "close")):
                     dpg.add_button(label=label, tag=f"text_{name}", user_data=name, callback=lambda _s, _a, what: self.act(lambda: self.do_in_text(what)))
             dpg.add_separator()
             dpg.add_drawlist(tag=DRAWLIST, width=1000, height=640)
@@ -305,10 +307,21 @@ class ShellWindow:
         if file is None:
             return
         self.pointer.cancel()
-        self.editor = TextEditor(file, WindowClipboard(), self._text_size)
+        self.editor = TextEditor(file, WindowClipboard(), self._text_size, self._as_code.get(file.path))
+        self._name_code_button()
         dpg.hide_item(CANVAS_BAR)
         dpg.show_item(TEXT_BAR)
         self.field.start()
+
+    # Show the text as code, or as plain text again, and remember that for this file.
+    def switch_code(self) -> None:
+        self.editor.set_code(not self.editor.code)
+        self._as_code[self.editor.file.path] = self.editor.code
+        self._name_code_button()
+
+    # The button says what it leads to.
+    def _name_code_button(self) -> None:
+        dpg.set_item_label("text_code", "Plain" if self.editor.code else "Code")
 
     # Go back to the canvas. Unsaved words need a decision first.
     def close_text(self, throw_away: bool = False) -> None:
@@ -325,6 +338,7 @@ class ShellWindow:
             return
         self.session.drop_draft(editor)
         self._text_size = editor.view.size
+        editor.close()
         self.editor = None
         self.field.stop()
         dpg.hide_item(TEXT_BAR)
@@ -362,6 +376,7 @@ class ShellWindow:
             "undo": editor.step,
             "redo": lambda: editor.step(redo=True),
             "find": editor.open_search,
+            "code": self.switch_code,
             "cut": editor.cut,
             "copy": editor.copy,
             "paste": editor.paste,
@@ -376,8 +391,8 @@ class ShellWindow:
         if control and key in _LETTER_KEYS:
             editor.size_letters(_LETTER_KEYS[key])
             return
-        # Without the search Enter is a letter like others.
-        if name is None or (name == "enter" and not editor.searching):
+        # Without the search Enter is a letter like others, and so is Tab without Shift.
+        if name is None or (name == "enter" and not editor.searching) or (name == "tab" and not shift):
             return
         # The field pastes and cuts too, and that must not count as typed.
         if not control:
@@ -396,7 +411,7 @@ class ShellWindow:
             shift = dpg.is_key_down(dpg.mvKey_LShift) or dpg.is_key_down(dpg.mvKey_RShift)
             editor.press(*self._at(), shift=shift)
         elif button == dpg.mvMouseButton_Right:
-            menu = build_text_menu(editor.buffer.selection() is not None, editor.file.writable)
+            menu = build_text_menu(editor.buffer.selection() is not None, editor.file.writable, editor.code)
             self.dialogs.show_menu(menu, lambda action: self.act(lambda: self.do_in_text(action.id)))
 
     # Do what belongs to one frame while a text is edited.
@@ -412,7 +427,8 @@ class ShellWindow:
         # Beyond the edge the text moves on while the pointer rests.
         if editor.dragging:
             self.act(lambda: editor.drag(*self._at()))
-        if self.session.follow_text(editor):
+        # Both must run, so no shortcut between them.
+        if any([editor.tick(), self.session.follow_text(editor)]):
             self.needs_drawing = True
 
     # Keep what is not saved, because the window closes.
@@ -420,6 +436,7 @@ class ShellWindow:
         if self.editor is not None:
             self.editor.type(self.field.take())
             self.session.keep_draft(self.editor)
+            self.editor.close()
 
     # ---- menus and dialogs ----
 

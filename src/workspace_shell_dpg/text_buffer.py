@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from dataclasses import dataclass
+from typing import Callable
 
 # A place in the text: the number of the line and of the letter, both counted from 0.
 Spot = tuple[int, int]
@@ -50,6 +51,8 @@ class TextBuffer:
         self.anchor: Spot | None = None
         # Grows with every change, so that others know when to look again.
         self.version = 0
+        # Who wants to know what changes: from where, to where, and where the new words end.
+        self.watchers: list[Callable[[Spot, Spot, Spot], None]] = []
         self._undo: list[_Step] = []
         self._redo: list[_Step] = []
         self._numbers = 0
@@ -175,11 +178,13 @@ class TextBuffer:
         before, after = self.lines[start[0]][: start[1]], self.lines[end[0]][end[1] :]
         self.lines[start[0] : end[0] + 1] = (before + text + after).split("\n")
         self.version += 1
+        for tell in self.watchers:
+            tell(start, end, _end_of(start, text))
 
     # Change a part of the text and remember how it was. Small changes of one kind that follow each other are one step.
     def _change(self, kind: str, start: Spot, end: Spot, text: str) -> None:
         removed = self.between(start, end)
-        if not removed and not text:
+        if removed == text:
             return
         step = _Step(0, kind, start, removed, text, self.cursor, self.anchor)
         self._put(start, end, text)
@@ -229,6 +234,17 @@ class TextBuffer:
         # Backspace takes an accent and its letter together, like the arrows.
         other = self.next_spot(self.cursor, by, words)
         self._change("back" if by < 0 else "ahead", min(self.cursor, other), max(self.cursor, other), "")
+
+    # Give some whole lines other words as one step. The selection moves along with the ends of the lines.
+    def replace_lines(self, first: int, new: list[str]) -> None:
+        last = first + len(new) - 1
+        grown = {number: len(line) - len(self.lines[number]) for number, line in enumerate(new, first)}
+        ends = [
+            None if spot is None else (spot[0], max(0, spot[1] + grown.get(spot[0], 0)) if spot[1] else 0) for spot in (self.cursor, self.anchor)
+        ]
+        self._change("other", (first, 0), (last, len(self.lines[last])), "\n".join(new))
+        self.cursor, self.anchor = self.inside(ends[0]), ends[1] and self.inside(ends[1])
+        self._open = False
 
     # Take over another version of the whole text as one step, and leave the cursor where it was as well as possible.
     def become(self, text: str) -> None:

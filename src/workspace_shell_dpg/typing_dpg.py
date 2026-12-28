@@ -13,7 +13,7 @@ _FULL = 400
 # The keys that do something in a text. DearPyGUI 2.3.1 has wrong numbers for PgUp and PgDn, so all are written as they are really sent.
 KEY_NAMES = {
     513: "left", 514: "right", 515: "up", 516: "down", 517: "pageup", 518: "pagedown", 519: "home", 520: "end",
-    522: "delete", 523: "backspace", 525: "enter", 627: "enter", 526: "escape", 574: "f3",
+    512: "tab", 522: "delete", 523: "backspace", 525: "enter", 627: "enter", 526: "escape", 574: "f3",
 }  # fmt: skip
 # Letters that mean something together with Ctrl.
 _LETTERS = {getattr(dpg, f"mvKey_{letter}"): letter.lower() for letter in "ACFSVXYZ"}

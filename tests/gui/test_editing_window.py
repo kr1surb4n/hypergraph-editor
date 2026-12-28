@@ -89,3 +89,58 @@ def test_closing_the_window(screen, world):
     second.key("ctrl+s")
     second.wait_for(lambda: (world / "alpha.txt").read_text() == "precious alpha text\n", "the saved draft")
     second.close()
+
+
+# Code has colours and helps with indenting. Tab stays in the text, and the button leads to plain text.
+def test_code(screen, world):
+    from harness import ShellWindow
+
+    path = world / "alpha.py"
+    (world / "alpha.txt").rename(path)
+    path.write_text("import os\n")
+    shell = ShellWindow(screen, world)
+    shell.double_click(90, 90)
+    shell.wait_for(lambda: shell.sees("alpha.py · line 1 of 2") and shell.sees("Python"), "the code")
+
+    # Say whether the colour of keywords is somewhere on the screen.
+    def coloured():
+        return any(abs(r - 214) < 12 and abs(g - 150) < 12 and abs(b - 220) < 12 for _count, (r, g, b) in shell.picture().convert("RGB").getcolors(1 << 24))
+
+    shell.wait_for(coloured, "the colours")
+    shell.key("ctrl+End")
+    shell.type("def f():")
+    shell.key("Return")
+    shell.type("if x:")
+    shell.key("Return")
+    shell.type("pass")
+    shell.key("shift+Up")
+    shell.key("shift+Tab")
+    shell.key("ctrl+End")
+    shell.type("\ty")
+    shell.key("ctrl+s")
+    shell.wait_for(lambda: path.read_text() == "import os\ndef f():\nif x:\n    pass    y", "the saved code")
+    shell.press("Plain")
+    shell.wait_for(lambda: not coloured() and shell.sees("Code"), "the plain text")
+    shell.close()
+
+
+# Every button above the text works with the mouse, and typing goes on after each of them.
+def test_buttons_of_the_text(shell, world):
+    path = world / "alpha.txt"
+    shell.double_click(90, 90)
+    shell.wait_for(lambda: shell.sees("alpha.txt · line 1"), "the text")
+    shell.type("ab ")
+    shell.press("Undo")
+    shell.wait_for(lambda: shell.sees("· saved"), "the text as it was")
+    shell.press("Redo")
+    shell.wait_for(lambda: shell.sees("unsaved"), "the change again")
+    shell.type("cd ")
+    shell.press("Save")
+    shell.wait_for(lambda: path.read_text() == "ab cd alpha text\n", "the saved text")
+    shell.press("Code")
+    shell.wait_for(lambda: shell.sees("no colours for this kind of file"), "the line numbers")
+    shell.press("Find")
+    shell.type("text")
+    shell.wait_for(lambda: shell.sees("4 selected"), "the found word")
+    shell.press("Close")
+    shell.wait_for(lambda: shell.widget(alias="text_redo") is None, "the canvas")

@@ -15,11 +15,11 @@ import tarfile
 import time
 import zipfile
 import zlib
-from functools import lru_cache
 from pathlib import Path
 from typing import Any, BinaryIO, Iterable
 
 from workspace_shell_dpg.image_preview import FONT_EXTENSIONS, IMAGE_EXTENSIONS
+from workspace_shell_dpg.code_colours import lexer_for, style_of
 from workspace_shell_dpg.databases import MARK, read_database
 from workspace_shell_dpg.documents import OFFICE, NotADocument, read_document
 from workspace_shell_dpg.markdown import read_markdown
@@ -87,57 +87,6 @@ def _clean(text: str) -> str:
     return _UNSEEN.sub("", re.sub(r"\x1b\[[0-9;?]*[A-Za-z]", "", text))
 
 
-# The kinds of words that Pygments knows and how they are shown here. The first that fits counts.
-_STYLES = (
-    ("Token.Comment", "comment"),
-    ("Token.Keyword.Constant", "number"),
-    ("Token.Keyword", "keyword"),
-    ("Token.Operator.Word", "keyword"),
-    ("Token.Literal.String", "string"),
-    ("Token.Literal.Number", "number"),
-    ("Token.Literal", "number"),
-    ("Token.Name.Function", "name"),
-    ("Token.Name.Class", "name"),
-    ("Token.Name.Tag", "keyword"),
-    ("Token.Name.Attribute", "name"),
-    ("Token.Name.Decorator", "comment"),
-    ("Token.Name.Builtin", "name"),
-    ("Token.Generic.Heading", "heading"),
-    ("Token.Generic.Subheading", "heading"),
-    ("Token.Generic.Inserted", "string"),
-    ("Token.Generic.Deleted", "wrong"),
-    ("Token.Error", "text"),
-)
-
-
-# Say how a kind of word is shown.
-@lru_cache(maxsize=None)
-def _style_of(kind: Any) -> str:
-    name = str(kind)
-    return next((style for start, style in _STYLES if name == start or name.startswith(start + ".")), "text")
-
-
-# Find what can colour a file, by its name or its first line, or None for ordinary text.
-def _lexer(name: str, text: str) -> Any:
-    # This library takes a moment to load, so only those pay for it who see code.
-    from pygments.lexers import get_lexer_by_name, get_lexer_for_filename, guess_lexer
-    from pygments.util import ClassNotFound
-
-    try:
-        # A name without a dot in front is the name of a language.
-        lexer = get_lexer_by_name(name[1:]) if name.startswith("=") else get_lexer_for_filename(name, text)
-    except ClassNotFound:
-        try:
-            lexer = guess_lexer(text.split("\n", 1)[0]) if text.startswith("#!") else None
-        except ClassNotFound:
-            lexer = None
-    if lexer is None or lexer.aliases[:1] == ["text"]:
-        return None
-    # The text must stay as it is, also its empty lines.
-    lexer.stripnl = lexer.stripall = lexer.ensurenl = False
-    return lexer
-
-
 # Colour code and give its lines.
 def _colour(text: str, lexer: Any) -> list[tuple[Span, ...]]:
     lines: list[list[Span]] = [[]]
@@ -146,7 +95,7 @@ def _colour(text: str, lexer: Any) -> list[tuple[Span, ...]]:
         tokens: Iterable = lexer.get_tokens(text) if lexer is not None else [("", text)]
         for kind, words in tokens:
             first, *others = words.split("\n")
-            style = _style_of(kind)
+            style = style_of(kind)
             if first:
                 lines[-1].append(Span(first, style, "mono"))
             for one in others:
@@ -158,7 +107,7 @@ def _colour(text: str, lexer: Any) -> list[tuple[Span, ...]]:
 
 # Colour a piece of code inside another text by the name of its language.
 def _colour_named(text: str, language: str) -> list[tuple[Span, ...]]:
-    return _colour(text, _lexer(f"={language}", text) if language else None)
+    return _colour(text, lexer_for(f"={language}", text) if language else None)
 
 
 # Find out which sign stands between the columns: the one that gives most rows the same number of cells.
@@ -206,7 +155,7 @@ def _text_page(name: str, text: str, more: bool, look: str) -> list:
         except csv.Error:
             blocks = []
     if not blocks:
-        lexer = _lexer(name, text)
+        lexer = lexer_for(name, text)
         if lexer is not None:
             blocks = [Row(spans) for spans in _colour(text, lexer)]
         else:

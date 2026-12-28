@@ -5,7 +5,8 @@ from __future__ import annotations
 from functools import lru_cache
 from typing import Iterator
 
-from workspace_shell_dpg.drawing import BRIGHT, Box, Color, Words
+from workspace_shell_dpg.code_colours import Piece
+from workspace_shell_dpg.drawing import PAGE_COLORS, Box, Color, Words
 from workspace_shell_dpg.text_buffer import Spot, TextBuffer
 from workspace_shell_dpg.text_layout import line_pitch, text_width
 
@@ -83,6 +84,8 @@ class TextView:
         self.buffer = buffer
         self.size = size
         self.above = 0.0
+        # Whether the lines have numbers.
+        self.numbers = False
         self.width = self.height = 100.0
         # The first row that is seen: its line, and which row of that line.
         self.top: tuple[int, int] = (0, 0)
@@ -94,7 +97,16 @@ class TextView:
     def _measure(self) -> None:
         self.letter_w = text_width("0", self.size, "mono")
         self.row_h = line_pitch(self.size)
-        self.columns = max(8.0, (self.width - LEFT - RIGHT) / self.letter_w)
+
+    # Say where the text begins. Line numbers need room, and more of it in a long text.
+    @property
+    def left(self) -> float:
+        return LEFT + (max(3, len(str(len(self.buffer.lines)))) + 1.5) * self.letter_w if self.numbers else LEFT
+
+    # Say how many letters fit into a row.
+    @property
+    def columns(self) -> float:
+        return max(8.0, (self.width - self.left - RIGHT) / self.letter_w)
 
     # Take note of the size of the window. Say whether it is new.
     def settle(self, width: float, height: float) -> bool:
@@ -227,7 +239,7 @@ class TextView:
         wanted = self._rows_of(line)[part]
         for number, start, end, y in self.visible():
             if (number, start, end) == (line, *wanted):
-                return (LEFT + _edges(self.buffer.lines[line][start:end])[spot[1] - start] * self.letter_w, y)
+                return (self.left + _edges(self.buffer.lines[line][start:end])[spot[1] - start] * self.letter_w, y)
         return None
 
     # Find the place in a row that is nearest to a column.
@@ -246,7 +258,7 @@ class TextView:
         for row in self.visible():
             if chosen is None or y >= row[3]:
                 chosen = row
-        return self._spot_in(*chosen[:3], (x - LEFT) / self.letter_w)
+        return self._spot_in(*chosen[:3], (x - self.left) / self.letter_w)
 
     # Move the cursor some rows up or down.
     def move_rows(self, by: int, select: bool = False) -> None:
@@ -276,10 +288,28 @@ class TextView:
 
     # ---- drawing ----
 
-    # Draw the text, what is selected, what was found, and the cursor.
-    def draw(self, found: list[tuple[int, int, int]]) -> list:
+    # Cut a part of a row into pieces of one colour. Give where each begins and what it is.
+    @staticmethod
+    def _pieces(first: int, last: int, colours: list[Piece]) -> Iterator[tuple[int, int, str]]:
+        for start, end, style in colours:
+            start, end = max(start, first), min(end, last)
+            if start >= end:
+                continue
+            if start > first:
+                yield (first, start, "text")
+            yield (start, end, style)
+            first = end
+        if first < last:
+            yield (first, last, "text")
+
+    # Say on which line number a point is, or None when it is on the text.
+    def number_at(self, x: float, y: float) -> int | None:
+        return self.spot_at(x, y)[0] if self.numbers and x < self.left - self.letter_w / 2 else None
+
+    # Draw the text, what is selected, what was found, and the cursor. Without colours every word looks the same.
+    def draw(self, found: list[tuple[int, int, int]], colours: list[list[Piece]] | None = None) -> list:
         ops: list = [Box(0.0, 0.0, self.width, self.height, PAPER, PAPER)]
-        chosen, rows = self.buffer.selection(), list(self.visible())
+        chosen, rows, beginning = self.buffer.selection(), list(self.visible()), self.left
         marks: dict[int, list[tuple[int, int]]] = {}
         for line, start, end in found:
             if rows[0][0] <= line <= rows[-1][0]:
@@ -291,7 +321,7 @@ class TextView:
             # Colour the letters of this row from one column of the line to another.
             def colour(first: int, last: int, color: Color, longer: float = 0.0) -> None:
                 left, right = edges[max(first, start) - start], edges[min(last, end) - start] + longer
-                ops.append(Box(LEFT + left * self.letter_w, y, LEFT + right * self.letter_w, y + self.row_h, color, color))
+                ops.append(Box(beginning + left * self.letter_w, y, beginning + right * self.letter_w, y + self.row_h, color, color))
 
             for first, last in marks.get(line, ()):
                 if first < end and last > start:
@@ -303,10 +333,16 @@ class TextView:
                 colour(first, len(text) if over else chosen[1][1], CHOSEN, 0.5 if over and end == len(text) else 0.0)
             # After a tab the words stand at a place of their own.
             place = start
-            for piece in text[start:end].split("\t"):
-                if piece.strip():
-                    ops.append(Words(LEFT + edges[place - start] * self.letter_w, y, _seen(piece), self.size, BRIGHT, "mono"))
-                place += len(piece) + 1
+            for part in text[start:end].split("\t"):
+                for first, last, style in self._pieces(place, place + len(part), colours[line] if colours is not None else []):
+                    if text[first:last].strip():
+                        ops.append(Words(beginning + edges[first - start] * self.letter_w, y, _seen(text[first:last]), self.size, PAGE_COLORS[style], "mono"))
+                place += len(part) + 1
+            # A line that goes on in the next row has only one number.
+            if self.numbers and start == 0:
+                number, style = str(line + 1), "text" if line == self.buffer.cursor[0] else "dim"
+                x = beginning - (len(number) + 1.5) * self.letter_w
+                ops.append(Words(x, y, number, self.size, PAGE_COLORS[style], "mono"))
         cursor = self.place_of(self.buffer.cursor)
         if cursor is not None:
             ops.append(Box(cursor[0] - 1.0, cursor[1], cursor[0] + 1.0, cursor[1] + self.row_h, CURSOR, CURSOR))

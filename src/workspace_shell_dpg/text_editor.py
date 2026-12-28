@@ -4,10 +4,14 @@ from __future__ import annotations
 
 from typing import Protocol
 
+from workspace_shell_dpg.code_colours import lexer_for
+from workspace_shell_dpg.colouring import Colouring
 from workspace_shell_dpg.drawing import BRIGHT, WARN, Box, Color, Words
+from workspace_shell_dpg.indenting import CLOSING, after_enter, indent_of, moved, one_step_less, to_next_step, unit_of
 from workspace_shell_dpg.text_buffer import TextBuffer
 from workspace_shell_dpg.text_files import TextFile
 from workspace_shell_dpg.text_view import BAR_W, LEFT, NORMAL_SIZE, TextView
+from workspace_shell_dpg.views import MARKDOWN
 
 # The strip in which the searched words stand.
 SEARCH_H = 28.0
@@ -30,7 +34,8 @@ class Clipboard(Protocol):
 
 class TextEditor:
     # Edit one file. Unsaved words from last time are put into it as one step.
-    def __init__(self, file: TextFile, clip: Clipboard, size: float = NORMAL_SIZE):
+    # It is shown as code or as plain text; when nobody says which, its name and its first line decide.
+    def __init__(self, file: TextFile, clip: Clipboard, size: float = NORMAL_SIZE, code: bool | None = None):
         self.file = file
         self.clip = clip
         self.buffer = TextBuffer(file.text)
@@ -50,6 +55,42 @@ class TextEditor:
         if file.draft is not None and file.draft != file.text:
             self.buffer.become(file.draft)
             self.message = "Here is your unsaved text from last time. Ctrl+S saves it, Ctrl+Z shows the file as it is."
+        self.code = False
+        self.colours: Colouring | None = None
+        # The language, or None when it is not known.
+        self._lexer = lexer_for(file.path.name, file.text[:16384])
+        self.unit = unit_of(file.path.name, self.buffer.lines)
+        known = self._lexer is not None and not file.path.name.lower().endswith(MARKDOWN)
+        self.set_code(known if code is None else code)
+
+    # ---- code or plain text ----
+
+    # Show the text as code, with colours and line numbers, or as plain text.
+    def set_code(self, code: bool) -> None:
+        self.close()
+        self.code = self.view.numbers = code
+        if code and self._lexer is not None and self._lexer.aliases:
+            self.colours = Colouring(self.buffer, self._lexer.aliases[0])
+        self.view.show_cursor()
+
+    # Do what goes on by itself. Say whether to draw again.
+    def tick(self) -> bool:
+        return self.colours is not None and self.colours.step()
+
+    # End what was started for this text.
+    def close(self) -> None:
+        if self.colours is not None:
+            self.colours.close()
+            self.colours = None
+
+    # Say in which language the text is seen, and how it is indented.
+    def _about_code(self) -> list[str]:
+        if not self.code:
+            return []
+        step = "tabs" if self.unit == "\t" else f"{len(self.unit)} spaces"
+        if self.colours is None:
+            return ["no colours for this kind of file", step]
+        return [self._lexer.name, step, *([self.colours.problem] if self.colours.problem else [])]
 
     # Say what stands in the line below the text.
     def status(self) -> str:
@@ -57,7 +98,7 @@ class TextEditor:
         chosen = self.buffer.selected()
         parts = [self.file.path.name, f"line {line + 1} of {len(self.buffer.lines)}, column {column + 1}"]
         parts += [f"{len(chosen)} selected"] if chosen else []
-        parts += ["unsaved" if self.buffer.changed else "saved"]
+        parts += ["unsaved" if self.buffer.changed else "saved", *self._about_code()]
         return " · ".join(parts) + (f" — {self.message}" if self.message else "")
 
     # ---- typing ----
@@ -80,8 +121,56 @@ class TextEditor:
         elif self._may_change():
             # One by one, so that undo goes word by word.
             for sign in text if len(text) < 200 else [text]:
-                self.buffer.insert(sign)
+                if not (self.code and self._type_code(sign)):
+                    self.buffer.insert(sign)
             self._moved()
+
+    # Give what stands before the cursor in its line.
+    def _before(self) -> str:
+        line, column = min(self.buffer.selection() or (self.buffer.cursor,))
+        return self.buffer.lines[line][:column]
+
+    # Help with the signs that have to do with indenting. Say whether that was done.
+    def _type_code(self, sign: str) -> bool:
+        before = self._before()
+        if sign == "\n":
+            self.buffer.insert("\n" + after_enter(before, self.unit, self.file.path.name))
+        elif sign == "\t":
+            chosen = self.buffer.selection()
+            if chosen is not None and chosen[0][0] != chosen[1][0]:
+                self.move_lines(1)
+            else:
+                self.buffer.insert(to_next_step(before, self.unit))
+        elif len(sign) == 1 and sign in CLOSING and before and not before.strip() and self.buffer.selection() is None:
+            # As the first sign of a line it stands one step further out.
+            self._less_before(before)
+            self.buffer.insert(sign)
+        else:
+            return False
+        return True
+
+    # Take one step of space away before the cursor.
+    def _less_before(self, before: str) -> None:
+        line = self.buffer.cursor[0]
+        self.buffer.anchor = (line, len(one_step_less(before, self.unit)))
+        self.buffer.delete(-1)
+
+    # Move the selected lines, or the one with the cursor, a step in or out.
+    def move_lines(self, by: int) -> None:
+        start, end = self.buffer.selection() or (self.buffer.cursor, self.buffer.cursor)
+        # A line of which nothing is selected stays.
+        last = end[0] - 1 if end[1] == 0 and end[0] > start[0] else end[0]
+        self.buffer.replace_lines(start[0], [moved(line, self.unit, by) for line in self.buffer.lines[start[0] : last + 1]])
+
+    # Go to the first letter of a line, or to its very beginning when the cursor is there already.
+    def _smart_home(self, select: bool) -> bool:
+        line, column = self.buffer.cursor
+        first = len(indent_of(self.buffer.lines[line]))
+        # Further rows of a long line have their own beginning.
+        if self.view.row_of((line, column)) != self.view.row_of((line, first)):
+            return False
+        self.buffer.go((line, first if column != first else 0), select)
+        return True
 
     # Bring the cursor into sight after it moved.
     def _moved(self) -> None:
@@ -119,8 +208,18 @@ class TextEditor:
             self.words = "" if control else self.words[:-1]
             self._search_from_beginning()
         elif name in ("backspace", "delete"):
-            if self._may_change():
+            before = self._before()
+            if not self._may_change():
+                pass
+            elif self.code and name == "backspace" and not control and self.buffer.selection() is None and before and not before.strip():
+                self._less_before(before)
+            else:
                 self.buffer.delete(-1 if name == "backspace" else 1, words=control)
+            self._moved()
+        elif name == "tab" and shift and self.code and not self.searching:
+            # Without Shift a tab is typed like a letter.
+            if self._may_change():
+                self.move_lines(-1)
                 self._moved()
         elif name in ("left", "right"):
             self.buffer.move(1 if name == "right" else -1, words=control, select=shift)
@@ -129,7 +228,7 @@ class TextEditor:
             by = 1 if name == "end" else -1
             if control:
                 self.buffer.go(self.buffer.end() if by > 0 else (0, 0), shift)
-            else:
+            elif not (self.code and by < 0 and self._smart_home(shift)):
                 self.view.move_to_edge(by, shift)
             self._moved()
         elif name in ("up", "down", "pageup", "pagedown"):
@@ -247,6 +346,13 @@ class TextEditor:
             self._pulling = self.dragging = True
             self.view.pull_bar(y)
             return
+        number = self.view.number_at(x, y)
+        if number is not None:
+            # A click on a line number takes the whole line.
+            self.buffer.go((number, 0), shift)
+            self.buffer.go((number + 1, 0) if number + 1 < len(self.buffer.lines) else self.buffer.end(), select=True)
+            self.view.forget_column()
+            return
         self.buffer.go(self.view.spot_at(x, y), shift)
         self.view.forget_column()
         self.dragging = True
@@ -283,7 +389,7 @@ class TextEditor:
 
     # Draw the text and, when it is open, the search.
     def draw(self) -> list:
-        ops = self.view.draw(self.buffer.find(self.words) if self.searching else [])
+        ops = self.view.draw(self.buffer.find(self.words) if self.searching else [], self.colours.lines if self.colours is not None else None)
         if self.searching:
             count = self._count()
             ops.append(Box(0.0, 0.0, self.view.width, SEARCH_H, SEARCH_BOX, SEARCH_BOX))
