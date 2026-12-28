@@ -64,6 +64,25 @@ Right-click a script → **Run**. Its card shows what it said last, when, and ho
 - It is no full terminal: `htop`, `vim` and password questions do not work.
 - The output is never saved. *Represent as…* → *Preview* shows the source again.
 
+## Monitors and meters
+
+Right-click an empty place → **Add monitor…** → *Processor*, *Memory*, *Disks*, *Network* or *Biggest programs*. It starts at once. After you open the canvas again it waits for *Run*.
+
+**Your own meter:** right-click a script or a command → *Represent as…*:
+
+- **Big number** shows the last number it said.
+- **Bars** show one bar for each name, with its latest number.
+- **Line over time** shows the latest 300 numbers: one for each line, or one for each run with *Run every…*.
+
+A note at the end of a pipe has the same looks.
+
+**What your command has to say:** a line with a number, for example `Battery 81%`, `Memory 5.2/15.6 GB` or `Received 12 kB/s`. The words before the number are its name. A percentage fills a bar up to 100, a pair up to its second number. Other numbers are measured against the highest one.
+
+- Without a number, and after an error, the card shows its words instead.
+- *Rename…* gives a command a name. *Edit command…* still shows the command.
+- *Biggest programs* compares: memory that programs share is counted for each of them.
+- Leaving the canvas stops its monitors and forgets their past.
+
 ## Pipes
 
 A pipe sends what one card says to the next, like `A | B` in a shell. It is a green arrow with the word `|`.
