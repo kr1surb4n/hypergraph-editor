@@ -42,12 +42,25 @@ def _visible_widgets() -> list[dict]:
     return found
 
 
+# Is set once the window is there. Asking for widgets earlier crashes the whole program.
+_ready = threading.Event()
+_show_viewport = dpg.show_viewport
+
+
+# Show the window as always, and then let questions through.
+def _show_and_tell(*args, **settings) -> None:
+    _show_viewport(*args, **settings)
+    _ready.set()
+
+
 # Answer one JSON line for every line the test sends.
 def _serve() -> None:
     for _line in sys.stdin:
+        _ready.wait()
         print(json.dumps(_visible_widgets()), flush=True)
 
 
 if __name__ == "__main__":
+    dpg.show_viewport = _show_and_tell
     threading.Thread(target=_serve, daemon=True).start()
     raise SystemExit(main(sys.argv[1]))
