@@ -37,6 +37,7 @@ Each step must work in the real window before the next one starts.
 | 15. Several programs at once ✅ 2026-12-28 | work on one canvas in several windows, for example canvas and graph side by side |
 | 16. Dogfooding | organise this project inside itself |
 | 17. Open in a new window ✅ 2026-12-28 | right-click a folder, a portal or a group → *Open in new window*; dock the windows with your window manager |
+| 18. More for scripts and values | type a command by hand on a card; send a line of text to a running program; use `${name}` in names and portal targets |
 
 **About step 17** (asked for by the user on 2026-12-28)
 
