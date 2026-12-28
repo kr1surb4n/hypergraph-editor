@@ -315,7 +315,7 @@ class CanvasInput:
         if card.kind == "command":
             return Request("edit_command", card)
         if card.kind == CLASS:
-            return Request("edit_class", card)
+            return Request("edit_class", card, session.camera.screen_to_world(x, y))
         if card.kind == PIECES:
             return Request("edit_piece", card, session.camera.screen_to_world(x, y))
         if card.kind == "group" and session.in_rows:

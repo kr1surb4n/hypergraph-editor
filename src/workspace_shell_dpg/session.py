@@ -21,12 +21,15 @@ from hypergraph_library.gathered import Place as SomePlace
 from hypergraph_library.marks import mark_of
 from hypergraph_library.model import NotPossible, word_key
 from hypergraph_library.pieces import pieces_of
+from hypergraph_library.patches import Edit
+from hypergraph_library.python_changes import PythonChanges
 from hypergraph_library.python_classes import PythonClasses
+from hypergraph_library.python_names import PythonName, PythonNames
 from hypergraph_library.shared_names import Name, SharedNames, Use, names_in
 from workspace_shell_dpg.across import End, begin_waiting, end_waiting, read_waiting, tell
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.canvas_state import ShellCanvasData
-from workspace_shell_dpg.class_cards import GONE, MOST_CLASSES, class_id, code_relations, diagram_in, diagram_of, follow_code, has_classes, info_of, source_of
+from workspace_shell_dpg.class_cards import CLASS, GONE, MOST_CLASSES, class_id, code_relations, diagram_in, diagram_of, follow_code, has_classes, info_of, member_at, source_of
 from workspace_shell_dpg.folder_scene import build_folder_scene
 from workspace_shell_dpg.hif import NotUsable, export_document, read_document, read_text, write_new_file
 from workspace_shell_dpg.hittest import select_many, select_only
@@ -184,6 +187,9 @@ class CanvasSession:
         self.names = SharedNames(folder)
         # The Python classes that diagrams here, or seen through portals, show.
         self._classes: dict[Path, PythonClasses] = {}
+        # Up to which version of the code the diagrams were brought.
+        self._followed: dict[Path, int] = {}
+        self._class_changes: PythonChanges | None = None
         self.piece_areas.clear()
         if self.pages is not None and self.pages.folder != folder:
             self._end_pages()
@@ -413,6 +419,7 @@ class CanvasSession:
     def classes_in(self, folder: Path) -> PythonClasses:
         if folder not in self._classes:
             self._classes[folder] = PythonClasses(folder)
+            self._followed[folder] = 0
         return self._classes[folder]
 
     # Make the arrows that the code asks for between the class cards of a canvas.
@@ -421,7 +428,12 @@ class CanvasSession:
 
     # Let the class diagrams follow the code. Say whether to draw again.
     def _watch_classes(self) -> bool:
-        news = [folder for folder, classes in self._classes.items() if classes.news()]
+        news = []
+        for folder, classes in self._classes.items():
+            classes.news()
+            if classes.version != self._followed[folder]:
+                self._followed[folder] = classes.version
+                news.append(folder)
         if not news:
             return False
         if self.folder in news and has_classes(self.scene):
@@ -455,6 +467,106 @@ class CanvasSession:
             one.x, one.y = one.x + x + GROUP_PAD, one.y + y + GROUP_TITLE_H + GROUP_PAD
         return self.run(add_things_command(cards))
 
+    # Follow the names of the classes on this canvas through all Python files.
+    @property
+    def class_names(self) -> PythonNames:
+        return self.code_changes().names
+
+    # Prepare changes of the Python files of this canvas.
+    def code_changes(self) -> PythonChanges:
+        classes = self.classes_in(self.folder)
+        if self._class_changes is None or self._class_changes.classes is not classes:
+            self._class_changes = PythonChanges(classes)
+        return self._class_changes
+
+    # Say which class a card shows, or stop when it is gone.
+    def class_of(self, card: SceneCard) -> str:
+        info = info_of(card, self.classes_in(self.folder))
+        if info is None:
+            raise NotPossible(f"“{card.label}” is {GONE}")
+        return info.id
+
+    # Say which member of a class stands at a height of the canvas.
+    def member_at(self, card: SceneCard, y: float) -> str | None:
+        info = info_of(card, self.classes_in(self.folder)) if card.kind == CLASS and card.proxy is None else None
+        if info is None or self.perspective != "canvas":
+            return None
+        return member_at(info, y - self.scene.bounds(card.placement_id)[1])
+
+    # Say what is wrong with a change of a class before it is made, or nothing.
+    def class_problem(self, plan: Callable[[PythonChanges, str], Any], card: SceneCard) -> str | None:
+        try:
+            plan(self.code_changes(), self.class_of(card))
+        except NotPossible as reason:
+            return str(reason)
+        return None
+
+    # Change the code of a class. Say whether it worked.
+    def change_class(self, plan: Callable[[PythonChanges, str], Edit], card: SceneCard, about: str) -> bool:
+        try:
+            edit = plan(self.code_changes(), self.class_of(card))
+        except NotPossible as reason:
+            return self._refuse(str(reason)).ok
+        return self.do_in_code(edit, about)
+
+    # Write changes of Python files as one step, and let the diagrams follow at once.
+    def do_in_code(self, edit: Edit, about: str) -> bool:
+        if not edit.changes:
+            self.message = "Nothing is different"
+            return True
+        unsaved = next((one.source.name for one in edit.changes if read_draft(self.folder, one.source) is not None), None)
+        if unsaved is not None:
+            return self._refuse(f"“{unsaved}” has unsaved words. Open it and save or drop them first.").ok
+        if not self.run(write_text_command("", "", FilesStep(edit, about))).ok:
+            return False
+        self._watch_classes()
+        if not self.message.startswith("Not saved"):
+            files = ", ".join(one.source.name for one in edit.changes[:3]) + (f" and {len(edit.changes) - 3} more" if len(edit.changes) > 3 else "")
+            self.message = f"{about[:1].upper()}{about[1:]} in {files}. Ctrl+Z takes it back."
+        return True
+
+    # Give a class or a member another name in the chosen places.
+    def rename_in_code(self, name: PythonName, new: str, uses: list[Use]) -> bool:
+        try:
+            edit = self.class_names.rename(name, new, uses)
+        except NotPossible as reason:
+            return self._refuse(str(reason)).ok
+        return self.do_in_code(edit, f"renamed {name.words} to {new.strip()} in {_count(len(uses), 'place')}")
+
+    # Prepare to delete a class or one of its members from the code. Say also which places still use it.
+    def plan_deleting(self, card: SceneCard, member: str | None) -> tuple[Edit, list[str]] | None:
+        try:
+            id, changes = self.class_of(card), self.code_changes()
+            edit, uses = changes.delete_member(id, member) if member is not None else changes.delete_class(id)
+        except NotPossible as reason:
+            self._refuse(str(reason))
+            return None
+        return edit, [f"{os.path.relpath(one.path, self.folder)} · line {one.line} · {one.words}" for one in uses]
+
+    # Take the base away that an arrow leads to.
+    def stop_extending(self, arrow: SceneCard) -> bool:
+        one, other = (self.scene.card_by_id(name) for name in arrow.ends)
+        try:
+            base = self.class_of(other)
+        except NotPossible as reason:
+            return self._refuse(str(reason)).ok
+        return self.change_class(lambda changes, id: changes.leave(id, base), one, f"let {one.label} not extend {other.label}")
+
+    # When a relation between two classes says "extends", it belongs into the code. None means that it is an ordinary one.
+    def _extend_in_code(self, command: Command) -> CommandResult | None:
+        ends = command.payload.get("ends") or ()
+        if command.name != "add_relation" or str(command.payload.get("label")).strip().lower() != "extends" or len(ends) != 2:
+            return None
+        one, other = (self.scene.find_card(name) for name in ends)
+        if one is None or other is None or class_id(one) is None or class_id(other) is None:
+            return None
+        try:
+            base = self.class_of(other)
+        except NotPossible as reason:
+            return self._refuse(str(reason))
+        done = self.change_class(lambda changes, id: changes.extend(id, base), one, f"let {one.label} extend {other.label}")
+        return CommandResult(ok=done, reason=None if done else self.message)
+
     # Open the code of a class alone.
     def open_class(self, card: SceneCard) -> PieceFile | None:
         self.message = ""
@@ -485,6 +597,9 @@ class CanvasSession:
     def run(self, command: Command) -> CommandResult:
         if command.scope == CommandScope.FILESYSTEM:
             return self._change_file(command)
+        in_code = self._extend_in_code(command)
+        if in_code is not None:
+            return in_code
         there = {card.placement_id for card in self.scene.cards} if self.own_view is not None else set()
         result = self._after(self._step(lambda: self.dispatcher.dispatch(command)))
         if result.ok and command.name == "show_classes" and follow_code(self.scene, self.classes_in(self.folder)):
@@ -557,6 +672,7 @@ class CanvasSession:
             self._take_over_folder()
             # So may a class be, whose code has changed since.
             if has_classes(self.scene):
+                self.classes_in(self.folder).news()
                 follow_code(self.scene, self.classes_in(self.folder))
         return self._after(result, files_may_differ=True)
 

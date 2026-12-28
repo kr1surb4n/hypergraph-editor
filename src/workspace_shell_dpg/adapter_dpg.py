@@ -6,12 +6,15 @@ import os
 import signal
 import sys
 import traceback
+from collections.abc import Callable
 from pathlib import Path
 
 import dearpygui.dearpygui as dpg
 
 from workspace_core.commands import Command
 from workspace_core.representations import ActionDescriptor
+from hypergraph_library import NotPossible
+from hypergraph_library.python_changes import read_line
 from hypergraph_library.gathered import Place
 from hypergraph_library.marks import mark_of
 from hypergraph_library.shared_names import Name, Use
@@ -124,9 +127,15 @@ def initial_scene(folder: Path) -> Scene:
     return build_folder_scene(folder, load_shell_canvas(folder).scene)
 
 
+# So many places are named when something is deleted.
+MOST_USES = 8
+
+
 class ShellWindow:
     # Build the window for one session.
     def __init__(self, session: CanvasSession):
+        # What is done after so many more frames.
+        self._soon: list[tuple[int, Callable[[], None]]] = []
         self.session = session
         self.pointer = CanvasInput(session)
         self.dialogs = Dialogs()
@@ -363,6 +372,84 @@ class ShellWindow:
     # Show the code of a class in place of the canvas.
     def edit_class(self, card: SceneCard) -> None:
         self._show_text(self.session.open_class(card), False)
+
+    # Ask for the line of a member, the way it stands on the card.
+    def change_member(self, card: SceneCard, member: str) -> None:
+        session = self.session
+        try:
+            shown = session.code_changes().shown(session.class_of(card), member)
+        except NotPossible as reason:
+            session.message = str(reason)
+            return
+
+        # Say which other name was typed, or None. Only the name may differ then.
+        def other_name(words: str) -> str | None:
+            said = read_line(words)
+            if said.name == member:
+                return None
+            if words.strip()[len(said.name) :].strip() != shown[len(member) :].strip():
+                raise NotPossible("Change the name and the rest one after the other")
+            return said.name
+
+        # Say what is wrong with the line, or nothing.
+        def problem(words: str) -> str | None:
+            try:
+                if other_name(words) is not None:
+                    return None
+            except NotPossible as reason:
+                return str(reason)
+            return session.class_problem(lambda changes, id: changes.change(id, member, words), card)
+
+        # Write it, or ask about all places when the name is another one.
+        def accept(words: str) -> None:
+            new = other_name(words)
+            if new is not None:
+                # A question is only shown when a frame was drawn after the one before it closed.
+                self._soon.append((1, lambda: self.rename_in_code(card, member, new)))
+            else:
+                session.change_class(lambda changes, id: changes.change(id, member, words), card, f"changed {member}")
+
+        self.dialogs.ask_text(f"Change “{member}” in the code", shown, lambda words: self.act(lambda: accept(words)), problem_with=problem)
+
+    # Ask for a new member of a class.
+    def add_member(self, card: SceneCard, example: str, what: str) -> None:
+        plan = lambda words: lambda changes, id: changes.add(id, words)
+        accept = lambda words: self.act(lambda: self.session.change_class(plan(words), card, f"added {read_line(words).name}"))
+        self.dialogs.ask_text(f"New {what} of “{card.label}”:  {example}", "" if what == "attribute" else "name()", accept, problem_with=lambda words: self.session.class_problem(plan(words), card))
+
+    # Ask for the name of a new class in the file of this one.
+    def new_class(self, card: SceneCard, extending: bool) -> None:
+        plan = lambda words: lambda changes, id: changes.new_class(id.rpartition(":")[0], words, id if extending else None)
+        accept = lambda words: self.act(lambda: self.session.change_class(plan(words), card, f"made the class {words.strip()}"))
+        title = f"Name of a new class that extends “{card.label}”" if extending else "Name of the new class"
+        self.dialogs.ask_text(title, "", accept, problem_with=lambda words: self.session.class_problem(plan(words), card))
+
+    # Show all places of a class or a member and ask for another name.
+    def rename_in_code(self, card: SceneCard, member: str | None, typed: str | None = None) -> None:
+        session = self.session
+        try:
+            id, names = session.class_of(card), session.class_names
+            name = names.of_member(id, member) if member is not None else names.of_class(id)
+        except NotPossible as reason:
+            session.message = str(reason)
+            return
+        accept = lambda *answer: self.act(lambda: session.rename_in_code(name, *answer))
+        ask_new_name(self.dialogs, name, names.find(name), session.folder, lambda new: names.about_new(name, new), accept, typed)
+
+    # Say what would go from the code and what still uses it, and ask.
+    def delete_from_code(self, card: SceneCard, member: str | None) -> None:
+        session = self.session
+        plan = session.plan_deleting(card, member)
+        if plan is None:
+            return
+        edit, uses = plan
+        what = f"“{card.label}.{member}”" if member is not None else f"the class “{card.label}”"
+        lines = [f"This changes {', '.join(one.source.name for one in edit.changes[:4])}{' and more' if len(edit.changes) > 4 else ''}. Ctrl+Z takes it back."]
+        if uses:
+            lines += [f"{len(uses)} place{'s' if len(uses) != 1 else ''} still use{'s' if len(uses) == 1 else ''} it and will not work any more:", *uses[:MOST_USES]]
+            lines += [f"… and {len(uses) - MOST_USES} more"] if len(uses) > MOST_USES else []
+        accept = lambda: self.act(lambda: session.do_in_code(edit, f"deleted {what}"))
+        self.dialogs.ask_sure(f"Delete {what} from the project?", lines, "Delete", accept)
 
     # Show the whole file of a piece, with the piece chosen.
     def show_in_file(self, card: SceneCard, number: int) -> None:
@@ -673,7 +760,12 @@ class ShellWindow:
         elif request.kind == "edit_piece":
             self.edit_piece(request.card, session.piece_at(request.card, request.place[1]))
         elif request.kind == "edit_class":
-            self.edit_class(request.card)
+            # On a member its line is changed, everywhere else the code of the whole class.
+            member = session.member_at(request.card, request.place[1])
+            if member is None:
+                self.edit_class(request.card)
+            else:
+                self.change_member(request.card, member)
         elif request.kind == "edit_command":
             self.ask_command(request.card)
         elif request.kind == "send_line":
@@ -724,6 +816,7 @@ class ShellWindow:
                 fixed=session.is_fixed(request.card),
                 piece=session.about_piece(request.card, request.place[1]),
                 browsable=session.can_browse(request.card),
+                member=session.member_at(request.card, request.place[1]),
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 
@@ -738,6 +831,16 @@ class ShellWindow:
             "piece_in_file": lambda: self.show_in_file(card, command.payload["number"]),
             "show_uml": lambda: self.session.show_uml(card),
             "edit_class": lambda: self.edit_class(card),
+            "stop_extending": lambda: self.session.stop_extending(card),
+            "change_member": lambda: self.change_member(card, command.payload["member"]),
+            "rename_member": lambda: self.rename_in_code(card, command.payload["member"]),
+            "delete_member": lambda: self.delete_from_code(card, command.payload["member"]),
+            "add_attribute": lambda: self.add_member(card, "name: type = value", "attribute"),
+            "add_method": lambda: self.add_member(card, "name(parameter: type): result", "method"),
+            "rename_class": lambda: self.rename_in_code(card, None),
+            "new_subclass": lambda: self.new_class(card, True),
+            "new_class": lambda: self.new_class(card, False),
+            "delete_class": lambda: self.delete_from_code(card, None),
             "add_belonging": lambda: self.session.add_what_belongs(card, command.payload["number"]),
             "open_browser": lambda: self.session.open_in_browser(card),
             "open_list": lambda: self.edit_text(card, as_list=True),
@@ -1416,6 +1519,10 @@ class ShellWindow:
 
     # Do everything that belongs to one frame.
     def frame(self) -> None:
+        # What had to wait comes first, once a whole frame was drawn without it.
+        ready, self._soon = [action for frames, action in self._soon if frames == 0], [(frames - 1, action) for frames, action in self._soon if frames]
+        for action in ready:
+            self.act(action)
         self._follow_window_size()
         if self.editor is not None:
             self._text_frame()

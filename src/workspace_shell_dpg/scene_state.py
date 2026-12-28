@@ -33,7 +33,7 @@ from workspace_shell_dpg.scene import (
     is_canvas_link,
     portal_target_path,
 )
-from workspace_shell_dpg.class_cards import DIAGRAM, class_id, diagram_in
+from workspace_shell_dpg.class_cards import DIAGRAM, OF_CODE, class_id, diagram_in
 from workspace_shell_dpg.persistence import SIDECAR_DIR
 from workspace_shell_dpg.piece_cards import PIECES, follow_files, renamed_path
 from workspace_shell_dpg.saved_views import ViewStep, view_problem
@@ -381,6 +381,9 @@ class SceneState:
             return self._change_across(command.name, payload, targets)
         # A relation from a folder above has one home, and only there can it be changed.
         for card in targets:
+            if OF_CODE in card.extra:
+                stop = "Right-click it and choose Stop extending." if card.extra[OF_CODE] == "extends" else "Change the attribute, and it changes too."
+                return refuse(f"The code in “{Path(card.written_in).name}” says this. {stop}")
             if card.written_in is not None:
                 return refuse(f"This relation was written in “{Path(card.written_in).name}”. Go there to change it.")
         if handler is None:

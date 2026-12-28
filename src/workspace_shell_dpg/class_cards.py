@@ -59,6 +59,18 @@ def class_size(info: ClassInfo) -> tuple[float, float]:
     return float(round(max(LEAST_W, min(MOST_W, wide + 2 * ROOM + 2.0)))), float(round(max(LEAST_H, sum(line_height(style) for _words, style in lines) + 2 * ROOM)))
 
 
+# Say which member stands at a height on a card, counted from its top.
+def member_at(info: ClassInfo, inside: float) -> str | None:
+    members = iter([*info.fields, *info.methods])
+    y = ROOM
+    for _words, style in class_lines(info):
+        member = next(members) if style == "member" else None
+        if y <= inside < y + line_height(style):
+            return member.name if member is not None else None
+        y += line_height(style)
+    return None
+
+
 # Say which class a card shows, as the library calls it.
 def class_id(card: Any) -> str | None:
     kept = getattr(card, "extra", {}).get(CLASS)
@@ -161,11 +173,14 @@ def follow_code(scene: Scene, classes: PythonClasses) -> bool:
             card.w, card.h = fresh["size"]
         if card.label == kept.get("name"):
             card.label = info.name
+        old = class_id(card)
         # New dictionaries, because remembered steps still hold the old ones.
         card.extra = {**card.extra, CLASS: fresh}
         group = owner.get(card.placement_id)
         if group is not None and class_id(card) not in diagram_in(group)["known"]:
-            group.extra = {**group.extra, DIAGRAM: {**diagram_in(group), "known": [*diagram_in(group)["known"], class_id(card)]}}
+            # The old name is free again, so that the class can get it back.
+            known = [one for one in diagram_in(group)["known"] if one != old]
+            group.extra = {**group.extra, DIAGRAM: {**diagram_in(group), "known": [*known, class_id(card)]}}
         changed = True
     for diagram in diagrams:
         kept = diagram_in(diagram)

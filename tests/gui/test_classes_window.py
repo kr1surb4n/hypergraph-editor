@@ -37,3 +37,31 @@ def test_diagram_follows(code, world):
     code.wait_for(lambda: "price = 3" in (world / "alpha.py").read_text(), "the changed file")
     assert "class Market(Thing):" in (world / "alpha.py").read_text()
     assert "class Third" in (world / "alpha.py").read_text()
+
+
+# A line is changed on the card, a method gets another name everywhere, and a class goes for good after a question.
+def test_change_the_code(code, world):
+    code.choose(90, 90, "Show classes as UML")
+    code.wait_for(lambda: set(classes(code)) == {"Thing", "Shop"}, "the diagram")
+    card = classes(code)["Thing"]
+    x, line = card["x"] + 60, card["y"] + 44
+    code.double_click(x, line)
+    code.wait_for(lambda: code.sees("in the code"), "the question for the line")
+    code.key("ctrl+a")
+    code.type("name: bytes")
+    code.key("Return")
+    code.wait_for(lambda: "name: bytes" in (world / "alpha.py").read_text(), "the other type")
+    code.double_click(x, line)
+    code.wait_for(lambda: code.sees("in the code"), "the question for the line again")
+    code.key("ctrl+a")
+    code.type("title: bytes")
+    code.key("Return")
+    code.wait_for(lambda: code.sees("Rename name everywhere"), "the places")
+    code.press("Rename")
+    code.wait_for(lambda: "title: bytes" in (world / "alpha.py").read_text(), "the other name")
+    code.choose(x, line, "Delete class from the project…")
+    code.wait_for(lambda: code.sees("still use"), "the question")
+    code.press("Cancel")
+    code.key("ctrl+z")
+    code.key("ctrl+z")
+    code.wait_for(lambda: (world / "alpha.py").read_text() == CODE, "the old code")

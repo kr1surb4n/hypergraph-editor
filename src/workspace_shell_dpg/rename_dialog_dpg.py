@@ -18,7 +18,7 @@ MOST_LISTED = 200
 
 
 # Show all places with ticks. "about" says what speaks against a new name; "accept" gets the name and the chosen places.
-def ask_new_name(dialogs: Dialogs, name: Name, uses: list[Use], folder: Path, about: Callable[[str], str], accept: Callable[[str, list[Use]], None]) -> None:
+def ask_new_name(dialogs: Dialogs, name: Name, uses: list[Use], folder: Path, about: Callable[[str], str], accept: Callable[[str, list[Use]], None], typed: str | None = None) -> None:
     dialogs.close_dialog()
     listed, rest = uses[:MOST_LISTED], [one for one in uses[MOST_LISTED:] if one.sure]
 
@@ -36,11 +36,11 @@ def ask_new_name(dialogs: Dialogs, name: Name, uses: list[Use], folder: Path, ab
         accept(new, chosen)
 
     with dpg.window(tag=DIALOG, label=f"Rename {name.shown} everywhere", modal=True, no_close=True, no_collapse=True, width=WIDTH, height=HEIGHT, pos=dialogs._place(WIDTH, HEIGHT)):
-        dpg.add_input_text(tag=ANSWER, default_value=name.words, width=-1, on_enter=False, callback=check)
-        dpg.add_text("", tag=ABOUT, wrap=WIDTH - 20, color=(240, 170, 120))
+        dpg.add_input_text(tag=ANSWER, default_value=typed or name.words, width=-1, on_enter=False, callback=check)
+        dpg.add_text(about(typed) if typed else "", tag=ABOUT, wrap=WIDTH - 20, color=(240, 170, 120))
         files = len({one.path for one in uses})
         unsure = " Without a tick: the name is only a word in some text there." if any(not one.sure for one in uses) else ""
-        dpg.add_text(f"{len(uses)} places in {files} files.{unsure}", wrap=WIDTH - 20, color=(150, 156, 170))
+        dpg.add_text(f"{len(uses)} place{'s' if len(uses) != 1 else ''} in {files} file{'s' if files != 1 else ''}.{unsure}", wrap=WIDTH - 20, color=(150, 156, 170))
         with dpg.child_window(height=-34, border=False):
             boxes = [dpg.add_checkbox(label=f"{os.path.relpath(one.path, folder)} · line {one.line} · {one.words}", default_value=one.sure) for one in listed]
             if len(uses) > len(listed):

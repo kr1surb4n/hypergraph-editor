@@ -153,3 +153,14 @@ def test_no_diagram_no_news(session, tmp_path):
     (tmp_path / "shop.py").write_text("class Other: pass\n")
     look(session)
     assert not session._watch_classes()
+
+
+# Drawing between a change and the next look does not hide the change, and does not look at the disk itself.
+def test_drawing_does_not_hide_a_change(session, tmp_path, monkeypatch):
+    (tmp_path / "shop.py").write_text(CODE + "\n\nclass Third: pass\n")
+    with monkeypatch.context() as patch:
+        patch.setattr("hypergraph_library.python_classes._stamp", lambda path: pytest.fail("looked at the disk"))
+        drawn(session)
+    session._show_inherited()
+    look(session)
+    assert "Third" in classes(session)

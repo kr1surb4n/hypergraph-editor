@@ -16,7 +16,7 @@ from workspace_core.representations import (
     RepresentationSpec,
     set_representation_command,
 )
-from workspace_shell_dpg.class_cards import CLASS, diagram_in, source_of
+from workspace_shell_dpg.class_cards import CLASS, OF_CODE, diagram_in, source_of
 from workspace_shell_dpg.piece_cards import PIECES
 from workspace_shell_dpg.portal_projection import is_portal_projection_open
 from workspace_shell_dpg.sending import changes_in
@@ -921,6 +921,12 @@ def build_relation_menu(card: Any, ends: list[tuple[str, str]], flow: str | None
             _entry("turn", "Turn around", lambda: turn_relation_command(name)),
             _entry("remove", "Remove this relation", lambda: remove_command([name])),
         ]
+    elif OF_CODE in card.extra:
+        # The code asks for this arrow, so only the code can change it.
+        items.append(_entry("go_to_home", "Edit the code that says it", lambda: _request("go_to_home", placement_id=name)))
+        if card.extra[OF_CODE] == "extends":
+            items.append(_entry("stop_extending", "Stop extending (changes the code)", lambda: _request("stop_extending", placement_id=name)))
+        return MenuModel(target_id=name, sections=(MenuSection(id="relation", label=f"Relation: {card.label}", items=tuple(items)),))
     elif card.written_in is not None:
         # A relation from above can only be changed at its home.
         home = card.written_in.rstrip("/").rsplit("/", 1)[-1] or card.written_in
@@ -981,6 +987,7 @@ def build_context_menu(
     fixed: bool | None = None,
     piece: tuple[int, str, int, list[tuple[int, str, dict]]] | None = None,
     browsable: bool = False,
+    member: str | None = None,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -1010,6 +1017,9 @@ def build_context_menu(
         action_items.append(_entry("open_browser", "Open in browser", lambda: _request("open_browser", placement_id=placement_id)))
     if placement_id is not None and piece is not None:
         action_items.extend(_piece_items(_target_object(target), placement_id, piece))
+    # A class can be changed through its card.
+    if placement_id is not None and getattr(_target_object(target), "kind", None) == CLASS:
+        action_items.extend(_class_items(placement_id, member))
     # A file with several pages, sheets or tables can be turned.
     if placement_id is not None and part is not None and part[1] > 1:
         now, count, word = part
@@ -1215,3 +1225,25 @@ def _piece_items(card: Any, placement_id: str, piece: tuple[int, str, int, list[
 # Let a diagram show all classes again.
 def show_classes_command(placement_id: str) -> Command:
     return _view_command("show_classes", placement_id=placement_id)
+
+
+# List what can be done to the code of a class: first with the member under the pointer, then with the class itself.
+def _class_items(placement_id: str, member: str | None) -> list[MenuItem]:
+    # Make an entry that asks the window for something.
+    def ask(name: str, label: str) -> MenuItem:
+        return _entry(name, label, lambda: _request(name, placement_id=placement_id, member=member))
+
+    of_member = [
+        ask("change_member", f"Change “{member}”…"),
+        ask("rename_member", f"Rename “{member}” everywhere…"),
+        ask("delete_member", f"Delete “{member}” from the project…"),
+    ]
+    return [
+        *(of_member if member is not None else []),
+        ask("add_attribute", "Add attribute…"),
+        ask("add_method", "Add method…"),
+        ask("rename_class", "Rename class everywhere…"),
+        ask("new_subclass", "New class that extends this one…"),
+        ask("new_class", "New class in the same file…"),
+        ask("delete_class", "Delete class from the project…"),
+    ]
