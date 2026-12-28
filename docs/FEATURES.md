@@ -54,8 +54,8 @@
 | ⬜ | Edit text files and code | – | |
 | ⬜ | Edit file properties and picture data (EXIF) | – | |
 | ⬜ | Show raw bytes (hex) | – | |
-| ⬜ | Live card: a script that shows its latest output | – | step 13 |
-| ⬜ | Run and stop programs from a card | – | |
+| ✅ | Live card: a script that shows its latest output | – | once, or every so many seconds |
+| 🟡 | Run and stop programs from a card | – | scripts in this folder; no typed commands, no input |
 
 ## 4. Notes
 
@@ -74,7 +74,7 @@
 | ✅ | Take one card out of a group, or add one to it | yes | |
 | ✖ | Members cannot leave the box when dragged | yes | the frame grows around them instead |
 | 🟡 | A group with a canvas of its own that you can enter | – | you can enter it; its cards still lie on the folder's canvas |
-| ⬜ | A group that carries values (`${name}`) for what is inside | – | step 13 |
+| ✅ | A group that carries values (`${name}`) for what is inside | – | in notes and scripts |
 | ⬜ | A group with inputs and outputs | – | |
 | ⬜ | Turn a group into a real folder | – | step 14 |
 

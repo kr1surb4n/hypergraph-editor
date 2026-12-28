@@ -46,6 +46,17 @@ Right-click → *Represent as…* shows a file as its name, a preview, a picture
 
 **Levels.** Everything starts on level 0; between equals, the newer card lies on top. Move cards with the keys above, the *Up one* and *Down one* buttons, or the menu. The line at the bottom shows the level of the selected card. A group moves up and down with everything in it.
 
+## Scripts
+
+![A script and its output](pictures/9-live-card.png)
+
+Right-click a script → **Run**. Its card shows what it said last, when, and how it ended. A script is a file ending in `.py`, `.sh` or `.bash`, or one whose first line starts with `#!`.
+
+- **Run every…** repeats it after that many seconds. *Stop* ends it, together with what it started. *Whole output…* shows more than fits on the card.
+- **Nothing starts by itself.** A canvas remembers "every 5 seconds", but you have to press *Run* again after opening or reloading it. Leaving the canvas or closing the window stops its scripts.
+- A script runs as you and can change your files. The lock on cards does not hold it back, so run only what you know.
+- The output is never saved. *Represent as…* → *Preview* shows the source again.
+
 ## Portals and links
 
 ![A portal and a link](pictures/2-portal-and-link.png)
@@ -155,6 +166,7 @@ Select two or more cards, press Ctrl+G. Drag the frame to move them together. Do
 
 - **Take one out:** right-click the card → *Take out of “…”*. It moves beside the frame.
 - **Put one in:** select the group and the card, right-click → *Put into “…”*.
+- **Give it values:** right-click its frame → *Values…*, then one `name = value` per line. Notes inside show the value where they say `${name}`, and scripts inside get it as `$name`. In groups inside groups, the innermost one decides.
 - **See only the group:** right-click its frame → *Enter*, or *Open in new window*. New cards you make there join the group. Go back with the trail at the top.
 
 ## Saving

@@ -15,6 +15,7 @@
 | Levels: which card lies on top | `test_levels.py`, `test_canvas_window.py` |
 | Relations: write, follow, search; shown in the folders below | `test_relations.py`, `test_relation_drawing.py`, `test_relations_window.py` |
 | The graph: arranging, moving there, most connected | `test_graph.py`, `test_graph_window.py` |
+| Scripts with their output; values of groups | `test_live_cards.py`, `test_live_cards_window.py` |
 | The list and the table | `test_rows.py`, `test_rows_window.py` |
 | Exchange with other programs (HIF) | `test_hif.py`, `test_graph_window.py` |
 | A folder or portal in a window of its own | `test_new_window.py`, `test_second_window.py` |
@@ -35,6 +36,7 @@ What is still missing: `docs/FEATURES.md`.
 - Relations are read from the folders above up to the home folder.
 - The trash works only for files on the same disk as the home folder; others are refused.
 - When one window removes a note it just made with Ctrl+Z, changes another window made to that note go with it.
+- When the window is killed or crashes, a script it was running goes on.
 - In a very tangled graph arrows run behind cards that they do not belong to.
 - Two HIF files with the same file name and the same numbers count as one file.
 - More than 5,000 things in one HIF file are refused.

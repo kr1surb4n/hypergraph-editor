@@ -32,7 +32,7 @@ Each step must work in the real window before the next one starts.
 |---|---|
 | 11. Graph view ✅ 2026-12-28 | press G and see the relations as a graph; relations about relations; HIF import and export; the most connected things |
 | 12. Perspectives ✅ 2026-12-28 | press L or T and see the same canvas as a list or a table; one per window (rule 10 in `PROJECT.md`) |
-| 13. Live cards | a script card that shows its latest output; groups that carry values (`${name}`) |
+| 13. Live cards ✅ 2026-12-28 | a script card that shows its latest output; groups that carry values (`${name}`) |
 | 14. Materialize | turn a group into a real folder |
 | 15. Several programs at once ✅ 2026-12-28 | work on one canvas in several windows, for example canvas and graph side by side |
 | 16. Dogfooding | organise this project inside itself |
