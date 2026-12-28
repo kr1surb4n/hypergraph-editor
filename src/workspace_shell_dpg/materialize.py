@@ -12,6 +12,7 @@ from typing import Any
 
 from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.files import _identity, _to_trash, rename_without_overwriting, tied_here
+from workspace_shell_dpg.note_lines import plain_words
 from workspace_shell_dpg.persistence import DOC_NAME, SIDECAR_DIR, document_of, write_document
 from workspace_shell_dpg.relations import name_of_end
 from workspace_shell_dpg.scene import Scene, SceneCard, portal_target_path
@@ -123,6 +124,7 @@ def real_files(scene: Scene, group_id: str) -> list[SceneCard]:
 # Make a file name from the first words of a note, one that nobody has yet.
 def _file_name(text: str, taken: set[str]) -> str:
     first = next((line for line in text.splitlines() if line.strip()), "")
+    first = plain_words(first).strip() or first
     stem = " ".join(re.sub(r"[/\\\x00-\x1f\x7f]+", " ", first).split()).lstrip(". ")[:MOST_NAME].rstrip(". ") or "Note"
     name, number = f"{stem}.md", 2
     # Some disks do not tell capital letters from small ones.

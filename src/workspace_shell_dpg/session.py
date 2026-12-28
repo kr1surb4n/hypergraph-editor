@@ -52,8 +52,9 @@ from workspace_shell_dpg.shelf import Shelf
 from workspace_shell_dpg.watch import FolderLook, Stamp, canvas_stamp, look_at_folder, stamp
 
 if TYPE_CHECKING:
-    # Drawing needs the session, and the editor needs drawing, so this name is only for reading.
-    from workspace_shell_dpg.text_editor import TextEditor
+    # Drawing needs the session, and the editor needs drawing, so these names are only for reading.
+    from workspace_shell_dpg.note_editor import NoteEditor
+    from workspace_shell_dpg.text_editor import Clipboard, TextEditor
 
 # Height of the card of a monitor.
 MONITOR_H = 170.0
@@ -79,6 +80,9 @@ MAX_LOOK_DEPTH = 3
 
 # Limits of the zoom, shared by the canvas and the inside of portals.
 MIN_ZOOM, MAX_ZOOM = 0.2, 5.0
+
+# Words that are smaller than this part of their normal size are brought nearer before one writes in them.
+READABLE = 0.7
 
 
 # Write a number with its word, such as "1 note" or "2 notes".
@@ -137,6 +141,8 @@ class CanvasSession:
         self.runner = Runner(clock)
         # What was read of files. It stays when another canvas is opened.
         self.shelf = Shelf()
+        # The note that is being written on its card.
+        self.writing: NoteEditor | None = None
         self._open(Path(folder).resolve())
         self.trail = [Place(self.folder, breadcrumb_label(self.folder))]
 
@@ -548,21 +554,74 @@ class CanvasSession:
 
     # ---- notes ----
 
-    # Take the words typed into a note that said something when the typing began.
-    def write_note(self, card: SceneCard, began_with: str, text: str) -> None:
-        if text == began_with:
+    # Begin to write in a note, directly on its card.
+    def write_on(self, card: SceneCard, clip: Clipboard) -> NoteEditor:
+        # The editor needs the drawing, and the drawing needs this module.
+        from workspace_shell_dpg.note_editor import NoteEditor, note_place
+
+        select_only(self.scene, card.placement_id)
+        self.writing = NoteEditor(card, self.folder, clip, read_draft(self.folder, note_place(self.folder, card.placement_id)))
+        return self.writing
+
+    # Save the words of a note that is being written, and go on. Say whether it worked.
+    def save_note(self, editor: NoteEditor) -> bool:
+        text = editor.buffer.text()
+        card = self.write_note(editor.card, editor.began_with, text)
+        if card is None:
+            # The words wait for the next time the note is opened.
+            self.keep_draft(editor)
+            return False
+        editor.card, editor.began_with = card, text
+        editor.buffer.mark_saved()
+        self.drop_draft(editor)
+        return True
+
+    # End the writing and save. Say whether it worked.
+    def finish_note(self, editor: NoteEditor) -> bool:
+        self.writing = None
+        return self.save_note(editor)
+
+    # Keep a draft of a note now and then.
+    def follow_note(self, editor: NoteEditor) -> bool:
+        self._draft_now_and_then(editor)
+        return False
+
+    # Bring a card near enough to read it, and all of it on the screen. A card that is fine already stays.
+    def come_near(self, placement_id: str, width: float, height: float, margin: float = 8.0) -> None:
+        placed = next((one for one in self.scene.layout() if one.card.placement_id == placement_id), None)
+        if placed is None or self.in_rows:
             return
+        camera = self.camera
+        if camera.zoom * placed.card.letters < READABLE:
+            camera.zoom = min(MAX_ZOOM, 1.0 / placed.card.letters)
+            camera.pan_x = width / 2 - (placed.x + placed.w / 2) * camera.zoom
+            camera.pan_y = height / 2 - (placed.y + placed.h / 2) * camera.zoom
+        left, top = camera.world_to_screen(placed.x, placed.y)
+        right, bottom = camera.world_to_screen(placed.x + placed.w, placed.y + placed.h)
+        # The upper left corner counts more when the card is bigger than the window.
+        camera.pan_x += max(margin - left, min(0.0, width - margin - right))
+        camera.pan_y += max(margin - top, min(0.0, height - margin - bottom))
+
+    # Take the words typed into a note that said something when the typing began. Give the note, or None when it was refused.
+    def write_note(self, card: SceneCard, began_with: str, text: str) -> SceneCard | None:
+        if text == began_with:
+            return card
         now = self.scene.find_card(card.placement_id)
         if now is None:
             # Another window removed the note meanwhile, but what was typed must not vanish.
             add = add_note_command(card.x, card.y, w=card.w, h=card.h, label=card.label, note_text=text)
             with self.scene.seen_as("canvas"):
-                self.run(add)
+                done = self.run(add)
+            if not done.ok:
+                return None
             self.message = "This note was removed in another window. Your words are in a new note on the canvas."
-            return
+            return self.scene.card_by_id(add.payload["placement_id"])
         changed = now.note_text not in (began_with, text)
-        if self.run(set_note_text_command(now.placement_id, text, linked=now.proxy is not None)).ok and changed:
+        if not self.run(set_note_text_command(now.placement_id, text, linked=now.proxy is not None)).ok:
+            return None
+        if changed:
             self.message = "This note was changed in another window meanwhile. Yours is shown; Ctrl+Z shows the other version."
+        return self.scene.card_by_id(now.placement_id)
 
     # ---- scripts ----
 

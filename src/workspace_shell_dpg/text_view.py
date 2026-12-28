@@ -6,7 +6,7 @@ from functools import lru_cache
 from typing import Iterator
 
 from workspace_shell_dpg.code_colours import Piece
-from workspace_shell_dpg.drawing import PAGE_COLORS, Box, Color, Words
+from workspace_shell_dpg.drawing import CHOSEN, CURSOR, PAGE_COLORS, Box, Color, Words
 from workspace_shell_dpg.text_buffer import Spot, TextBuffer
 from workspace_shell_dpg.text_layout import line_pitch, text_width
 
@@ -22,9 +22,7 @@ BAR_W = 8.0
 TAB = 4
 
 PAPER: Color = (30, 32, 38, 255)
-CHOSEN: Color = (62, 84, 122, 255)
 FOUND: Color = (92, 82, 44, 255)
-CURSOR: Color = (255, 216, 110, 255)
 BAR: Color = (90, 95, 108, 255)
 
 

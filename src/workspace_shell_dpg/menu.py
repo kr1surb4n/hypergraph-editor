@@ -1011,3 +1011,21 @@ def build_text_menu(chosen: bool, writable: bool, code: bool = False) -> MenuMod
         MenuSection("look", "Look", (replace(do("code", "Colours and line numbers"), checked=code),)),
         MenuSection("file", "File", (do("find", "Find…   Ctrl F"), do("save", "Save   Ctrl S", writable), do("close", "Close   Esc"))),
     ))
+
+
+# Build the menu of a note that is being written.
+def build_writing_menu(chosen: bool) -> MenuModel:
+    # Build one entry that the editor does.
+    def do(name: str, label: str, enabled: bool = True) -> MenuItem:
+        return _entry(name, label, lambda: _request(name), enabled=enabled)
+
+    return MenuModel(sections=(
+        MenuSection("text", "Text", (
+            do("cut", "Cut   Ctrl X", chosen),
+            do("copy", "Copy   Ctrl C", chosen),
+            do("paste", "Paste   Ctrl V"),
+            do("all", "Select all   Ctrl A"),
+        )),
+        MenuSection("look", "Words", (do("bold", "Bold   Ctrl B"), do("italic", "Italic   Ctrl I"), do("link", "Link   Ctrl K"))),
+        MenuSection("note", "Note", (do("close", "Done   Esc"),)),
+    ))

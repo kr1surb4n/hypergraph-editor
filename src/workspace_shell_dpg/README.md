@@ -22,6 +22,7 @@ mouse, keys ── adapter_dpg ── interaction ── command ── session 
 | `views.py`, `markdown.py`, `page.py` | what a file is, read into a page of words, tables or bytes, and laid out for a card |
 | `documents.py`, `databases.py`, `media.py` | office documents, SQLite, and PDF, video and sound with the help of other programs |
 | `text_files.py`, `text_buffer.py`, `text_view.py`, `text_editor.py` | editing text: reading and saving, the words and undo, rows and drawing, keys and mouse |
+| `note_lines.py`, `note_view.py`, `note_editor.py` | rich notes: reading Markdown line by line, rows on the card, writing and formatting |
 | `code_colours.py`, `colouring.py` | finding the colours of code; the helper program that does it while one types |
 | `indenting.py` | steps at the beginning of lines |
 | `typing_dpg.py` | catches typed letters for the text editor |

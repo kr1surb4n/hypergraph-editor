@@ -235,6 +235,11 @@ class TextBuffer:
         other = self.next_spot(self.cursor, by, words)
         self._change("back" if by < 0 else "ahead", min(self.cursor, other), max(self.cursor, other), "")
 
+    # Put a text in the place of another one as one step, wherever the cursor is.
+    def replace(self, start: Spot, end: Spot, text: str) -> None:
+        self._change("other", start, end, text)
+        self._open = False
+
     # Give some whole lines other words as one step. The selection moves along with the ends of the lines.
     def replace_lines(self, first: int, new: list[str]) -> None:
         last = first + len(new) - 1

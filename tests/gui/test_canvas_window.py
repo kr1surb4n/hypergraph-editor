@@ -38,10 +38,10 @@ def test_image_look_draws_the_picture(shell):
 # A new note opens its editor with the keyboard ready, and the words are saved.
 def test_new_note_can_be_typed_right_away(shell):
     shell.choose(500, 400, "Add note")
-    shell.wait_for_editor()
-    shell.key("ctrl+a")
+    shell.wait_for_note()
+    # Typing takes the place of the words that a new note has.
     shell.type("remember the milk")
-    shell.press("Save")
+    shell.key("Escape")
     shell.wait_for(lambda: any("remember the milk" == c["note_text"] for c in (shell.saved() or {"cards": []})["cards"]), "the note")
 
 
@@ -91,21 +91,22 @@ def test_delete_key(shell):
     shell.wait_for(lambda: shell.sees("locked"), "the reason")
     assert (shell.folder / "alpha.txt").exists()
     shell.choose(500, 400, "Add note")
-    shell.press("Save")
+    shell.wait_for_note()
+    shell.press("Done")
     shell.click(510, 410)
     shell.key("Delete")
     shell.wait_for(lambda: shell.sees("4 cards"), "the note to go")
 
 
-# While words are typed, Delete and Ctrl+Z belong to the words.
-def test_keys_in_a_dialog_do_not_touch_the_canvas(shell):
+# While words are typed, Delete, Ctrl+Z and single letters belong to the words.
+def test_keys_in_a_note_do_not_touch_the_canvas(shell):
     shell.choose(500, 400, "Add note")
-    shell.wait_for_editor()
+    shell.wait_for_note()
     shell.key("ctrl+a")
     shell.key("Delete")
-    shell.type("kept")
+    shell.type("kept glt")
     shell.key("ctrl+z")
-    shell.press("Save")
+    shell.press("Done")
     shell.wait_for(lambda: shell.sees("5 cards"), "the note")
 
 

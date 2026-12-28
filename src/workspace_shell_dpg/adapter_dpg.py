@@ -26,6 +26,8 @@ from workspace_shell_dpg.menu import (
     build_context_menu,
     build_relation_menu,
     build_text_menu,
+    build_writing_menu,
+    NOTE_PLACEHOLDER,
     copy_file_command,
     link_here_command,
     link_to_card_command,
@@ -49,6 +51,7 @@ from workspace_shell_dpg.menu import (
 )
 from workspace_shell_dpg.monitors import MONITORS
 from workspace_shell_dpg.navigation import breadcrumb_label, name_of_target, resolve_portal_target_folder
+from workspace_shell_dpg.note_editor import NoteEditor
 from workspace_shell_dpg.painter_dpg import Painter
 from workspace_shell_dpg.persistence import load_shell_canvas
 from workspace_shell_dpg.relations import short_name
@@ -69,6 +72,12 @@ STATUS = "status_text"
 # The buttons above the canvas, and those above a text that is edited.
 CANVAS_BAR = "canvas_bar"
 TEXT_BAR = "text_bar"
+# The buttons above a note that is being written: what they say and what they do.
+NOTE_BAR = "note_bar"
+NOTE_BUTTONS = {
+    "Done": "close", "Undo": "undo", "Redo": "redo", "Bold": "bold", "Italic": "italic", "Strike": "strike", "Code": "mono",
+    "Heading": "heading", "List": "list", "Numbers": "numbers", "Tasks": "tasks", "Quote": "quote", "Link": "link",
+}  # fmt: skip
 # The buttons that lead to the other perspectives.
 SWITCHES = {"graph": "graph_button", "list": "list_button", "table": "table_button"}
 TITLE = "Hypergraph Workspace"
@@ -135,6 +144,9 @@ class ShellWindow:
             with dpg.group(horizontal=True, tag=TEXT_BAR, show=False):
                 for label, name in (("Save", "save"), ("Undo", "undo"), ("Redo", "redo"), ("Find", "find"), ("Code", "code"), ("Close", "close")):
                     dpg.add_button(label=label, tag=f"text_{name}", user_data=name, callback=lambda _s, _a, what: self.act(lambda: self.do_in_text(what)))
+            with dpg.group(horizontal=True, tag=NOTE_BAR, show=False):
+                for label, name in NOTE_BUTTONS.items():
+                    dpg.add_button(label=label, tag=f"note_{name}", user_data=name, callback=lambda _s, _a, what: self.act(lambda: self.do_in_text(what)))
             dpg.add_separator()
             dpg.add_drawlist(tag=DRAWLIST, width=1000, height=640)
             dpg.add_text("", tag=STATUS, color=(170, 176, 190))
@@ -148,6 +160,11 @@ class ShellWindow:
             dpg.add_mouse_move_handler(callback=self.on_move)
             dpg.add_mouse_wheel_handler(callback=self.on_wheel)
             dpg.add_key_press_handler(callback=self.on_key)
+
+    # Give the editor of the note that is being written on the canvas, or None.
+    @property
+    def note(self) -> NoteEditor | None:
+        return self.editor if isinstance(self.editor, NoteEditor) else None
 
     # Run something and draw again afterwards.
     def act(self, action) -> None:
@@ -198,6 +215,10 @@ class ShellWindow:
         left, top = dpg.get_item_rect_min(DRAWLIST)
         return x - left, y - top
 
+    # Give the pointer's place in the text that is edited.
+    def _in_editor(self) -> tuple[float, float]:
+        return self.note.from_screen(*self._at()) if self.note is not None else self._at()
+
     # Say whether the pointer is on the canvas itself and not on a popup above it.
     def _on_canvas(self) -> bool:
         return not self.dialogs.open and dpg.is_item_hovered(DRAWLIST)
@@ -207,7 +228,11 @@ class ShellWindow:
         if not self._on_canvas():
             return
         self.dialogs.close_menu()
-        if self.editor is not None:
+        if self.note is not None and not self.note.covers(*self._at()):
+            # A click beside the card ends the writing and counts for the canvas too. The middle button only moves the view.
+            if button != dpg.mvMouseButton_Middle:
+                self.act(self.finish_note)
+        elif self.editor is not None:
             self.act(lambda: self.press_in_text(button))
             return
         adding = dpg.is_key_down(dpg.mvKey_LControl) or dpg.is_key_down(dpg.mvKey_RControl)
@@ -218,24 +243,25 @@ class ShellWindow:
     def on_release(self, _sender, button) -> None:
         if self.editor is not None:
             self.editor.release()
+        if self.editor is not None and self.note is None:
             return
         self.act(lambda: self.pointer.release(button, *self._at()))
 
     # The pointer moved.
     def on_move(self) -> None:
-        if self.editor is None and self.pointer.move(*self._at()):
+        if (self.editor is None or (self.note is not None and self.pointer.busy)) and self.pointer.move(*self._at()):
             self.needs_drawing = True
 
     # The left button was pressed twice quickly.
     def on_double_click(self) -> None:
         if self._on_canvas() and self.editor is not None:
-            self.act(lambda: self.editor.double_click(*self._at()))
+            self.act(lambda: self.editor.double_click(*self._in_editor()))
         elif self._on_canvas():
-            self.serve(self.pointer.double_click(*self._at()))
+            self.serve(self.pointer.double_click(*self._at()), self._at())
 
     # The wheel was turned.
     def on_wheel(self, _sender, amount) -> None:
-        if self._on_canvas() and self.editor is not None:
+        if self._on_canvas() and self.editor is not None and (self.note is None or self.note.covers(*self._at())):
             self.act(lambda: self.editor.wheel(up=amount > 0))
         elif self._on_canvas():
             self.act(lambda: self.pointer.wheel(*self._at(), up=amount > 0))
@@ -370,6 +396,12 @@ class ShellWindow:
             return
         # Letters typed just before belong in front of this.
         editor.type(self.field.take())
+        if self.note is not None and what in ("save", "close"):
+            self.save_note() if what == "save" else self.finish_note()
+            return
+        if self.note is not None and what in NOTE_BUTTONS.values() and what not in ("undo", "redo"):
+            self.note.do(what)
+            return
         {
             "save": self.save_text,
             "close": self.close_text,
@@ -389,7 +421,11 @@ class ShellWindow:
         shift = dpg.is_key_down(dpg.mvKey_LShift) or dpg.is_key_down(dpg.mvKey_RShift)
         editor, name = self.editor, key_name(key, control)
         if control and key in _LETTER_KEYS:
-            editor.size_letters(_LETTER_KEYS[key])
+            if self.note is not None:
+                # The letters of a note belong to its card.
+                self.session.run(letters_command([self.note.card.placement_id], _LETTER_KEYS[key]))
+            else:
+                editor.size_letters(_LETTER_KEYS[key])
             return
         # Without the search Enter is a letter like others, and so is Tab without Shift.
         if name is None or (name == "enter" and not editor.searching) or (name == "tab" and not shift):
@@ -409,9 +445,10 @@ class ShellWindow:
         editor.type(self.field.take())
         if button == dpg.mvMouseButton_Left:
             shift = dpg.is_key_down(dpg.mvKey_LShift) or dpg.is_key_down(dpg.mvKey_RShift)
-            editor.press(*self._at(), shift=shift)
+            editor.press(*self._in_editor(), shift=shift)
         elif button == dpg.mvMouseButton_Right:
-            menu = build_text_menu(editor.buffer.selection() is not None, editor.file.writable, editor.code)
+            chosen = editor.buffer.selection() is not None
+            menu = build_writing_menu(chosen) if self.note is not None else build_text_menu(chosen, editor.file.writable, editor.code)
             self.dialogs.show_menu(menu, lambda action: self.act(lambda: self.do_in_text(action.id)))
 
     # Do what belongs to one frame while a text is edited.
@@ -426,14 +463,17 @@ class ShellWindow:
                 self.field.keep_focus()
         # Beyond the edge the text moves on while the pointer rests.
         if editor.dragging:
-            self.act(lambda: editor.drag(*self._at()))
+            self.act(lambda: editor.drag(*self._in_editor()))
         # Both must run, so no shortcut between them.
-        if any([editor.tick(), self.session.follow_text(editor)]):
+        follow = self.session.follow_note if self.note is not None else self.session.follow_text
+        if any([editor.tick(), follow(editor)]):
             self.needs_drawing = True
 
     # Keep what is not saved, because the window closes.
     def close(self) -> None:
-        if self.editor is not None:
+        if self.note is not None:
+            self.finish_note()
+        elif self.editor is not None:
             self.editor.type(self.field.take())
             self.session.keep_draft(self.editor)
             self.editor.close()
@@ -441,13 +481,13 @@ class ShellWindow:
     # ---- menus and dialogs ----
 
     # Do what the canvas asked the window for.
-    def serve(self, request: Request | None) -> None:
+    def serve(self, request: Request | None, at: tuple[float, float] | None = None) -> None:
         self.needs_drawing = True
         if request is None:
             return
         session = self.session
         if request.kind == "edit_note":
-            self.edit_note(request.card)
+            self.edit_note(request.card, at)
         elif request.kind == "edit_text":
             self.edit_text(request.card)
         elif request.kind == "edit_command":
@@ -589,8 +629,8 @@ class ShellWindow:
         if self.session.use_here(inside, asked.inside_folder, place).ok:
             select_only(self.session.scene, self.session.scene.cards[-1].placement_id)
 
-    # Open the words of a note for editing.
-    def edit_note(self, card: SceneCard) -> None:
+    # Begin to write in a note: on its card, or in a dialog where the card is not seen. A double-click says where.
+    def edit_note(self, card: SceneCard, at: tuple[float, float] | None = None) -> None:
         # Say no before anything is typed, not after.
         if card.proxy is not None and not may_edit_source(card):
             self.session.message = READ_ONLY_REASON
@@ -599,10 +639,53 @@ class ShellWindow:
             self.session.message = ARRIVED_REASON
             return
 
+        if not self.session.in_rows and any(one.card.placement_id == card.placement_id for one in self.session.scene.layout()):
+            self.write_on_card(card, at)
+            return
         # The note may change in another window while the user types here.
         began_with = card.note_text
         accept = lambda text: self.act(lambda: self.session.write_note(card, began_with, text))
         self.dialogs.ask_text("Edit note", began_with, accept, multiline=True)
+
+    # Write in a note directly on its card.
+    def write_on_card(self, card: SceneCard, at: tuple[float, float] | None) -> None:
+        session = self.session
+        self.pointer.cancel()
+        # The view may move, but the clicked place is still the same on the canvas.
+        spot = session.camera.screen_to_world(*at) if at is not None else None
+        session.come_near(card.placement_id, *self.canvas_size())
+        self.editor = editor = session.write_on(card, WindowClipboard())
+        dpg.hide_item(CANVAS_BAR)
+        dpg.show_item(NOTE_BAR)
+        self.field.start()
+        # Drawing it once tells the editor where its words are.
+        draw_canvas(session, *self.canvas_size())
+        if card.note_text == NOTE_PLACEHOLDER:
+            # The first letter takes the place of the words that every new note has.
+            editor.buffer.select_all()
+        elif spot is not None:
+            editor.put_cursor(*session.camera.world_to_screen(*spot))
+        else:
+            editor.buffer.go(editor.buffer.end())
+            editor.reveal()
+        editor.view.show_cursor()
+
+    # Save a note and go on writing.
+    def save_note(self) -> None:
+        if self.session.save_note(self.note):
+            self.note.message = self.session.message or "Saved"
+            self.session.message = ""
+
+    # End the writing and save the note.
+    def finish_note(self) -> None:
+        editor = self.note
+        editor.type(self.field.take())
+        self.editor = None
+        self.field.stop()
+        dpg.hide_item(NOTE_BAR)
+        dpg.show_item(CANVAS_BAR)
+        if not self.session.finish_note(editor):
+            self.session.message += " — Your words are kept: open the note again to see them."
 
     # Ask where a portal should lead.
     def ask_target(self, card: SceneCard) -> None:
@@ -980,7 +1063,7 @@ class ShellWindow:
         how = f" · {shown}" if shown != "canvas" else ""
         here = self.session.trail[-1]
         name = here.label if here.group is None else f"{breadcrumb_label(here.folder)} › {here.label}"
-        if self.editor is not None:
+        if self.editor is not None and self.note is None:
             name, how = self.editor.file.path.name, ""
         title = f"{name}{how} — {TITLE}"
         if title != self._shown_title:
@@ -1055,7 +1138,7 @@ class ShellWindow:
         if self.needs_drawing:
             self.needs_drawing = False
             self.session.settle(*self.canvas_size())
-            if self.editor is not None:
+            if self.editor is not None and self.note is None:
                 self.editor.view.settle(*self.canvas_size())
                 shapes = self.editor.draw()
             else:

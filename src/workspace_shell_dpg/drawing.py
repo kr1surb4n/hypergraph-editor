@@ -4,11 +4,13 @@ from __future__ import annotations
 
 from dataclasses import dataclass, replace
 from pathlib import Path
+from typing import TYPE_CHECKING, Iterable, Iterator
 
 from workspace_shell_dpg.flow import is_pipe
 from workspace_shell_dpg.image_preview import image_fallback_lines
 from workspace_shell_dpg.hittest import RESIZE_SQUARE_PX, fit_corner
 from workspace_shell_dpg.navigation import resolve_portal_target_folder
+from workspace_shell_dpg.note_view import Row, lay_out_note
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect
 from workspace_shell_dpg.page import Page, Patch, lay_out
 from workspace_shell_dpg.properties import properties_lines_for_card
@@ -37,6 +39,9 @@ from workspace_shell_dpg.views import DRAWN
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.values import filled
 from workspace_shell_dpg.text_layout import layout_lines, line_pitch, shorten, text_width
+
+if TYPE_CHECKING:
+    from workspace_shell_dpg.note_editor import NoteEditor
 
 Color = tuple[int, int, int, int]
 Rect = tuple[float, float, float, float]
@@ -96,6 +101,9 @@ STRIPE: Color = (255, 255, 255, 8)
 CHOSEN_ROW: Color = (92, 82, 44, 255)
 TITLES: Color = (48, 51, 60, 255)
 # How the words and boxes of a page look.
+# The ground of selected words, and the cursor.
+CHOSEN: Color = (62, 84, 122, 255)
+CURSOR: Color = (255, 216, 110, 255)
 PAGE_COLORS: dict[str, Color] = {
     "text": BRIGHT,
     "dim": DIM,
@@ -295,6 +303,14 @@ def draw_canvas(session: CanvasSession, width: float, height: float) -> list:
     camera = session.camera
     view = View(camera.pan_x, camera.pan_y, camera.zoom, (0.0, 0.0, float(width), float(height)))
     _draw_scene(ops, session, session.scene, view, (session.folder,))
+    if session.writing is not None:
+        # Nothing may cover the words that are being written.
+        editor = session.writing
+        editor.place = editor.frame = None
+        placed = next((one for one in session.scene.layout() if one.card.placement_id == editor.card.placement_id), None)
+        if placed is not None:
+            editor.frame = view.rect(placed.x, placed.y, placed.w, placed.h)
+            _draw_card(ops, session, placed, view, (session.folder,), resizable=False, editor=editor)
     return ops
 
 
@@ -366,6 +382,9 @@ def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, cha
         # Skip what cannot be seen before doing any work for it.
         if overlap(view.rect(placed.x, placed.y, placed.w, placed.h), view.clip) is not None:
             name = placed.card.placement_id
+            # The note that is being written is drawn at the end, above everything else.
+            if session.writing is not None and scene is session.scene and name == session.writing.card.placement_id:
+                continue
             placed = replace(placed, card=filled(scene, placed.card, around))
             _draw_card(ops, session, placed, view, chain, name in scene.unlocked, scene.perspective == "canvas")
 
@@ -473,7 +492,8 @@ def _title(card: SceneCard) -> str:
 
 # Draw one card: frame, title and whatever its representation shows.
 def _draw_card(
-    ops: list, session: CanvasSession, placed: Placed, view: View, chain: tuple[Path, ...], unlocked: bool = False, resizable: bool = True
+    ops: list, session: CanvasSession, placed: Placed, view: View, chain: tuple[Path, ...], unlocked: bool = False, resizable: bool = True,
+    editor: NoteEditor | None = None,
 ) -> None:
     card = placed.card
     open_group = card.members is not None and not card.collapsed
@@ -501,7 +521,7 @@ def _draw_card(
     inner_w = w - 2 * PAD
     if card.kind == "note" and card.representation_id == "virtual_note" and card.proxy is None:
         # A note is all words; it needs no title.
-        _draw_note(pen, session, card, chain[-1], (x + PAD, y + PAD, inner_w, h - 2 * PAD))
+        _draw_note(pen, session, card, chain[-1], (x + PAD, y + PAD, inner_w, h - 2 * PAD), editor)
     else:
         # In portals and groups something fixed lies below the name, so the name has only that much room.
         whole = placed.h / of_name
@@ -522,7 +542,7 @@ def _draw_card(
                 lost = f"Cannot be reached: {card.leads_to}"
             pen.block(x + PAD, y + title_h, inner_w, h - title_h - PAD, lost, WARN)
         elif card.kind == "note" and card.representation_id == "virtual_note":
-            _draw_note(pen, session, card, chain[-1], (x + PAD, y + title_h, inner_w, h - title_h - PAD))
+            _draw_note(pen, session, card, chain[-1], (x + PAD, y + title_h, inner_w, h - title_h - PAD), editor)
         elif open_group and not card.members:
             pen.block(x + PAD, y + title_h, inner_w, h - title_h - PAD, EMPTY_PLUG, DIM)
         elif card.kind != "group":
@@ -535,21 +555,77 @@ def _draw_card(
         _Pen(ops, view).box(placed.x + placed.w - gap - size, placed.y + placed.h - gap - size, size, size, SELECTED, SELECTED)
 
 
-# Draw the words of a note, and below them what arrives when it is the screen of a pipe.
-def _draw_note(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path, area: Rect) -> None:
+# Give the rows of a note that is only looked at, each with its height on the card.
+def _with_places(text: str, width: float) -> Iterator[tuple[Row, float]]:
+    return ((row, row.y) for row in lay_out_note(text, width, BODY_SIZE))
+
+
+# Draw rows of a note below each other, as far as there is room, and give the height they take.
+def _draw_rich(pen: _Pen, x: float, y: float, w: float, h: float, rows: Iterable[tuple[Row, float]], faded: bool = False) -> float:
+    used = 0.0
+    for row, top in rows:
+        # The first row is tried in any case; the pen leaves out what does not fit.
+        if used and top + row.h > h + 2.0:
+            break
+        if row.styled.shaded:
+            pen.box(x - 3.0, y + top, w + 6.0, row.h, PAGE_COLORS["shade"], PAGE_COLORS["shade"])
+        if row.styled.rule:
+            pen.line(x, y + top + row.h / 2, x + w, y + top + row.h / 2, PAGE_COLORS["rule"])
+        for run in row.runs:
+            pen.words(x + run.x, y + top, run.text, row.size, DIM if faded else PAGE_COLORS[run.style], run.font)
+        used = top + row.h
+    return used
+
+
+# Draw a note while it is written: what is selected, the words, the cursor, and which part of a long note is seen.
+def _draw_writing(pen: _Pen, editor: NoteEditor, area: Rect) -> None:
     x, y, w, h = area
+    left, top, _right, _bottom = pen.view.rect(x, y, 0, 0)
+    editor.place = (left, top, pen.view.zoom)
+    editor.view.settle(w, h)
+    rows, chosen = editor.view.visible(), editor.buffer.selection()
+    lines = editor.buffer.lines
+    for row, row_y in rows if chosen is not None else ():
+        first, last = (row.line, row.start), (row.line, row.end)
+        ends = row.end == len(lines[row.line])
+        if chosen[0] > last or chosen[1] < first or (chosen[1] == first and chosen[0] != first):
+            continue
+        start = row.edges[max(chosen[0], first)[1] - row.start]
+        # A selected line break is a little space behind the last word.
+        end = row.edges[min(chosen[1], last)[1] - row.start] + (5.0 if ends and chosen[1] > last else 0.0)
+        pen.box(x + start, y + row_y, end - start, row.h, CHOSEN, CHOSEN)
+    _draw_rich(pen, x, y, w, h, rows)
+    cursor = editor.view.place_of(editor.buffer.cursor)
+    if cursor is not None:
+        high = next(row.h for row, row_y in rows if row_y == cursor[1])
+        pen.box(x + cursor[0] - 0.5, y + cursor[1] + 1.0, 1.5, high - 2.0, CURSOR, CURSOR)
+    part = editor.view.part_seen()
+    if part is not None:
+        pen.box(x + w + 1.0, y + part[0] * h, 3.0, (part[1] - part[0]) * h, DIM, DIM)
+
+
+# Draw the words of a note, and below them what arrives when it is the screen of a pipe.
+def _draw_note(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path, area: Rect, editor: NoteEditor | None = None) -> None:
+    if editor is not None:
+        _draw_writing(pen, editor, area)
+        return
+    x, y, w, h = area
+    # Far away the words are too small to be drawn.
+    readable = BODY_SIZE * pen.view.zoom >= SMALLEST_TEXT
     run, pitch = session.screen_of(card, folder), line_pitch(BODY_SIZE)
     if gone_in(card):
         # Say it in words too, not only with a colour.
         pen.words(x, y, "gone", BODY_SIZE, WARN)
         y, h = y + pitch, h - pitch
     if run is None:
-        pen.block(x, y, w, h, card.note_text or "Empty note", BRIGHT if card.note_text and not gone_in(card) else DIM)
+        if not card.note_text:
+            pen.block(x, y, w, h, "Empty note", DIM)
+        elif readable and h > 0:
+            _draw_rich(pen, x, y, w, h, _with_places(card.note_text, w), faded=gone_in(card))
         return
     # Its own words get at most half of the room.
     if card.note_text:
-        pen.block(x, y, w, h / 2, card.note_text)
-        used = len(layout_lines(card.note_text, w, h / 2, BODY_SIZE)) * pitch
+        used = _draw_rich(pen, x, y, w, h / 2, _with_places(card.note_text, w)) if readable else 0.0
         y, h = y + used, h - used
     repeats = f" · every {card.every:g} s" if card.every else ""
     pen.words(x, y, shorten(f"→ {run.status}{repeats}", w, BODY_SIZE), BODY_SIZE, DIM)

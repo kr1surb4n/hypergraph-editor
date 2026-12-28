@@ -5,6 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+from workspace_shell_dpg.note_lines import plain_words
 from workspace_shell_dpg.persistence import CanvasFile
 from workspace_shell_dpg.scene import Scene, SceneCard
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, source_folder
@@ -81,6 +82,9 @@ def address_of(folder: Path, card: SceneCard) -> Address:
 def short_name(card: SceneCard) -> str:
     # A note or a command is known by its first words, everything else by its name.
     first = (card.note_text or "").strip().split("\n")[0]
+    if card.kind == "note":
+        # The signs of Markdown are no part of a name.
+        first = plain_words(first).strip() or first
     # A command that was given a name goes by that.
     wordy = card.kind == "note" or (card.kind == "command" and not card.label)
     name = first if wordy and first else card.label or card.source_path or card.placement_id

@@ -8,6 +8,7 @@ from collections import Counter
 from dataclasses import replace
 from typing import Any
 
+from workspace_shell_dpg.note_lines import plain_words
 from workspace_shell_dpg.properties import format_human_size
 from workspace_shell_dpg.relations import name_of_end, short_name
 from workspace_shell_dpg.values import filled
@@ -89,7 +90,10 @@ class Cells:
             # The outer brackets are only needed inside other sentences.
             return name_of_end(card.placement_id, self.known)[1:-1]
         if card.kind in ("note", "command"):
-            words = " ".join((card.note_text or "").split())
+            said = (card.note_text or "").strip()
+            if card.kind == "note":
+                said = " ".join(map(plain_words, said.split("\n")))
+            words = " ".join(said.split())
             # A short note is said completely by its name.
             return words if words != short_name(card) else ""
         if card.portal is not None:

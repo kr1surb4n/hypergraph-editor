@@ -16,7 +16,7 @@ KEY_NAMES = {
     512: "tab", 522: "delete", 523: "backspace", 525: "enter", 627: "enter", 526: "escape", 574: "f3",
 }  # fmt: skip
 # Letters that mean something together with Ctrl.
-_LETTERS = {getattr(dpg, f"mvKey_{letter}"): letter.lower() for letter in "ACFSVXYZ"}
+_LETTERS = {getattr(dpg, f"mvKey_{letter}"): letter.lower() for letter in "ABCFIKSVXYZ"}
 
 
 # Name a key, or give None when it means nothing here. Letters without Ctrl arrive through the field.

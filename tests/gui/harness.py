@@ -135,6 +135,11 @@ class ShellWindow:
     def wait_for_editor(self) -> None:
         self.wait_for(lambda: (self.widget(alias="popup_answer") or {}).get("active"), "the text field to take the keyboard")
 
+    # Wait until a note can be written on its card.
+    def wait_for_note(self) -> None:
+        listens = lambda: any(item["active"] for item in self.widgets() if item["alias"].startswith("typing_"))
+        self.wait_for(lambda: self.sees("Writing a note") and listens(), "the note to take the keyboard")
+
     # Turn a place on the unmoved, unzoomed canvas into a place on the screen.
     def at(self, world_x: float, world_y: float) -> tuple[int, int]:
         ox, oy = self.window_origin()
@@ -222,7 +227,7 @@ class ShellWindow:
 
     # Type text into whatever has the focus.
     def type(self, text: str) -> None:
-        self._xdo("type", "--delay", 25, text)
+        self._xdo("type", "--delay", 25, "--", text)
         time.sleep(0.2)
 
     # Take a picture of the whole virtual screen.
