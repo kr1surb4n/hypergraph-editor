@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from workspace_shell_dpg.scene import Scene
+from workspace_shell_dpg.scene import PLUG, Scene
 
 # Stands for a field that is not there, because None is a value like any other.
 _NOTHING = object()
@@ -124,6 +124,7 @@ def merge_members(base, mine, theirs) -> list[str]:
 
 
 # Repair what only two windows together can break: a card in two groups, groups in a circle, empty groups.
+# A group that waits for lines may be empty.
 def make_groups_sound(scene: Scene) -> None:
     groups = {card.placement_id: card for card in scene.cards if card.members is not None}
     around: dict[str, str] = {}
@@ -142,7 +143,7 @@ def make_groups_sound(scene: Scene) -> None:
         if tuple(kept) != groups[group_id].members:
             groups[group_id].members = tuple(kept)
     # Removing one group may empty the group around it.
-    while empty := {name for name, card in groups.items() if not card.members}:
+    while empty := {name for name, card in groups.items() if not card.members and not card.extra.get(PLUG)}:
         scene.cards[:] = [card for card in scene.cards if card.placement_id not in empty]
         groups = {name: card for name, card in groups.items() if name not in empty}
         for card in groups.values():

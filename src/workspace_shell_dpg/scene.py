@@ -99,6 +99,20 @@ class SceneCard:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
+# Under these names a card remembers that it was made from the lines of a program, and a group that it waits for lines.
+ARRIVED, PLUG = "arrived", "plug"
+
+
+# Say whether a card was made from the lines of a program, which then decides about its words.
+def has_arrived(card: SceneCard) -> bool:
+    return isinstance(card.extra.get(ARRIVED), dict)
+
+
+# Say whether the program of a card does not speak of it any more.
+def gone_in(card: SceneCard) -> bool:
+    return has_arrived(card) and card.extra[ARRIVED].get("gone") is True
+
+
 # The look of a portal that is only a link to another canvas.
 CANVAS_LINK = "canvas_link"
 

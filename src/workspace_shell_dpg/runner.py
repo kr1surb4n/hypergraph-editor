@@ -20,6 +20,9 @@ from typing import BinaryIO, Callable, ContextManager, Hashable
 # Keep at most this many bytes of what a script says; older ones are dropped.
 MOST_OUTPUT = 65536
 
+# So many letters may wait to be taken.
+MOST_WAITING = 1_000_000
+
 # How many earlier runs of a repeated program are remembered by their last line.
 MOST_PAST = 300
 
@@ -85,6 +88,8 @@ class Job:
     takes_input: bool = False
     # What it reads when no other program feeds it: words, or a file.
     source: bytes | Path | None = None
+    # Whether all it says is wanted, not only the latest of it.
+    collects: bool = False
 
 
 class Inlet:
@@ -120,7 +125,7 @@ class Inlet:
 
 
 # Make what a program said readable: no orders to a terminal and no letters that cannot be shown.
-def _clean(data: bytes | bytearray) -> str:
+def readable(data: bytes | bytearray) -> str:
     plain = _ORDERS.sub("", data.decode("utf-8", errors="replace"))
     # A line that was written over, such as a progress bar, counts as it looks at the end.
     lines = [line.rstrip("\r").rsplit("\r", 1)[-1] for line in plain.split("\n")]
@@ -152,6 +157,9 @@ class Run:
     # Whether it is one of many runs, and the last lines of those before it.
     repeats: bool = False
     past: list[str] = field(default_factory=list)
+    # Whether all it says is kept until somebody takes it, and what waits.
+    collects: bool = False
+    _arrived: bytearray = field(default_factory=bytearray)
     # What was handed to the readers: how many line breaks, and the latest of it.
     _breaks: int = 0
     _passed: bytearray = field(default_factory=bytearray)
@@ -185,7 +193,7 @@ class Run:
     def text(self) -> str:
         with self._lock:
             if self._text is None:
-                self._text = _clean(self._data)
+                self._text = readable(self._data)
             return self._text
 
     # Give what it said line by line.
@@ -218,14 +226,14 @@ class Run:
     @property
     def passed_lines(self) -> list[str]:
         with self._lock:
-            text = _clean(self._passed)
+            text = readable(self._passed)
         return text.split("\n") if text else []
 
     # Give the last line that was handed to the readers.
     @property
     def passed_last(self) -> str:
         with self._lock:
-            text = _clean(self._passed[-4096:])
+            text = readable(self._passed[-4096:])
         return text.rsplit("\n", 1)[-1]
 
     # Note that readers were given something.
@@ -254,6 +262,19 @@ class Run:
             self._data += piece
             del self._data[:-MOST_OUTPUT]
             self._text, self._news = None, True
+
+    # Keep something until it is taken.
+    def _collect(self, piece: bytes) -> None:
+        if self.collects:
+            with self._lock:
+                self._arrived += piece
+
+    # Give all that it said since this was asked last.
+    def take_arrived(self) -> bytes:
+        with self._lock:
+            data = bytes(self._arrived)
+            self._arrived.clear()
+        return data
 
     # Send it a line of text. Give back the reason when that does not work.
     def send(self, text: str) -> str | None:
@@ -295,6 +316,7 @@ class Run:
             if not piece:
                 break
             self._note(piece)
+            self._collect(piece)
             heard = True
         return heard
 
@@ -315,6 +337,10 @@ class Run:
         with self.process.stdout as source:
             while piece := os.read(source.fileno(), 65536):
                 self._note(piece)
+                self._collect(piece)
+                # When the window is slower than the sender, the sender waits, or the memory would fill up.
+                while len(self._arrived) > MOST_WAITING and self.stopping is None:
+                    time.sleep(0.005)
                 if whole_lines:
                     # Keep an unfinished line back, but not one that never ends.
                     ready, line_break, rest = (rest + piece).rpartition(b"\n")
@@ -382,7 +408,7 @@ def _start(job: Job, fed: bool, sends: bool) -> Run:
     # A program that does not listen must not hold up the window.
     if process.stdin is not None and not fed:
         os.set_blocking(process.stdin.fileno(), False)
-    return Run(process, time.strftime("%H:%M:%S"), fed=fed)
+    return Run(process, time.strftime("%H:%M:%S"), fed=fed, collects=job.collects)
 
 
 class Runner:

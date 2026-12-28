@@ -20,6 +20,7 @@ from workspace_shell_dpg.folder_scene import build_folder_scene
 from workspace_shell_dpg.hif import NotUsable, export_document, read_document, read_text, write_new_file
 from workspace_shell_dpg.hittest import select_many, select_only
 from workspace_shell_dpg.materialize import real_files
+from workspace_shell_dpg.arrivals import Arrivals, Told, lines_of
 from workspace_shell_dpg.menu import add_command_command, add_link_command, add_note_command, add_things_command, repeat_command, set_note_text_command
 from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, filter_of, flow_of, is_pipe, pipes_of
 from workspace_shell_dpg.meters import Value, values_in
@@ -41,7 +42,7 @@ from workspace_shell_dpg.relations import (
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.rows import HEADER_H, ROW_H, ROWS
 from workspace_shell_dpg.runner import MOST_PAST, Job, Run, Runner, command_line, command_of
-from workspace_shell_dpg.scene import RUN_LOOKS, Scene, SceneCard
+from workspace_shell_dpg.scene import ARRIVED, PLUG, RUN_LOOKS, Scene, SceneCard, gone_in
 from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, refresh_links, source_folder, text_to_copy
@@ -50,6 +51,9 @@ from workspace_shell_dpg.watch import FolderLook, Stamp, canvas_stamp, look_at_f
 
 # Height of the card of a monitor.
 MONITOR_H = 170.0
+
+# While lines keep arriving, the canvas is changed only so often, in seconds.
+ARRIVE_EVERY = 0.5
 
 # How long the canvas rests after a change before it is saved, in seconds.
 SAVE_DELAY = 0.4
@@ -92,6 +96,16 @@ class Look:
     chain: tuple[Path, ...] = field(default_factory=tuple)
 
 
+@dataclass
+class _Plug:
+    # A group or a portal while lines arrive: the run they come from, what they say, and the canvas that gets them.
+    run: Run
+    arrivals: Arrivals
+    canvas: CanvasSession
+    # When the canvas may be changed again.
+    next_look: float = 0.0
+
+
 class CanvasSession:
     # Open a folder as a canvas.
     def __init__(self, folder: str | Path, clock: Callable[[], float] = time.monotonic):
@@ -124,6 +138,8 @@ class CanvasSession:
         self.runner.stop_all()
         # The scripts somebody started here that run again, and when.
         self._repeating: dict[str, tuple[float, Hashable]] = {}
+        # The groups and portals at which lines arrive right now.
+        self._plugs: dict[str, _Plug] = {}
         # Look before reading, so a change in between is noticed rather than missed.
         self._start_watching()
         self.preview_cache: dict = {}
@@ -575,7 +591,7 @@ class CanvasSession:
         # The same for a filter. The words of a note may change, because they are not run.
         if card.ends is not None:
             return (folder, card.placement_id, card.label.strip())
-        if card.kind == "note":
+        if card.kind in ("note", "group", "portal"):
             return (folder, card.placement_id)
         # Seen through a portal, the path is counted from the folder behind it.
         return folder / (card.source_path or "") if folder != self.folder else self._file_behind(card)
@@ -700,7 +716,8 @@ class CanvasSession:
         cards = {name: self.scene.card_by_id(name) for name in flow.names}
         repeats = [one for one in (card, *cards.values()) if one.every is not None]
         # Nobody may be there to answer something that repeats.
-        jobs = [self._job(one, takes_input=not repeats) for one in cards.values()]
+        fed = {name for others in flow.readers.values() for name in others}
+        jobs = [self._job(one, takes_input=not repeats, fed=name in fed) for name, one in cards.items()]
         if None in jobs:
             self.message = f"“{short_name(list(cards.values())[jobs.index(None)])}” is not a script any more"
             return ()
@@ -713,6 +730,9 @@ class CanvasSession:
         if reason is not None:
             self.message = reason
             return ()
+        for name in fed:
+            if cards[name].kind in ("group", "portal"):
+                self._plugs[name] = self._open_plug(cards[name])
         if repeats:
             self._repeat_later(repeats[0])
         return flow.names
@@ -720,11 +740,21 @@ class CanvasSession:
     # Say why a card cannot take part in a flow, or None when it can.
     def _problem_in_flow(self, card: SceneCard, fed: bool) -> str | None:
         name = f"“{short_name(card)}”"
-        if card.kind == "note" or self.is_script(card):
+        if card.kind in ("note", "group") or self.is_script(card):
             return None
+        if card.kind == "portal":
+            target = portal_target_path_value(self.shown(card).portal)
+            folder = resolve_portal_target_folder(self.folder, target) if target else None
+            if folder is None:
+                return f"{name} leads nowhere. Choose its target first."
+            if folder == self.folder:
+                return f"{name} leads to this canvas. Use a group instead."
+            return None if folder.is_dir() else f"The folder of {name} is not found: {target}"
+        if card.kind == "folder":
+            return f"{name} is a folder. Choose “Open as portal” and connect the portal."
         path = self._file_behind(card)
         if card.kind != "file" or path is None:
-            return f"{name} cannot be part of a pipe. Scripts, commands, notes and files can."
+            return f"{name} cannot be part of a pipe. Scripts, commands, notes, files, groups and portals can."
         if not path.is_file():
             return f"{name} is not there or cannot be read"
         if command_of(path) is not None:
@@ -732,7 +762,7 @@ class CanvasSession:
         return f"{name} cannot read from a pipe. To write a file, use a command such as: tee {card.source_path}" if fed else None
 
     # Say how a card runs, with the values that hold at its place, or None when it is no script any more.
-    def _job(self, card: SceneCard, takes_input: bool) -> Job | None:
+    def _job(self, card: SceneCard, takes_input: bool, fed: bool = False) -> Job | None:
         key, name = self._run_key(card), short_name(card)
         # A filter stands behind its sender, so it has the same values.
         values = values_around(self.scene, card.ends[0] if card.ends is not None else card.placement_id)
@@ -746,11 +776,102 @@ class CanvasSession:
             words = self.shown(card).note_text or ""
             words += "\n" if words and not words.endswith("\n") else ""
             return Job(key, name, ["cat"], self.folder, values, source=words.encode("utf-8", errors="replace"))
+        if card.kind in ("group", "portal"):
+            return Job(key, name, ["cat"], self.folder, values, source=None if fed else self._lines_in(card), collects=fed)
         path = self._file_behind(card)
         if not self.is_script(card):
             return Job(key, name, ["cat"], self.folder, values, source=path)
         command = command_of(path)
         return Job(key, name, command, path.parent, values, takes_input) if command is not None else None
+
+    # Say what a group or the canvas behind a portal holds, as lines for other programs.
+    def _lines_in(self, card: SceneCard) -> bytes:
+        if card.kind == "group":
+            return lines_of(self.folder, self.scene, card.placement_id)
+        folder = resolve_portal_target_folder(self.folder, portal_target_path_value(self.shown(card).portal))
+        return lines_of(folder, self.canvas_of(folder))
+
+    # Get ready for the lines that arrive at a group, or at a portal, whose canvas is opened for that.
+    def _open_plug(self, card: SceneCard) -> _Plug:
+        canvas = self
+        if card.kind == "portal":
+            folder = resolve_portal_target_folder(self.folder, portal_target_path_value(self.shown(card).portal))
+            canvas = CanvasSession(folder, self.clock)
+        return _Plug(self.output_of(card), Arrivals(card.placement_id), canvas)
+
+    # Turn what arrived since the last look into cards. Say whether anything changed.
+    def _take_arrivals(self) -> bool:
+        news = False
+        for name, plug in list(self._plugs.items()):
+            mates, ended = plug.run.mates, not plug.run.flowing
+            plug.arrivals.feed(plug.run.take_arrived(), last=ended)
+            if not ended and (not plug.arrivals.waiting or self.clock() < plug.next_look):
+                continue
+            if ended:
+                del self._plugs[name]
+            card = self.scene.find_card(name)
+            if card is None:
+                continue
+            began = time.perf_counter()
+            # Only a program that ended well has said everything.
+            complete = ended and not any(run.failed or run.stopping is not None for run in mates)
+            told = plug.arrivals.pour_into(plug.canvas.scene, complete)
+            if card.members is not None and not card.extra.get(PLUG):
+                card.extra = {**card.extra, PLUG: True}
+            if told.changed:
+                plug.canvas._changed_by_arrivals()
+                if plug.canvas is not self:
+                    plug.canvas.flush()
+                    # The portal shows the new state at once.
+                    self._looks.clear()
+                    self.message = plug.canvas.message or self.message
+                news = True
+            if ended and (told.changed or not plug.run.repeats):
+                self.message = self._told_of(card, plug, told)
+                news = True
+            # A big canvas takes longer, and the window must stay quick.
+            took = time.perf_counter() - began
+            plug.next_look = self.clock() + max(ARRIVE_EVERY, WATCH_REST * took)
+        return news
+
+    # Say in the status line what arrived.
+    def _told_of(self, card: SceneCard, plug: _Plug, told: Told) -> str:
+        damaged, more = plug.arrivals.damaged, len(plug.arrivals.too_many)
+        parts = [f"“{short_name(card)}”: {_count(told.things, 'thing')} and {_count(told.relations, 'relation')}"]
+        if told.gone:
+            parts.append(f"{told.gone} {'is' if told.gone == 1 else 'are'} gone")
+        if told.left_out:
+            parts.append(f"{_count(told.left_out, 'relation')} left out (fewer than two things, or in a circle)")
+        if damaged:
+            parts.append(f"{_count(damaged, 'line')} not understood")
+        if more:
+            parts.append(f"{more} more did not fit")
+        # When the canvas behind a portal could not be saved, that matters most.
+        if plug.canvas is not self and plug.canvas.message:
+            parts.insert(0, plug.canvas.message)
+        return " · ".join(parts)
+
+    # Do what has to follow when lines of a program changed the canvas. It is no step of the user.
+    def _changed_by_arrivals(self) -> None:
+        # What keeps arriving must not put off saving again and again.
+        if self._changed_at is None:
+            self._changed_at = self.clock()
+        if self._above:
+            self._show_inherited()
+        self._follow_group()
+        self._read_facts()
+        if self.perspective != "canvas" or self.scene.focus is not None:
+            self._choose_only_visible()
+        self._looks.clear()
+        self._joined = self._has_joins()
+
+    # List what programs do not speak of any more: all of it, or what is in a group.
+    def gone_things(self, group: SceneCard | None = None) -> list[str]:
+        gone = [card for card in self.scene.cards if gone_in(card)]
+        if group is not None:
+            inside = set(self.scene.with_members([group.placement_id]))
+            gone = [card for card in gone if card.placement_id in inside or (card.ends and card.extra[ARRIVED].get("from") == group.placement_id)]
+        return [card.placement_id for card in gone]
 
     # Describe what runs together with a card: which programs, and who sends to whom.
     def _flow_mark(self, card: SceneCard) -> Hashable:
@@ -814,6 +935,7 @@ class CanvasSession:
     # Listen to the scripts and run those again whose time has come. Say whether to draw again.
     def tick(self) -> bool:
         news = self.runner.tick()
+        news = self._take_arrivals() or news
         # A command whose card is gone or says something else could not be stopped by hand any more.
         for key, run in self.runner.runs.items():
             if run.running and isinstance(key, tuple):

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from typing import Callable, Iterable
 
 from workspace_shell_dpg.relations import short_name
-from workspace_shell_dpg.scene import Scene, SceneCard
+from workspace_shell_dpg.scene import Scene, SceneCard, has_arrived
 
 # The word that makes a relation a pipe.
 PIPE = "|"
@@ -28,6 +28,9 @@ class Flow:
 # Say whether a relation carries output from card to card. More words after the sign are a filter.
 def is_pipe(card: SceneCard) -> bool:
     words = card.label.strip()
+    # What a program named must not become a command that the next Run starts.
+    if has_arrived(card):
+        return False
     return card.ends is not None and words.startswith(PIPE) and not words.startswith(PIPE * 2)
 
 

@@ -243,7 +243,7 @@ def test_circles(flow):
 # What cannot take part is named, with a way out where there is one.
 def test_what_cannot_take_part(session, add_portal):
     session.run(add_command_command(0, 0, "cat", placement_id="a"))
-    add_portal(session, "sub")
+    add_portal(session, "nowhere")
     for ends, words in ((["p1", "a"], "Portal"), (["a", "fs:a.txt"], "tee"), (["fs:sub", "a"], "sub")):
         session.run(relate_command(ends, "|"))
         assert not session.run_script(session.scene.card_by_id("a"))

@@ -51,8 +51,9 @@ from workspace_shell_dpg.navigation import breadcrumb_label, name_of_target, res
 from workspace_shell_dpg.painter_dpg import Painter
 from workspace_shell_dpg.persistence import load_shell_canvas
 from workspace_shell_dpg.relations import short_name
-from workspace_shell_dpg.scene import Scene, SceneCard, portal_target_display_text, portal_target_path
+from workspace_shell_dpg.scene import Scene, SceneCard, has_arrived, portal_target_display_text, portal_target_path
 from workspace_shell_dpg.session import CanvasSession
+from workspace_shell_dpg.scene_state import ARRIVED_REASON
 from workspace_shell_dpg.sources import READ_ONLY_REASON, may_edit_source
 from workspace_shell_dpg.values import NotValues, read_values, write_values
 from workspace_shell_dpg.windows import Windows
@@ -293,7 +294,7 @@ class ShellWindow:
             ]
             # Rows do not show places, so new cards go where there is room.
             place = session.room_below() if session.in_rows else request.place
-            menu = build_canvas_menu(*place, hidden_ids=hidden, perspective=session.perspective, running=session.running_count())
+            menu = build_canvas_menu(*place, hidden_ids=hidden, perspective=session.perspective, running=session.running_count(), gone=session.gone_things())
             self.dialogs.show_menu(menu, lambda action: self.choose(action, None))
         elif request.kind == "card_menu":
             selected = session.scene.selected_ids()
@@ -313,6 +314,7 @@ class ShellWindow:
                 hears=session.hears(request.card),
                 connected=session.connected_count(request.card),
                 scripted=session.is_script(request.card),
+                gone=session.gone_things(request.card) if request.card.members is not None else None,
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 
@@ -412,6 +414,9 @@ class ShellWindow:
         # Say no before anything is typed, not after.
         if card.proxy is not None and not may_edit_source(card):
             self.session.message = READ_ONLY_REASON
+            return
+        if has_arrived(card):
+            self.session.message = ARRIVED_REASON
             return
 
         # The note may change in another window while the user types here.
@@ -740,6 +745,9 @@ class ShellWindow:
         # Say no before anything is typed, not after.
         if card.written_in is not None:
             self.session.message = f"This relation was written in “{Path(card.written_in).name}”. Go there to change it."
+            return
+        if has_arrived(card):
+            self.session.message = ARRIVED_REASON
             return
         self.dialogs.ask_text(
             "Rename on this canvas" if card.ends is None else "How do they belong together?",

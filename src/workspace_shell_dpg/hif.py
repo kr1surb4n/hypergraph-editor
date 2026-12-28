@@ -135,7 +135,7 @@ class Found:
 
 
 # Refuse NaN and infinity, which are no weights.
-def _refuse_constant(name: str) -> float:
+def refuse_constant(name: str) -> float:
     raise ValueError(f"{name} is not a number")
 
 
@@ -150,34 +150,42 @@ def read_text(path: Path) -> dict[str, Any]:
             raise
         raise NotUsable(f"“{path.name}” cannot be read: {getattr(error, 'strerror', None) or error}") from error
     try:
-        document = json.loads(content, parse_constant=_refuse_constant)
+        document = json.loads(content, parse_constant=refuse_constant)
         _check(document)
     except (ValueError, RecursionError) as error:
         raise NotUsable(f"“{path.name}” is not a HIF file: {error}") from error
     return document
 
 
+# The names that a record of each section must have.
+_NAMES = {"nodes": ("node",), "edges": ("edge",), "incidences": ("edge", "node")}
+
+
 # Check everything that is used later, so that a damaged file changes nothing.
 def _check(document: Any) -> None:
     if not isinstance(document, dict) or not isinstance(document.get("incidences"), list):
         raise ValueError("it has no list of incidences")
-    for section, names in (("nodes", ["node"]), ("edges", ["edge"]), ("incidences", ["edge", "node"])):
+    for section in _NAMES:
         records = document.get(section, [])
         if not isinstance(records, list):
             raise ValueError(f"its {section} are no list")
         for number, record in enumerate(records, 1):
-            where = f"number {number} of its {section}"
-            if not isinstance(record, dict):
-                raise ValueError(f"{where} is damaged")
-            if any(isinstance(record.get(name), bool) or not isinstance(record.get(name), (str, int)) for name in names):
-                raise ValueError(f"{where} has no usable name")
-            weight = record.get("weight", 1)
-            if isinstance(weight, bool) or not isinstance(weight, (int, float)) or not math.isfinite(weight):
-                raise ValueError(f"{where} has a weight that is no number")
-            if not isinstance(record.get("attrs", {}), dict):
-                raise ValueError(f"{where} has damaged attributes")
-            if section == "incidences" and record.get("direction") not in (None, "head", "tail"):
-                raise ValueError(f"{where} has an unknown direction")
+            check_record(section, record, f"number {number} of its {section}")
+
+
+# Check one record. The words say where it stands.
+def check_record(section: str, record: Any, where: str) -> None:
+    if not isinstance(record, dict):
+        raise ValueError(f"{where} is damaged")
+    if any(isinstance(record.get(name), bool) or not isinstance(record.get(name), (str, int)) for name in _NAMES[section]):
+        raise ValueError(f"{where} has no usable name")
+    weight = record.get("weight", 1)
+    if isinstance(weight, bool) or not isinstance(weight, (int, float)) or not math.isfinite(weight):
+        raise ValueError(f"{where} has a weight that is no number")
+    if not isinstance(record.get("attrs", {}), dict):
+        raise ValueError(f"{where} has damaged attributes")
+    if section == "incidences" and record.get("direction") not in (None, "head", "tail"):
+        raise ValueError(f"{where} has an unknown direction")
 
 
 # Find the name a person would use for something in a file.
@@ -230,12 +238,12 @@ def read_document(document: dict[str, Any], stem: str, scene: Scene) -> Found:
     for raw, record in nodes.items():
         name = node_id(raw)
         if name not in here and not (own and raw in edges):
-            result.notes.append(_note(name, raw, record, own))
+            result.notes.append(note_from(name, raw, record, own))
     joins: dict[Any, list[dict]] = {raw: [] for raw in edges}
     for one in document["incidences"]:
         joins[one["edge"]].append(one)
     waiting = [
-        _relation(edge_id(raw), raw, record, joins[raw], node_id) for raw, record in edges.items() if edge_id(raw) not in here
+        relation_from(edge_id(raw), raw, record, joins[raw], node_id) for raw, record in edges.items() if edge_id(raw) not in here
     ]
     # A relation about a relation can come only after that one. What is left in the end is a circle or too short.
     ready_to_join = here | {card.placement_id for card in result.notes}
@@ -244,12 +252,16 @@ def read_document(document: dict[str, Any], stem: str, scene: Scene) -> Found:
         ready_to_join |= {card.placement_id for card in ready}
         waiting = [card for card in waiting if card.placement_id not in ready_to_join]
     result.left_out = len(waiting)
-    _place_below(scene, result)
+    # In the window of a group, "below everything" means below what is in the group.
+    with scene.seen_as("canvas", scene.focus):
+        shown = scene.layout()
+    left = min((placed.x for placed in shown), default=50.0)
+    place_below(result, (left, max((placed.y + placed.h + 60.0 for placed in shown), default=50.0)))
     return result
 
 
 # Make a note for a node that is not on the canvas.
-def _note(name: str, raw: str | int, record: dict[str, Any], own: bool) -> SceneCard:
+def note_from(name: str, raw: str | int, record: dict[str, Any], own: bool) -> SceneCard:
     label = _name_in(record, raw)
     text = record.get("attrs", {}).get("text")
     text = text if isinstance(text, str) and text.strip() else label
@@ -272,7 +284,7 @@ def _note(name: str, raw: str | int, record: dict[str, Any], own: bool) -> Scene
 
 
 # Make a relation for an edge. Tails come first, because a relation starts at its subject.
-def _relation(name: str, raw: str | int, record: dict[str, Any], joins: list[dict], node_id) -> SceneCard:
+def relation_from(name: str, raw: str | int, record: dict[str, Any], joins: list[dict], node_id) -> SceneCard:
     joins = sorted(joins, key=lambda one: one.get("direction") != "tail")
     directions = [one.get("direction") for one in joins]
     # One subject and otherwise objects is what a relation says anyway. Everything else has to be remembered.
@@ -300,8 +312,8 @@ def _relation(name: str, raw: str | int, record: dict[str, Any], joins: list[dic
     )
 
 
-# Arrange new notes by their relations, below everything that is on the canvas.
-def _place_below(scene: Scene, found: Found) -> None:
+# Arrange new notes by their relations, to the right of and below a corner.
+def place_below(found: Found, corner: tuple[float, float]) -> None:
     sizes = {card.placement_id: (card.w, card.h) for card in found.notes}
     ends = {}
     # Inner relations come first in the list, so each one finds the things and relations it can stand beside.
@@ -311,14 +323,9 @@ def _place_below(scene: Scene, found: Found) -> None:
         if beside:
             ends[card.placement_id], sizes[card.placement_id] = beside, (card.w, card.h)
     places = arrange(ends, sizes)
-    # In the window of a group, "below everything" means below what is in the group.
-    with scene.seen_as("canvas", scene.focus):
-        shown = scene.layout()
-    left = min((placed.x for placed in shown), default=50.0)
-    top = max((placed.y + placed.h + 60.0 for placed in shown), default=50.0)
     for card in found.notes:
         x, y = places[card.placement_id]
-        card.x, card.y = left + x, top + y
+        card.x, card.y = corner[0] + x, corner[1] + y
 
 
 # Forget who was head and who was tail, after the user turned a relation around.

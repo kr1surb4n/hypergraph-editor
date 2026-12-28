@@ -15,13 +15,17 @@ from workspace_shell_dpg.hif import without_directions
 from workspace_shell_dpg.materialize import FolderStep, NotPossible, plan, real_files
 from workspace_shell_dpg.portal_projection import get_portal_projection, is_portal_projection_open, normalized_portal_projection
 from workspace_shell_dpg.relations import relation_size, shown_words
+from workspace_shell_dpg.flow import PIPE
 from workspace_shell_dpg.scene import (
+    ARRIVED,
     LEAST_LETTERS,
     LETTER_STEP,
     MOST_LETTERS,
+    PLUG,
     STUB_PORTAL_TARGET,
     Scene,
     SceneCard,
+    has_arrived,
     is_canvas_link,
     portal_target_path,
 )
@@ -50,15 +54,23 @@ MIN_CARD_H = 80.0
 FOLDED_W = 180.0
 FOLDED_H = 80.0
 
+# Size of an empty group that waits for lines, and how far it is from what sends them, so that the arrow has room.
+PLUG_W, PLUG_H = 320.0, 160.0
+PLUG_GAP = 140.0
+
 
 # What makes no sense in the graph: levels, sizes, groups, and new cards that would not be seen there.
 CANVAS_ONLY = {
     "resize_placement", "change_level", "group_placements", "leave_group", "join_group", "set_collapsed", "ungroup",
-    "set_portal_projection", "add_note", "add_portal", "add_link", "make_folder",
+    "set_portal_projection", "add_note", "add_portal", "add_link", "make_folder", "catch_lines",
 }
 
 # What makes no sense in a list or a table.
 NOT_IN_ROWS = {"move_placement", "resize_placement", "size_letters", "change_level", "set_collapsed", "set_portal_projection"}
+
+
+# Why the words of some cards cannot be changed here.
+ARRIVED_REASON = "These words come from a program. Choose “Make it my own” first; then the program leaves this card alone."
 
 
 # Refuse a command with a reason a person can read.
@@ -494,6 +506,8 @@ class SceneState:
         note_text = "" if payload.get("note_text") is None else str(payload["note_text"])
         if card.proxy is not None:
             return self._edit_original(card, note_text)
+        if has_arrived(card):
+            return refuse(ARRIVED_REASON)
         card.note_text = note_text
         return True
 
@@ -563,6 +577,8 @@ class SceneState:
             return False
         if not label:
             return refuse("A name cannot be empty")
+        if has_arrived(card):
+            return refuse(ARRIVED_REASON)
         card.label = label
         if card.ends is not None:
             card.w, card.h = relation_size(shown_words(label))
@@ -677,12 +693,56 @@ class SceneState:
         return (0.0, 0.0)
 
     # Make the next card the subject of a relation. With two cards this turns the arrow around.
-    def _turn_relation(self, payload: dict) -> bool:
+    def _turn_relation(self, payload: dict) -> bool | CommandResult:
         card = self._target(payload, "relation")
         if card is None:
             return False
+        if has_arrived(card):
+            return refuse(ARRIVED_REASON)
         card.ends = (*card.ends[1:], card.ends[0])
         card.extra = without_directions(card.extra)
+        return True
+
+    # Put an empty group beside a card and connect them, so that the lines of the card arrive in the group.
+    def _catch_lines(self, payload: dict) -> bool:
+        card = self._target(payload)
+        if card is None or not self._is_free(payload.get("group_id")) or not self._is_free(payload.get("relation_id")):
+            return False
+        left, top, wide, _high = self.scene.bounds(card.placement_id)
+        x, y = self.scene.free_spot(left + wide + PLUG_GAP, top, PLUG_W, PLUG_H)
+        self.scene.cards.append(
+            SceneCard(
+                placement_id=str(payload["group_id"]),
+                x=x,
+                y=y,
+                w=PLUG_W,
+                h=PLUG_H,
+                label="What arrives",
+                kind="group",
+                representation_id="group",
+                members=(),
+                extra={PLUG: True},
+            )
+        )
+        ends = [card.placement_id, payload["group_id"]]
+        return self._add_relation({"placement_id": payload["relation_id"], "ends": ends, "label": PIPE}) is True
+
+    # Take cards over from the program that made them. For a group this means all that is in it.
+    def _make_own(self, payload: dict) -> bool | CommandResult:
+        if self._targets(payload) is None:
+            return False
+        names = set(self.scene.with_members(payload["placement_ids"]))
+        plugs = {name for name in names if self.scene.card_by_id(name).members is not None}
+        # Relations are in no group, but they came through one.
+        meant = [
+            card for card in self.scene.cards
+            if has_arrived(card) and (card.placement_id in names or (card.ends is not None and card.extra[ARRIVED].get("from") in plugs))
+        ]
+        if not meant:
+            return refuse("Nothing here came from a program")
+        for card in meant:
+            # A new dictionary, because remembered steps still hold the old one.
+            card.extra = {key: value for key, value in card.extra.items() if key != ARRIVED}
         return True
 
     # Put cards that were read from a file on the canvas, all in one step.
@@ -822,7 +882,8 @@ class SceneState:
                 if card.members is None or not names & set(card.members):
                     continue
                 card.members = tuple(name for name in card.members if name not in names)
-                if not card.members:
+                # A group that waits for the lines of a program stays.
+                if not card.members and not card.extra.get(PLUG):
                     emptied.add(card.placement_id)
             self.scene.cards[:] = [card for card in self.scene.cards if card.placement_id not in emptied]
             # An empty group leaves its own outer group too.
@@ -891,7 +952,7 @@ class SceneState:
             if outer is not None:
                 outer.members = (*outer.members, name)
             group.members = tuple(one for one in group.members if one != name)
-            if not group.members:
+            if not group.members and not group.extra.get(PLUG):
                 self._take_off({group.placement_id})
             else:
                 place = (x + w + 40.0, mine[1])
@@ -1182,6 +1243,8 @@ class SceneState:
         "size_letters": _size_letters,
         "add_relation": _add_relation,
         "add_things": _add_things,
+        "catch_lines": _catch_lines,
+        "make_own": _make_own,
         "turn_relation": _turn_relation,
         "set_portal_target": _set_portal_target,
         "set_portal_projection": _set_portal_projection,

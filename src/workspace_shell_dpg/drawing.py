@@ -18,6 +18,8 @@ from workspace_shell_dpg.scene import (
     GROUP_PAD,
     GROUP_TITLE_H,
     METER_LOOKS,
+    gone_in,
+    has_arrived,
     Placed,
     Scene,
     SceneCard,
@@ -69,9 +71,13 @@ LINKED: Color = (186, 146, 230, 255)
 # Pipes, here and from a folder above.
 PIPE_COLOR: Color = (110, 200, 120, 255)
 PALE_PIPE: Color = (110, 200, 120, 120)
+# A relation of which its program does not speak any more.
+PALE_GONE: Color = (240, 170, 120, 110)
 # The filled and the empty part of a meter.
 METER: Color = (66, 138, 108, 255)
 TRACK: Color = (24, 30, 28, 255)
+# What stands in a group that waits for lines.
+EMPTY_PLUG = "Nothing has arrived yet. Right-click → Run. Each line of the program becomes a card."
 # Behind what is told about a pipe, and how wide that may get.
 TOLD_BOX: Color = (37, 37, 38, 220)
 MOST_TOLD = 220.0
@@ -334,6 +340,8 @@ def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, cha
 def _relation_color(card: SceneCard) -> Color:
     if is_pipe(card) and not card.selected:
         return PIPE_COLOR if card.written_in is None else PALE_PIPE
+    if gone_in(card) and not card.selected:
+        return PALE_GONE
     return SELECTED if card.selected else ARROW if card.written_in is None else PALE_ARROW
 
 
@@ -446,9 +454,10 @@ def _draw_card(
     fill, border = STYLES.get("link" if link else card.kind, STYLES["file"])
     if card.kind == "group" and card.collapsed:
         fill, border = FOLDED_GROUP
-    if card.proxy is not None:
+    # What comes from elsewhere looks the same, whether a link or a program brought it.
+    if card.proxy is not None or has_arrived(card):
         border = LINKED
-    if card.missing:
+    if card.missing or gone_in(card):
         border = WARN
     # A card whose real file can be changed must be seen at a glance.
     if unlocked:
@@ -480,6 +489,8 @@ def _draw_card(
             pen.block(x + PAD, y + title_h, inner_w, h - title_h - PAD, lost, WARN)
         elif card.kind == "note" and card.representation_id == "virtual_note":
             _draw_note(pen, session, card, chain[-1], (x + PAD, y + title_h, inner_w, h - title_h - PAD))
+        elif open_group and not card.members:
+            pen.block(x + PAD, y + title_h, inner_w, h - title_h - PAD, EMPTY_PLUG, DIM)
         elif card.kind != "group":
             _draw_body(pen, session, card, chain[-1], (x, y + title_h, w, h - title_h))
 
@@ -494,8 +505,12 @@ def _draw_card(
 def _draw_note(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path, area: Rect) -> None:
     x, y, w, h = area
     run, pitch = session.screen_of(card, folder), line_pitch(BODY_SIZE)
+    if gone_in(card):
+        # Say it in words too, not only with a colour.
+        pen.words(x, y, "gone", BODY_SIZE, WARN)
+        y, h = y + pitch, h - pitch
     if run is None:
-        pen.block(x, y, w, h, card.note_text or "Empty note", BRIGHT if card.note_text else DIM)
+        pen.block(x, y, w, h, card.note_text or "Empty note", BRIGHT if card.note_text and not gone_in(card) else DIM)
         return
     # Its own words get at most half of the room.
     if card.note_text:

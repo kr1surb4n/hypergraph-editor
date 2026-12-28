@@ -16,7 +16,7 @@ from workspace_core.representations import (
     set_representation_command,
 )
 from workspace_shell_dpg.portal_projection import is_portal_projection_open
-from workspace_shell_dpg.scene import CANVAS_LINK, METER_LOOKS, is_canvas_link
+from workspace_shell_dpg.scene import ARRIVED, CANVAS_LINK, METER_LOOKS, PLUG, has_arrived, is_canvas_link
 from workspace_shell_dpg.sources import READ_ONLY, READ_WRITE, may_edit_source
 
 
@@ -293,6 +293,26 @@ def group_command(placement_ids: list[str], label: str = "Group", group_id: str 
 # Say in words how cards belong together. The first card is the subject.
 def relate_command(placement_ids: list[str], label: str) -> Command:
     return _view_command("add_relation", placement_id=f"relation:{uuid.uuid4().hex}", ends=list(placement_ids), label=label)
+
+
+# Put an empty group beside a card, in which the lines of the card become cards.
+def catch_lines_command(placement_id: str, group_id: str | None = None, relation_id: str | None = None) -> Command:
+    return _view_command(
+        "catch_lines",
+        placement_id=placement_id,
+        group_id=group_id or f"group:{uuid.uuid4().hex}",
+        relation_id=relation_id or f"relation:{uuid.uuid4().hex}",
+    )
+
+
+# Take cards over from the program that made them.
+def make_own_command(placement_ids: list[str]) -> Command:
+    return _view_command("make_own", placement_ids=list(placement_ids))
+
+
+# Build the entry that takes away what programs do not speak of any more, when there is any.
+def _gone_items(gone: list[str] | None) -> list[MenuItem]:
+    return [_entry("remove_gone", f"Remove what is gone ({len(gone)})", lambda: remove_command(gone))] if gone else []
 
 
 # Make the next card the subject of a relation.
@@ -741,6 +761,7 @@ def build_canvas_menu(
     hidden_ids: list[str] | None = None,
     perspective: str = "canvas",
     running: int = 0,
+    gone: list[str] | None = None,
 ) -> MenuModel:
     # The menu only carries the click position; the note id is generated when the action runs.
     def build_note_command(**_kwargs: Any) -> Command:
@@ -763,6 +784,7 @@ def build_canvas_menu(
     # What runs may be out of sight, so it can be stopped from anywhere.
     if running:
         more.append(_entry("stop_all", "Stop everything that runs", lambda: _request("stop_all")))
+    more += _gone_items(gone)
     more.append(_entry("reload", "Reload folder", lambda: _request("reload")))
     more.append(_entry("fit", "Fit everything", lambda: _request("fit")))
     more.append(_entry("most_connected", "Most connected…", lambda: _request("most_connected")))
@@ -822,9 +844,13 @@ def build_relation_menu(card: Any, ends: list[tuple[str, str]], flow: str | None
             _entry("go_to_home", f"Go to {home}, where it was written", lambda: _request("go_to_home", placement_id=name))
         )
     else:
-        items += [
+        # What a program said cannot be changed before it is taken over.
+        words = [
             _entry("rename", "Change the words…", lambda: _request("rename", placement_id=name)),
             _entry("turn", "Turn around", lambda: turn_relation_command(name)),
+        ]
+        items += [_entry("make_own", "Make it my own", lambda: make_own_command([name]))] if has_arrived(card) else words
+        items += [
             _entry("hide", "Hide", lambda: hide_command([name])),
             _entry("remove", "Remove from canvas", lambda: remove_command([name])),
         ]
@@ -838,7 +864,7 @@ def build_relation_menu(card: Any, ends: list[tuple[str, str]], flow: str | None
 # Menu entries that belong to the canvas and do not work in the graph.
 _CANVAS_ENTRIES = {
     "level", "group", "ungroup", "collapse", "leave_group", "join_group", "real_copy",
-    "open_as_portal", "open_portal_projection", "close_portal_projection", "ask_make_folder",
+    "open_as_portal", "open_portal_projection", "close_portal_projection", "ask_make_folder", "catch_lines",
 }
 
 # The same for a list and a table, where groups can be made and taken apart.
@@ -860,6 +886,7 @@ def build_context_menu(
     hears: bool = False,
     connected: int = 1,
     scripted: bool = True,
+    gone: list[str] | None = None,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -884,7 +911,7 @@ def build_context_menu(
     # Notes get an editor entry so an existing note can be reopened without an add flow.
     if placement_id is not None and _is_note_target(target):
         card = _target_object(target)
-        writable = getattr(card, "proxy", None) is None or may_edit_source(card)
+        writable = (getattr(card, "proxy", None) is None or may_edit_source(card)) and not getattr(card, "extra", {}).get(ARRIVED)
         action_items.append(_edit_note_item(placement_id, enabled=writable))
     # Portals get entries to enter, toggle projection, and choose or clear their destination.
     if placement_id is not None and _is_portal_target(target):
@@ -901,6 +928,11 @@ def build_context_menu(
         action_items.extend(_kind_items(_target_object(target), placement_id))
         action_items.extend(_link_items(_target_object(target), placement_id))
         card = _target_object(target)
+        extra = getattr(card, "extra", {})
+        if extra.get(ARRIVED) or extra.get(PLUG):
+            words = "Make it my own" if extra.get(ARRIVED) else "Make all cards my own"
+            action_items.append(_entry("make_own", words, lambda: make_own_command([placement_id])))
+        action_items += _gone_items(gone)
         if getattr(card, "leads_to", None) is not None and not card.missing:
             action_items.append(_entry("follow_link", "Go to where it leads", lambda: _request("follow_link", placement_id=placement_id)))
         if relations:
@@ -928,6 +960,8 @@ def build_context_menu(
     if script is not None:
         typed = getattr(_target_object(target), "kind", None) == "command"
         items = _script_items(script, hears, typed, connected)
+        if scripted and placement_id is not None:
+            items += (_entry("catch_lines", "Turn its lines into cards", lambda: catch_lines_command(placement_id)),)
         label = "Pipe" if not scripted else "Command" if typed else "Script"
         sections.append(MenuSection(id="script", label=label, items=items))
     # A choice of one look is no choice, so it is left out.

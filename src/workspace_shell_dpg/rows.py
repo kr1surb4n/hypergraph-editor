@@ -11,7 +11,7 @@ from typing import Any
 from workspace_shell_dpg.properties import format_human_size
 from workspace_shell_dpg.relations import name_of_end, short_name
 from workspace_shell_dpg.values import filled
-from workspace_shell_dpg.scene import Placed, Scene, SceneCard, portal_target_path
+from workspace_shell_dpg.scene import Placed, Scene, SceneCard, gone_in, portal_target_path
 
 # The perspectives that are made of rows.
 ROWS = ("list", "table")
@@ -71,7 +71,7 @@ class Cells:
         if column == "name":
             return card.label if card.ends is not None else short_name(card)
         if column == "kind":
-            marks = [", linked"] * (card.proxy is not None) + [", Unix link"] * (card.leads_to is not None) + [", missing"] * card.missing
+            marks = [", linked"] * (card.proxy is not None) + [", Unix link"] * (card.leads_to is not None) + [", missing"] * card.missing + [", gone"] * gone_in(card)
             return (card.kind or "card") + "".join(marks)
         if column == "words":
             return self._words(card) or None
