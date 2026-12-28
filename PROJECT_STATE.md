@@ -16,6 +16,7 @@
 | Editing text files | `test_editing_text.py`, `test_editing_window.py` |
 | Coloured code, line numbers, indenting | `test_code_editing.py`, `test_editing_window.py` |
 | Rich notes, written on the card | `test_rich_notes.py`, `test_writing_notes_window.py` |
+| Relations and groups in the library; two files, one canvas | `test_library.py`, `test_library_and_canvas.py` |
 | Lines become cards | `test_arrivals.py`, `test_arrivals_window.py` |
 | Meters and monitors | `test_meters.py`, `test_meters_window.py` |
 | Unix links | `test_unix_links.py`, `test_unix_links_window.py` |

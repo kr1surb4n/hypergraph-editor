@@ -50,7 +50,7 @@ The editor comes first because the second part needs it. The editor shows and ch
 
 | Word | Meaning |
 |---|---|
-| **Canvas** | The view of one folder. It is saved in that folder, in `.canvas/shell_canvas.json`. |
+| **Canvas** | The view of one folder. It is saved in that folder: places and looks in `.canvas/shell_canvas.json`, relations and groups in `.canvas/hypergraph.json`. |
 | **Card** | One object on a canvas: a file, a folder, a note, a portal, a link or a group. |
 | **Representation** | One way to show a card: name, preview, image, properties, note. |
 | **Portal** | A frame on this canvas that looks into another canvas. |

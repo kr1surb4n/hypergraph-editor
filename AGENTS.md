@@ -54,6 +54,7 @@ Refer to `~/.config/opencode/agents/global-rules.md` for full policy.
 
 ## Layout
 
+- `src/hypergraph_library/` — relations and groups in readable files; four doors: get, find, change, watch. Never imports the editor.
 - `src/workspace_core/` — ids, commands, rules, history, representation registry. No UI.
 - `src/workspace_shell_dpg/` — the canvas. Only `*_dpg.py` files may import DearPyGUI.
 - `tests/unit/` — fast, no window. `tests/gui/` — the real window on a private virtual screen.

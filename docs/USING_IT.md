@@ -4,7 +4,7 @@
 ./tasks.sh run ~/some/folder
 ```
 
-Arranging cards never changes your files. A real file changes only when you unlock its card and choose to (see *Real files*). Everything you arrange is kept in `.canvas/shell_canvas.json` inside the folder.
+Arranging cards never changes your files. A real file changes only when you unlock its card and choose to (see *Real files*). Everything you arrange is kept in the hidden folder `.canvas` inside the folder: relations and groups in `hypergraph.json`, everything else in `shell_canvas.json`.
 
 ## Mouse
 
@@ -271,7 +271,7 @@ Right-click a folder or a portal → **Open in new window**. A portal opens the 
 **Canvas and graph side by side:** right-click an empty place → *Graph in a new window* (or list, or table). Both windows work on the same folder, and what you do in one shows in the other within about a second.
 
 - Selection, zoom, undo and unlocked files belong to each window. Ctrl+Z takes back only what you did in *that* window.
-- If both change the same thing at the same moment, the last one to save wins. If it was text, the other version is kept as `.canvas/shell_canvas.kept-<time>.json`, and the line at the bottom says so.
+- If both change the same thing at the same moment, the last one to save wins. If it was text, the other version is kept in `.canvas/` in files with `kept-<time>` in their names, and the line at the bottom says so.
 - What was removed in one window and changed in the other at the same moment stays.
 
 ## Relations
@@ -379,6 +379,8 @@ Select two or more cards, press Ctrl+G. Drag the frame to move them together. Do
 ## Saving
 
 It saves by itself, about half a second after a change. The line at the bottom tells you when something could not be saved.
-If the save file was damaged, it is kept as `.canvas/shell_canvas.kept-<time>.json`.
+If a save file was damaged, it is kept in `.canvas/` with `kept-<time>` in its name. When only `hypergraph.json` is damaged, you still see your cards, without relations and groups.
+
+Canvases from before 2026-12-28 kept everything in one file. The first save moves relations and groups to `hypergraph.json` and keeps the old file as `.canvas/shell_canvas.v4.json`.
 
 Undo lasts until you leave the canvas or close the window.
