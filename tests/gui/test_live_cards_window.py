@@ -66,16 +66,17 @@ def test_a_long_menu(screen, world):
     session.run(relate_command(["fs:job.sh", "fs:alpha.txt"], "explains"))
     session.flush()
     place, shell = middle(world, "job.sh"), ShellWindow(screen, world)
-    shell.choose(*place, "Unlock for changes")
-    shell.click(*place, button=3)
-    menu = shell.wait_for(lambda: shell.widget(alias="popup_menu"), "the menu")
-    assert menu["min"][1] >= 0 and menu["min"][1] + menu["size"][1] <= 768
-    shell._xdo("mousemove", *(round(o + m + 100) for o, m in zip(shell.window_origin(), menu["min"])))
-    for _turn in range(15):
-        shell._xdo("click", 5)
-        time.sleep(0.05)
-    shell.press("Lock again")
-    shell.wait_for(lambda: not shell.widget(alias="popup_menu"), "the menu to close")
+    # The last entry is out of sight at first, both before and after unlocking.
+    for last in ("Unlock for changes", "Lock again"):
+        shell.click(*place, button=3)
+        menu = shell.wait_for(lambda: shell.widget(alias="popup_menu"), "the menu")
+        assert menu["min"][1] >= 0 and menu["min"][1] + menu["size"][1] <= 768
+        shell._xdo("mousemove", *(round(o + m + 100) for o, m in zip(shell.window_origin(), menu["min"])))
+        for _turn in range(15):
+            shell._xdo("click", 5)
+            time.sleep(0.05)
+        shell.press(last)
+        shell.wait_for(lambda: not shell.widget(alias="popup_menu"), "the menu to close")
     shell.close()
 
 

@@ -78,6 +78,8 @@ class SceneCard:
     proxy: dict[str, Any] | None = None
     # Mark a card whose file or source cannot be found right now.
     missing: bool = False
+    # For a Unix link: what is written in it. Read from the disk each time and never saved.
+    leads_to: str | None = None
     # Remember which file on disk this card was, so a renamed file can be followed.
     file_id: str | None = None
     # Remember where a real copy came from.

@@ -159,6 +159,7 @@ def build_folder_scene(
             card.file_id = file_ids[entry.rel_path]
             # File-backed cards are durable view state and must never be treated as ephemeral.
             card.ephemeral = False
+        card.leads_to, card.missing = entry.leads_to, not entry.reached
         result_cards.append(card)
         used_ids.add(placement_id)
 

@@ -403,7 +403,9 @@ def _draw_card(
     if card.kind == "group" and card.collapsed:
         fill, border = FOLDED_GROUP
     if card.proxy is not None:
-        border = WARN if card.missing else LINKED
+        border = LINKED
+    if card.missing:
+        border = WARN
     # A card whose real file can be changed must be seen at a glance.
     if unlocked:
         border = UNLOCKED
@@ -429,6 +431,8 @@ def _draw_card(
         elif card.missing:
             # Show the last known words, so a broken link is still useful.
             lost = f"Source not found: {card.proxy['canvas'] if card.proxy else card.source_path}\n{card.note_text}"
+            if card.leads_to is not None:
+                lost = f"Cannot be reached: {card.leads_to}"
             pen.block(x + PAD, y + title_h, inner_w, h - title_h - PAD, lost, WARN)
         elif card.kind == "note" and card.representation_id == "virtual_note":
             pen.block(x + PAD, y + title_h, inner_w, h - title_h - PAD, card.note_text or "Empty note")
@@ -473,6 +477,11 @@ def _draw_way(pen: _Pen, card: SceneCard, folder: Path, area: Rect) -> None:
 def _draw_body(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path, area: Rect) -> None:
     x, y, w, h = area
     look = card.representation_id
+    # A Unix link says where it leads before it shows what is there.
+    if card.leads_to is not None and look != "path_name":
+        pen.words(x + PAD, y, shorten(f"→ {card.leads_to}", w - 2 * PAD, BODY_SIZE), BODY_SIZE, DIM)
+        y, h = y + line_pitch(BODY_SIZE), h - line_pitch(BODY_SIZE)
+        area = (x, y, w, h)
     if look == "image":
         _draw_picture(pen, card, folder, area)
         return
@@ -490,7 +499,7 @@ def _draw_body(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
         mode = "raw" if look == "properties_raw" else "friendly"
         text = "\n".join(properties_lines_for_card(folder, card.source_path, card.kind, mode=mode))
     elif look == "path_name":
-        text = card.kind
+        text = card.kind if card.leads_to is None else f"→ {card.leads_to}"
     elif look == "output":
         _draw_output(pen, session, card, folder, area)
         return

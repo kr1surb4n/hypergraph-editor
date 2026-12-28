@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 
 from workspace_shell_dpg.canvas_state import ShellCanvasData
-from workspace_shell_dpg.files import _identity, _to_trash, rename_without_overwriting
+from workspace_shell_dpg.files import _identity, _to_trash, rename_without_overwriting, tied_here
 from workspace_shell_dpg.persistence import DOC_NAME, SIDECAR_DIR, document_of, write_document
 from workspace_shell_dpg.relations import name_of_end
 from workspace_shell_dpg.scene import Scene, SceneCard, portal_target_path
@@ -153,6 +153,10 @@ def plan(scene: Scene, folder: Path, group: SceneCard, name: str, notes_as_files
     if gone:
         raise NotPossible(f"“{gone[0]}” is not there any more. Reload to see what is.")
 
+    tied = next((reason for card in files if (reason := tied_here(card.source_path, card.leads_to))), None)
+    if tied:
+        raise NotPossible(tied)
+
     # Notes get a file and with it a new id. One that uses values stays a note, because a file cannot fill them in.
     new_ids, notes, taken = {}, {}, {card.source_path.casefold() for card in files}
     for one in inside:
@@ -259,4 +263,4 @@ def _link_to(card: SceneCard, canvas: str, new_ids: dict[str, str]) -> SceneCard
     if element != card.placement_id:
         fresh |= {"kind": "file", "label": element.removeprefix(FILE_ID_PREFIX), "representation_id": "preview", "note_text": ""}
     proxy = {"canvas": canvas, "element": element, "mutability": READ_ONLY}
-    return replace(card, **fresh, proxy=proxy, source_path=None, file_id=None, every=None, origin=None, extra={})
+    return replace(card, **fresh, proxy=proxy, source_path=None, file_id=None, every=None, origin=None, leads_to=None, extra={})

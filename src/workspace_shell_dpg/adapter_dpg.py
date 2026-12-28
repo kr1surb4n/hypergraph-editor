@@ -26,6 +26,8 @@ from workspace_shell_dpg.menu import (
     build_context_menu,
     build_relation_menu,
     copy_file_command,
+    link_here_command,
+    link_to_card_command,
     group_command,
     label_command,
     leave_group_command,
@@ -273,6 +275,8 @@ class ShellWindow:
             self.ask_command(request.card)
         elif request.kind == "send_line":
             self.ask_line(request.card)
+        elif request.kind == "follow_link":
+            session.follow_link(request.card, *self.canvas_size())
         elif request.kind == "rename":
             self.ask_name(request.card)
         elif request.kind == "card_menu" and request.card.ends is not None:
@@ -324,6 +328,9 @@ class ShellWindow:
             "use_here": lambda: self.use_here(card, asked),
             "make_real_copy": lambda: self.session.make_real_copy(card),
             "go_to_source": lambda: self.session.go_to_source(card, *self.canvas_size()),
+            "follow_link": lambda: self.session.follow_link(card, *self.canvas_size()),
+            "ask_unix_link": lambda: self.ask_unix_link((command.payload["x"], command.payload["y"])),
+            "ask_link_to_card": lambda: self.ask_link_to_card(card),
             "unlock": lambda: self.session.set_unlocked(card, True),
             "lock": lambda: self.session.set_unlocked(card, False),
             "ask_rename_file": lambda: self.ask_rename_file(card),
@@ -497,10 +504,47 @@ class ShellWindow:
             suggestions=self._folders_to_offer(card),
         )
 
+    # Ask where a Unix link to a real file should go.
+    def ask_link_to_card(self, card: SceneCard) -> None:
+        folder, name = self.session.folder, card.placement_id
+        stem, ending = os.path.splitext(card.source_path)
+        self.dialogs.ask_text(
+            f"Unix link to “{card.source_path}”: type a name, or choose a folder",
+            f"{stem} link{ending}",
+            lambda text: self.act(lambda: self.session.run(link_to_card_command(name, text))),
+            browse_from=folder,
+            browsed=lambda chosen: os.path.relpath(chosen, folder),
+            suggestions=self._folders_to_offer(card),
+            yes="Make link",
+        )
+
+    # Ask what a new Unix link in this folder should lead to.
+    def ask_unix_link(self, place: tuple[float, float]) -> None:
+        folder = self.session.folder
+
+        # Say what is wrong with a path.
+        def problem(text: str) -> str | None:
+            path = text.strip()
+            there = path and os.path.exists(folder / os.path.expanduser(path))
+            return None if there else f"There is nothing at “{path}”" if path else "Type a file or a folder"
+
+        self.dialogs.ask_text(
+            "Unix link to which file or folder?",
+            "",
+            lambda text: self.act(lambda: self.session.run(link_here_command(*place, text))),
+            browse_from=folder,
+            browsed=lambda chosen: os.path.relpath(chosen, folder),
+            suggestions=self._folders_to_offer(),
+            yes="Make link",
+            problem_with=problem,
+        )
+
     # Ask before a real file goes to the trash, and say what goes with it.
     def ask_trash_file(self, card: SceneCard) -> None:
         name = card.placement_id
         what = "the folder and everything in it" if card.kind == "folder" else "the file"
+        if card.leads_to is not None:
+            what = "only the link, not what it leads to,"
         lines = [f"This moves {what} to the trash of your desktop: “{card.source_path}”"]
         joins = sum(1 for other in self.session.scene.cards if other.ends is not None and name in other.ends)
         if joins:
@@ -691,6 +735,8 @@ class ShellWindow:
             lines.append(f"Source path: {card.source_path}")
         lines += [f"Representation: {card.representation_id}", f"Position: {x:g}, {y:g}", f"Size: {w:g} x {h:g}"]
         lines.append(f"Level: {self.session.scene.level(card.placement_id)}")
+        if card.leads_to is not None:
+            lines.append(f"Unix link to: {card.leads_to}" + (" (cannot be reached)" if card.missing else ""))
         if card.kind == "portal":
             lines.append(f"Target: {portal_target_display_text(card)}")
         if card.proxy is not None:

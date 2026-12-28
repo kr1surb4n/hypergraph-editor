@@ -335,6 +335,16 @@ def copy_file_command(placement_id: str, target: str) -> Command:
     return _file_command("copy_file", placement_id=placement_id, target=target)
 
 
+# Make a Unix link to a card's file, in a folder or under a new name.
+def link_to_card_command(placement_id: str, path: str) -> Command:
+    return _file_command("make_link", placement_id=placement_id, path=path)
+
+
+# Make a Unix link in this folder to a typed place.
+def link_here_command(world_x: float, world_y: float, path: str) -> Command:
+    return _file_command("make_link", x=world_x, y=world_y, path=path)
+
+
 # Turn a group into a real folder. Real files in it move along, so each of them must be unlocked.
 def make_folder_command(placement_id: str, name: str, notes_as_files: bool = True) -> Command:
     return _file_command("make_folder", placement_id=placement_id, name=name, notes_as_files=notes_as_files)
@@ -660,7 +670,10 @@ def _file_items(card: Any, placement_id: str | None, unlocked: bool) -> tuple[Me
     def ask(name: str, label: str) -> MenuItem:
         return _entry(name, label, lambda: _request(name, placement_id=placement_id))
 
-    items = [ask("ask_copy_file", "Copy file…")] if kind == "file" else []
+    # Of a link that leads nowhere there is nothing to copy or to link to.
+    there = not getattr(card, "missing", False)
+    items = [ask("ask_copy_file", "Copy file…")] if kind == "file" and there else []
+    items += [ask("ask_link_to_card", "Make Unix link…")] if there else []
     if not unlocked:
         return (*items, ask("unlock", "Unlock for changes"))
     return (
@@ -755,6 +768,7 @@ def build_canvas_menu(
         _entry("ask_command", "Add command…", lambda: _request("ask_command", x=world_x, y=world_y)),
         MenuItem(id="add_portal", label="Add portal placeholder", action=portal_action),
         _entry("ask_canvas_link", "Add canvas link…", lambda: _request("ask_canvas_link", x=world_x, y=world_y)),
+        _entry("ask_unix_link", "Add Unix link…", lambda: _request("ask_unix_link", x=world_x, y=world_y)),
     ]
     if perspective == "graph":
         new = [_entry("tidy", "Tidy up", lambda: _request("tidy"))]
@@ -868,6 +882,9 @@ def build_context_menu(
     if placement_id is not None:
         action_items.extend(_kind_items(_target_object(target), placement_id))
         action_items.extend(_link_items(_target_object(target), placement_id))
+        card = _target_object(target)
+        if getattr(card, "leads_to", None) is not None and not card.missing:
+            action_items.append(_entry("follow_link", "Go to where it leads", lambda: _request("follow_link", placement_id=placement_id)))
         if relations:
             open_list = _entry("relations", f"Relations ({relations})…", lambda: _request("relations", placement_id=placement_id))
             action_items.append(open_list)

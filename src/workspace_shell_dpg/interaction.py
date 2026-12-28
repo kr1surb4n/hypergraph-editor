@@ -317,6 +317,8 @@ class CanvasInput:
             return Request("edit_note", card)
         elif card.kind in ("folder", "portal"):
             session.enter_card(card)
+        elif card.leads_to is not None:
+            return Request("follow_link", card)
         return None
 
     # Zoom around the pointer, inside a portal when the pointer is over one.

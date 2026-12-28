@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Any
 
 from workspace_core.commands import Command, CommandResult
-from workspace_shell_dpg.files import FileStep, bad_name, explain, write_log
+from workspace_shell_dpg.files import FileStep, bad_name, explain, tied_here, write_log
 from workspace_shell_dpg.hif import without_directions
 from workspace_shell_dpg.materialize import FolderStep, NotPossible, plan, real_files
 from workspace_shell_dpg.portal_projection import get_portal_projection, is_portal_projection_open, normalized_portal_projection
@@ -38,6 +38,9 @@ from workspace_shell_dpg.sources import (
     refresh_links,
     write_source_note,
 )
+
+# Size of the card of a new Unix link, as for every new file.
+LINK_W, LINK_H = 160.0, 80.0
 
 # Smallest world-space size a card may have.
 MIN_CARD_W = 120.0
@@ -163,8 +166,8 @@ class SceneState:
                 return None
             more = f" and {len(locked) - 5} more" if len(locked) > 5 else ""
             return f"Real files in this group are locked: {', '.join(locked[:5])}{more}. Unlock each one to move it along, or take it out of the group."
-        # Copying leaves the file as it is. What does not exist is refused later, with its own reason.
-        if command.name == "copy_file" or card is None or card.placement_id in self.scene.unlocked:
+        # Copying a file or linking to it leaves it as it is. What does not exist is refused later, with its own reason.
+        if command.name in ("copy_file", "make_link") or card is None or card.placement_id in self.scene.unlocked:
             return None
         return f"“{card.label}” is locked. Right-click it and choose Unlock for changes."
 
@@ -1013,8 +1016,12 @@ class SceneState:
             return refuse(f"This is not a folder: “{wanted}”")
         if place == Path(self.folder).resolve():
             return refuse("The file is in this folder already")
-        if source.resolve() in (place, *place.parents):
+        # A link is not the folder it leads to, so only its own place counts.
+        if Path(self.folder).resolve() / source.name in (place, *place.parents):
             return refuse("A folder cannot be moved into itself")
+        tied = tied_here(card.source_path, card.leads_to)
+        if tied is not None:
+            return refuse(tied)
         self._follow_folder(card.source_path, os.path.relpath(place / source.name, Path(self.folder).resolve()))
         self._take_off({card.placement_id})
         return self._do_file_step(FileStep("moved", card.placement_id, source, place / source.name))
@@ -1056,6 +1063,58 @@ class SceneState:
                 SceneCard(name, x, y, card.w, card.h, target.name, "file", representation_id=look, source_path=target.name)
             )
         return self._do_file_step(FileStep("copied", card.placement_id, source, target))
+
+    # Make a Unix link: to a file here, put in a typed place, or to a typed place, put here.
+    def _make_link(self, payload: dict) -> CommandResult:
+        if self.folder is None:
+            return refuse("There is no folder to put a link in")
+        here, wanted = Path(self.folder).resolve(), str(payload.get("path") or "").strip()
+        if not wanted or "\0" in wanted:
+            return refuse("Say where the link should go" if "placement_id" in payload else "Say what to link to")
+        path = os.path.expanduser(wanted)
+        if "placement_id" in payload:
+            found = self._file_of(payload)
+            if isinstance(found, CommandResult):
+                return found
+            card, source = found[0], here / found[0].source_path
+            target = Path(os.path.normpath(here / path))
+            # Inside a folder the link gets the name of the file.
+            if target.is_dir():
+                target = target / source.name
+            if not target.parent.is_dir() or SIDECAR_DIR in target.parts:
+                return refuse(f"This folder does not exist: “{target.parent}”")
+            # Write the way as seen from the link, so that both can move together.
+            text = os.path.relpath(source, target.parent.resolve())
+            place = (card.x + card.w + 40.0, card.y)
+        else:
+            source = here / path
+            if not os.path.exists(source):
+                return refuse(f"There is nothing at “{wanted}”")
+            text = os.path.normpath(path)
+            target = here / self._free_link_name(here, Path(os.path.normpath(source)).name.lstrip(".") or "link")
+            place = (_number(payload, "x") or 0.0, _number(payload, "y") or 0.0)
+        reason = bad_name(target.name)
+        if reason is not None:
+            return refuse(reason)
+        if target.parent.resolve() == here:
+            name = f"{FILE_ID_PREFIX}{target.name}"
+            if not self._is_free(name):
+                return refuse(f"There is already something called “{target.name}”. Nothing was changed.")
+            x, y = self.scene.free_spot(*place, LINK_W, LINK_H)
+            kind = "folder" if source.is_dir() else "file"
+            self.scene.cards.append(
+                SceneCard(name, x, y, LINK_W, LINK_H, target.name, kind, representation_id="path_name", source_path=target.name, leads_to=text)
+            )
+        return self._do_file_step(FileStep("linked", str(payload.get("placement_id") or ""), source, target, text=text))
+
+    # Find a name for a link that nothing here has yet.
+    def _free_link_name(self, here: Path, name: str) -> str:
+        stem, ending = os.path.splitext(name)
+        free, number = name, 1
+        while os.path.lexists(here / free) or not self._is_free(f"{FILE_ID_PREFIX}{free}"):
+            free = f"{stem} link{f' {number}' if number > 1 else ''}{ending}"
+            number += 1
+        return free
 
     # Turn a group into a real folder with everything that is in it.
     def _make_folder(self, payload: dict) -> bool | CommandResult:
@@ -1137,5 +1196,6 @@ class SceneState:
         "move_file": _move_file,
         "trash_file": _trash_file,
         "copy_file": _copy_file,
+        "make_link": _make_link,
         "make_folder": _make_folder,
     }

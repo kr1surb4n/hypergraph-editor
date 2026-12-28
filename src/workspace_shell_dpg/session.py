@@ -270,21 +270,23 @@ class CanvasSession:
     def _change_file(self, command: Command) -> CommandResult:
         card = self.scene.find_card(command.payload.get("placement_id"))
         name = card.source_path if card is not None else None
+        # What is copied or linked to stays as it is.
+        untouched = command.name in ("copy_file", "make_link")
         making = command.name == "make_folder" and card is not None
         cards = real_files(self.scene, card.placement_id) if making else [card] if name else []
         changed = [self.folder / one.source_path for one in cards]
         # Without its card a running script could not be stopped any more.
         busy = [one.label for one in cards if self.is_script(one) and self.script_state(one) == "running"]
-        if command.name != "copy_file" and busy:
+        if not untouched and busy:
             return self._refuse(f"“{busy[0]}” is running. Stop it first, then its file can be changed.")
         # A folder we came through is the way back, so it must not move away.
-        if command.name != "copy_file" and any(path in (p.folder, *p.folder.parents) for p in self.trail for path in changed):
+        if not untouched and any(path in (p.folder, *p.folder.parents) for p in self.trail for path in changed):
             return self._refuse("The trail at the top leads through this folder, so it cannot be changed now")
         result = self._after(self.dispatcher.dispatch(command), files_may_differ=True)
         if result.ok:
             self.flush()
-            done = {"rename_file": "Renamed", "move_file": "Moved", "trash_file": "In the trash:", "copy_file": "Copied", "make_folder": "Made the folder"}
-            name = str(command.payload["name"]).strip() if making else name
+            done = {"rename_file": "Renamed", "move_file": "Moved", "trash_file": "In the trash:", "copy_file": "Copied", "make_folder": "Made the folder", "make_link": "Made a link to"}
+            name = str(command.payload["name"]).strip() if making else name or str(command.payload.get("path") or "").strip()
             self.message = self.message or f"{done[command.name]} “{name}”. Ctrl+Z takes it back."
         return result
 
@@ -707,6 +709,30 @@ class CanvasSession:
         self.look_at_card(original.placement_id, width, height)
         return True
 
+    # Go to the canvas where the thing lies that a Unix link leads to, and choose it.
+    def follow_link(self, card: SceneCard, width: float, height: float) -> bool:
+        if card.leads_to is None:
+            return False
+        if card.missing:
+            self.message = f"Cannot be reached: {card.leads_to}"
+            return False
+        place = self.folder / card.leads_to
+        # A path that ends in “..” names no thing, so find out which one is meant.
+        if place.name in ("", ".."):
+            place = place.resolve()
+        folder = place.parent.resolve()
+        # The top of the disk lies in no other folder.
+        if not place.name:
+            return self.enter(folder)
+        if folder != self.folder and not self.enter(folder):
+            return False
+        original = self.scene.find_card(f"{FILE_ID_PREFIX}{place.name}")
+        if original is None:
+            self.message = f"“{place.name}” is here, but it is hidden or not shown"
+            return True
+        self.look_at_card(original.placement_id, width, height)
+        return True
+
     # Choose a card and put it in the middle of the screen.
     def look_at_card(self, placement_id: str, width: float, height: float) -> None:
         if self.scene.focus is not None and placement_id not in self.scene.in_focus():
@@ -897,6 +923,8 @@ class CanvasSession:
         # A folder already on the trail is a way back, so circles do not grow the trail.
         for index, place in enumerate(self.trail):
             if place.folder == folder:
+                if index == len(self.trail) - 1:
+                    self.message = f"This leads to where you are already: {place.label}"
                 self.go_to(index)
                 return True
         self._leave_for(folder)

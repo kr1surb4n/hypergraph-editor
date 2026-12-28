@@ -71,7 +71,7 @@ class Cells:
         if column == "name":
             return card.label if card.ends is not None else short_name(card)
         if column == "kind":
-            marks = [", linked"] * (card.proxy is not None) + [", missing"] * card.missing
+            marks = [", linked"] * (card.proxy is not None) + [", Unix link"] * (card.leads_to is not None) + [", missing"] * card.missing
             return (card.kind or "card") + "".join(marks)
         if column == "words":
             return self._words(card) or None
@@ -96,6 +96,8 @@ class Cells:
             return portal_target_path(card) or ""
         if card.members is not None:
             return f"{len(card.members)} card{'s' if len(card.members) != 1 else ''}"
+        if card.leads_to is not None:
+            return f"→ {card.leads_to}"
         # A file is known by its name, so its path is news only when the card is called differently.
         return card.source_path if card.source_path and card.source_path != short_name(card) else ""
 

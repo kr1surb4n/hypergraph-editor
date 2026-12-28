@@ -1,4 +1,4 @@
-# Changes to real files: rename, move, copy and trash, each with a way back. Nothing here overwrites or erases a file.
+# Changes to real files: rename, move, copy, link and trash, each with a way back. Nothing here overwrites or erases a file.
 
 from __future__ import annotations
 
@@ -102,20 +102,22 @@ def _identity(path: Path) -> tuple[int, int]:
 
 @dataclass
 class FileStep:
-    # One change to a real file. The kind is renamed, moved, trashed or copied.
+    # One change to a real file. The kind is renamed, moved, trashed, copied or linked.
     kind: str
     # The card before and, when the file got another name here, after.
     card: str
     source: Path
     target: Path | None = None
     card_after: str | None = None
+    # What is written in a new Unix link. Its source is what it leads to.
+    text: str = ""
     # Which file the result is, and the trash's note about it.
     _result: tuple[int, int] | None = None
     _info: Path | None = None
 
-    # Name the file when it would have to be unlocked first. A copy leaves it as it is.
+    # Name the file when it would have to be unlocked first. A copy and a link leave it as it is.
     def locked(self, unlocked: set[str]) -> list[str]:
-        return [] if self.kind == "copied" or self.card in unlocked else [self.source.name]
+        return [] if self.kind in ("copied", "linked") or self.card in unlocked else [self.source.name]
 
     # Follow cards whose files were renamed outside.
     def renamed(self, names: dict[str, str]) -> FileStep:
@@ -127,6 +129,9 @@ class FileStep:
             self.target, self._info = _to_trash(self.source)
         elif self.kind == "copied":
             _copy(self.source, self.target)
+        elif self.kind == "linked":
+            # The system itself refuses a taken name.
+            os.symlink(self.text, self.target)
         else:
             rename_without_overwriting(self.source, self.target)
         self._result = _identity(self.target)
@@ -134,8 +139,9 @@ class FileStep:
     # Take the change back, but only when the file is still the one that was changed.
     def undo(self) -> None:
         if not os.path.lexists(self.target) or _identity(self.target) != self._result:
-            raise OSError(errno.ENOENT, f"“{self.source.name}” is not where it was left, so nothing was taken back")
-        if self.kind == "copied":
+            name = self.target.name if self.kind == "linked" else self.source.name
+            raise OSError(errno.ENOENT, f"“{name}” is not where it was left, so nothing was taken back")
+        if self.kind in ("copied", "linked"):
             # The copy may have been worked on meanwhile, so it is not erased either.
             _to_trash(self.target)
             return
@@ -145,6 +151,8 @@ class FileStep:
 
     # Say the change in a few words.
     def words(self) -> str:
+        if self.kind == "linked":
+            return f"linked {str(self.target)!r} to {self.text!r}"
         goal = "" if self.kind == "trashed" else f" → {str(self.target)!r}"
         return f"{self.kind} {str(self.source)!r}{goal}"
 
@@ -168,6 +176,13 @@ def bad_name(name: str) -> str | None:
     if name.startswith("."):
         return "Names that start with a dot are hidden on the canvas, so this is not possible here"
     return None
+
+
+# Say why a Unix link cannot go to another folder, or None when it can.
+def tied_here(name: str, leads_to: str | None) -> str | None:
+    if leads_to is None or os.path.isabs(leads_to):
+        return None
+    return f"“{name}” leads to “{leads_to}”, counted from this folder. Elsewhere it would lead to something else. Make a new link there instead."
 
 
 # Write one line about a change into the canvas folder. A log that cannot be written stops nothing.

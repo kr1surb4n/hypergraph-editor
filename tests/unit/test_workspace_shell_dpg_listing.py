@@ -1,16 +1,17 @@
-"""What a folder shows on the canvas: no sidecar, no links, hidden files marked, no crash."""
+"""What a folder shows on the canvas: no sidecar, links with where they lead, hidden files marked, no crash."""
 
 from workspace_shell_dpg.listing import Entry, list_entries
 
 
-# the listing skips the .canvas sidecar and symlinks, and marks hidden entries.
-def test_listing_skips_sidecar_and_symlinks(tmp_path):
+# the listing skips the .canvas sidecar, marks hidden entries, and lists a link without going through it.
+def test_listing_skips_sidecar_and_lists_links(tmp_path):
     (tmp_path / ".canvas").mkdir()
     (tmp_path / "a.txt").write_text("x")
     (tmp_path / ".hidden").write_text("x")
     (tmp_path / "loop").symlink_to(tmp_path)
     rels = [e.rel_path for e in list_entries(tmp_path)]
-    assert rels == [".hidden", "a.txt"]
+    assert rels == [".hidden", "a.txt", "loop"]
+    assert next(e for e in list_entries(tmp_path) if e.rel_path == "loop") == Entry("loop", True, leads_to=str(tmp_path))
     assert next(e for e in list_entries(tmp_path) if e.rel_path == ".hidden").hidden
 
 
