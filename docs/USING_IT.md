@@ -183,7 +183,11 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 **Classes as UML:** right-click a Python file or a folder, *Show classes as UML*. The diagram follows the code by itself.
 
 - A hollow arrowhead leads to the class that is extended, an open one to a class that an attribute holds.
-- Double-click a class to edit its code alone.
+- Double-click the name of a class to edit its code alone.
+- Double-click an attribute or a method to change its line. Enter saves it into the file. Another name goes to all places that you leave ticked.
+- Right-click a class to add members, rename it, or make a new class.
+- Relate two classes with the word `extends` to write that into the code. *Stop extending* on the arrow takes it out again.
+- *Delete … from the project…* deletes code. It lists what still uses it and asks first.
 - Removing a card changes only this view. *Show all classes again* on the group brings it back.
 
 **In the browser:** right-click a page → *Open in browser*. What you save shows there at once. Only this computer can see it, and only while the canvas is open.

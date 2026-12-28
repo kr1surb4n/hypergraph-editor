@@ -56,6 +56,7 @@
 | ✅ | Edit text files: select, copy, paste, undo, search; unsaved words survive a crash | – | up to 5 MB |
 | ✅ | See HTML, YAML and JSON as nested lists that fold; copy only the chosen rows, with indentation | – | |
 | ✅ | Change, add, move and take out rows of HTML, YAML and JSON; HTML names, attributes and values are suggested | – | |
+| ✅ | Change Python code through its UML diagram: members, names everywhere, bases, new and deleted classes | Double-click a line, or right-click a class | |
 | ✅ | Python classes as a UML diagram that follows the code | Right-click a Python file or folder | |
 | ✅ | Follow a class, id or variable through HTML, CSS and scripts, and rename it everywhere | F12, F2 | |
 | ✅ | One card with pieces of several files; a change shows everywhere | – | |
