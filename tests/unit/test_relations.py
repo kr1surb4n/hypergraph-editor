@@ -347,12 +347,16 @@ def test_a_relation_with_one_end_here_is_listed(below, world):
     link = next(card.placement_id for card in below.scene.cards if card.proxy is not None)
     relate(below, link, "fs:a.txt", label="needs")
     below.enter(world / "sub")
-    assert [card.label for card in below.scene.inherited] == ["explains"]
+    assert [(card.label, len(card.away)) for card in below.scene.inherited] == [("explains", 0), ("needs", 1)]
     entries = {entry.label: entry for entry in below.relation_list()}
     assert "from world" in entries["needs"].sentence(below.folder)
     below.show_relation(entries["explains"], 800, 600)
     assert below.folder == (world / "sub").resolve()
+    # It shows its half as a tag here, and from there the way leads to where it was written.
     below.show_relation(entries["needs"], 800, 600)
+    (tag,) = below.scene.selected_ids()
+    assert below.folder == (world / "sub").resolve() and below.scene.card_by_id(tag).away
+    below.go_home_of(below.scene.card_by_id(tag), 800, 600)
     assert below.folder == world.resolve()
     (chosen,) = below.scene.selected_ids()
     assert below.scene.card_by_id(chosen).label == "needs"

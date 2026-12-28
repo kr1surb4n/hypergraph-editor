@@ -283,6 +283,9 @@ class CanvasInput:
         if clicked is not None:
             select_only(self.session.scene, clicked)
             card = self.session.scene.card_by_id(clicked)
+            # So is the tag of a relation to another canvas.
+            if card.away and self.session.follow_tag(card, *self.session.view):
+                self._followed = self.session.clock()
             # A link is there to be followed.
             if is_canvas_link(card) and self.session.enter_card(card):
                 self._followed = self.session.clock()

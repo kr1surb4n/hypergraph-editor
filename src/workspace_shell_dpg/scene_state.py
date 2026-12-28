@@ -14,7 +14,8 @@ from workspace_shell_dpg.files import FileStep, bad_name, explain, tied_here, wr
 from workspace_shell_dpg.hif import without_directions
 from workspace_shell_dpg.materialize import FolderStep, NotPossible, plan, real_files
 from workspace_shell_dpg.portal_projection import get_portal_projection, is_portal_projection_open, normalized_portal_projection
-from workspace_shell_dpg.relations import relation_size, shown_words
+from workspace_shell_dpg.across import EdgeStep, changed_relation, new_relation
+from workspace_shell_dpg.relations import is_pipe_word, relation_size, shown_words
 from workspace_shell_dpg.flow import PIPE
 from workspace_shell_dpg.scene import (
     ARRIVED,
@@ -76,6 +77,13 @@ def refuse(reason: str) -> CommandResult:
     return CommandResult(ok=False, reason=reason)
 
 
+# Say why a word cannot join things on two canvases, or None when it can.
+def _word_problem(label: str) -> str | None:
+    if not label:
+        return "Say in a word or two how they belong together"
+    return "A pipe needs both its ends on one canvas. Use the other thing here first." if is_pipe_word(label) else None
+
+
 # Read a numeric payload field as a finite float, or None when it is missing or malformed.
 def _number(payload: dict, key: str) -> float | None:
     try:
@@ -121,6 +129,10 @@ def _pour(source: SceneCard, target: SceneCard) -> None:
             setattr(target, item.name, getattr(source, item.name))
 
 
+# What a step can change outside this canvas.
+Edit = SourceEdit | FileStep | FolderStep | TextStep | EdgeStep
+
+
 @dataclass
 class SceneChange:
     # The cards that differ, each as (before, after); None means the card did not exist.
@@ -128,7 +140,7 @@ class SceneChange:
     # The order of all cards before and after.
     order: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
     # What was changed outside this canvas: notes behind links, and real files.
-    edits: tuple[SourceEdit | FileStep | FolderStep | TextStep, ...] = ()
+    edits: tuple[Edit, ...] = ()
 
 
 # Copy a card under the new names of files that were renamed outside.
@@ -157,7 +169,10 @@ class SceneState:
         # The group whose inside is shown while a command runs, or None.
         self._shown_group: str | None = None
         self.folder = folder
-        self._edits: tuple[SourceEdit | FileStep | FolderStep | TextStep, ...] = ()
+        self._edits: tuple[Edit, ...] = ()
+        # What happened outside this canvas since the session last asked: changed relations, and files with other names.
+        self.library_changed = False
+        self.renamed_files: dict[str, str] = {}
 
     # Let a command change data on another canvas only through a link that allows it.
     def can_write_shared_data(self, command: Command) -> bool:
@@ -222,7 +237,9 @@ class SceneState:
     def _replay(self, change: SceneChange, side: int) -> CommandResult:
         # Other canvases first: when an original cannot be put back, nothing here changes either.
         for edit in change.edits if side else reversed(change.edits):
-            if not isinstance(edit, SourceEdit):
+            if isinstance(edit, EdgeStep):
+                reason = self._replay_edge(edit, side)
+            elif not isinstance(edit, SourceEdit):
                 reason = self._replay_file(edit, side)
             else:
                 reason = write_source_note(self.folder, edit, backwards=side == 0)
@@ -269,6 +286,15 @@ class SceneState:
         write_log(self.folder, step.words() if side else f"undone: {step.words()}")
         return None
 
+    # Take a change of a relation between canvases back (0) or make it again (1).
+    def _replay_edge(self, step: EdgeStep, side: int) -> str | None:
+        try:
+            step.do() if side else step.undo()
+        except OSError as error:
+            return explain(error)
+        self.library_changed = True
+        return None
+
     # An unlocked card stays unlocked under its other name.
     def _pass_lock_on(self, step: FileStep | FolderStep | TextStep, side: int) -> None:
         if isinstance(step, FolderStep):
@@ -276,6 +302,8 @@ class SceneState:
             self.scene.unlocked -= {card for card, _source in step.moves}
             return
         old, new = (step.card, step.card_after) if side else (step.card_after, step.card)
+        if None not in (old, new) and old != new:
+            self.renamed_files[old] = new
         if step.card_after is not None and old in self.scene.unlocked:
             self.scene.unlocked.discard(old)
             self.scene.unlocked.add(new)
@@ -306,6 +334,8 @@ class SceneState:
         came = [name for name in found if name not in old]
         self._become(found, (*order, *came))
         self.scene.parked = fresh.parked
+        # Old entries stay, because undo may bring back a relation that needs them.
+        self.scene.far.update(fresh.far)
         self.scene.picked = [renames.get(name, name) for name in self.scene.picked]
         gone = [name for name in before if name not in found]
         # Whatever happened to a file outside, its card has to be unlocked anew.
@@ -331,8 +361,11 @@ class SceneState:
     def _apply_command(self, command: Command) -> bool | CommandResult:
         handler = self._HANDLERS.get(command.name)
         payload = command.payload if isinstance(command.payload, dict) else {}
+        targets = self._targets(payload) or []
+        if any(card.across is not None for card in targets):
+            return self._change_across(command.name, payload, targets)
         # A relation from a folder above has one home, and only there can it be changed.
-        for card in self._targets(payload) or ():
+        for card in targets:
             if card.written_in is not None:
                 return refuse(f"This relation was written in “{Path(card.written_in).name}”. Go there to change it.")
         if handler is None:
@@ -683,6 +716,45 @@ class SceneState:
         self.scene.cards.append(relation)
         relation.x, relation.y = self._room_for_word(relation)
         return True
+
+    # Relate things that lie on different canvases.
+    def _relate_across(self, payload: dict) -> CommandResult:
+        label = " ".join(str(payload.get("label") or "").split())
+        reason = _word_problem(label)
+        if reason is not None:
+            return refuse(reason)
+        try:
+            return self._do_edge_step(new_relation(list(payload["ends"]), label, self.folder))
+        except ValueError as error:
+            return refuse(str(error))
+
+    # Change a relation between canvases in the library that keeps it.
+    def _change_across(self, name: str, payload: dict, cards: list[SceneCard]) -> CommandResult:
+        if name not in ("set_label", "turn_relation", "remove_placements"):
+            return refuse("A relation to another canvas can only be renamed, turned around or removed")
+        if len(cards) > 1:
+            return refuse("Remove a relation to another canvas by itself")
+        card, how = cards[0], {}
+        if name == "set_label":
+            how["label"] = " ".join(str(payload.get("label") or "").split())
+            reason = _word_problem(how["label"])
+            if reason is not None:
+                return refuse(reason)
+        how |= {"turn": name == "turn_relation", "remove": name == "remove_placements"}
+        try:
+            step = changed_relation(Path(card.written_in), card.across, self.folder, **how)
+        except ValueError as error:
+            return refuse(str(error))
+        return refuse("This relation is not there any more") if step is None else self._do_edge_step(step)
+
+    # Change the library, and remember the step.
+    def _do_edge_step(self, step: EdgeStep) -> CommandResult:
+        try:
+            step.do()
+        except OSError as error:
+            return refuse(explain(error))
+        self._edits, self.library_changed = (step,), True
+        return CommandResult(ok=True)
 
     # Find how far the word of a new relation must step aside so that it covers nothing.
     def _room_for_word(self, relation: SceneCard) -> tuple[float, float]:
@@ -1263,6 +1335,7 @@ class SceneState:
         "set_part": _set_part,
         "size_letters": _size_letters,
         "add_relation": _add_relation,
+        "relate_across": _relate_across,
         "add_things": _add_things,
         "catch_lines": _catch_lines,
         "make_own": _make_own,

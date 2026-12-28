@@ -183,5 +183,5 @@ def build_folder_scene(
         result_cards.append(kept)
         used_ids.add(card.placement_id)
 
-    return Scene(cards=result_cards, parked=parked)
+    return Scene(cards=result_cards, parked=parked, far=dict(saved.far))
 

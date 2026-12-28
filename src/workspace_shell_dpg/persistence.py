@@ -11,14 +11,14 @@ from pathlib import Path
 from typing import Any, NamedTuple
 
 from hypergraph_library import Damaged, Library, NotPossible, Thing
-from hypergraph_library.library import edges_in
+from hypergraph_library.library import edges_in, things_in
 from hypergraph_library.rules import in_circles
 from hypergraph_library.store import LIBRARY_NAME, SIDECAR_DIR, keep_copy, locked, read_library, stamp_of, write_text
 from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.names import short_name
 from workspace_shell_dpg.scene import CANVAS_LINK, LEAST_LETTERS, MOST_LETTERS, Scene, SceneCard
 from workspace_shell_dpg.sharing import make_groups_sound
-from workspace_shell_dpg.two_files import APART, WHOLE, put_together, take_apart
+from workspace_shell_dpg.two_files import APART, WHOLE, far_record, put_together, take_apart
 from workspace_shell_dpg.values import filled
 
 # The versioned document name for the shell canvas sidecar.
@@ -391,7 +391,8 @@ def _things_of(document: dict[str, Any], joined: set[str]) -> list[Thing]:
         if card.members is None:
             where = (str(card.proxy["canvas"]), str(card.proxy["element"])) if card.proxy is not None else ()
             found.append(Thing(card.placement_id, card.kind, short_name(filled(scene, card, around)), *where))
-    return found
+    # What lies on other canvases was written down when it was related.
+    return found + [Thing(one["placement_id"], one["kind"], one["name"], one["canvas"], one["element"]) for one in document.get("far", ())]
 
 
 # Keep the canvas file from before relations moved to the library. It is the last one that says everything itself.
@@ -435,6 +436,7 @@ def document_of(folder: Path, data: Scene | ShellCanvasData) -> dict[str, Any]:
     # Split durable portal cards from normal durable cards so portals never enter cards[].
     links = [_link_to_record(card) for card in data.scene.durable_cards() if card.proxy is not None]
     relations = [_relation_to_record(card) for card in data.scene.durable_cards() if card.ends is not None]
+    joined = {end for relation in relations for end in relation["ends"]}
     durable = [card for card in data.scene.durable_cards() if card.proxy is None and card.ends is None]
     groups = [_card_to_dict(card) for card in durable if card.members is not None]
     card_records = [_card_to_dict(card) for card in durable if not _is_portal_card(card) and card.members is None]
@@ -453,6 +455,7 @@ def document_of(folder: Path, data: Scene | ShellCanvasData) -> dict[str, Any]:
         # Records this version could not use go back exactly as they came.
         "proxies": [*links, *data.proxies],
         "relations": [*relations, *data.relations],
+        "far": [far_record(thing) for name, thing in sorted(data.scene.far.items()) if name in joined],
     }
 
 
@@ -503,7 +506,8 @@ def whole_document(folder: Path, saved: Saved, with_library: bool = True) -> Any
         if document.get("edges"):
             raise Damaged(f"{LIBRARY_NAME} is missing")
         return put_together(document, [])
-    return put_together(document, edges_in(read_library(saved.library)))
+    library = read_library(saved.library)
+    return put_together(document, edges_in(library), things_in(library))
 
 
 # Read the whole saved canvas of a folder as one document, or None when nothing is saved.
@@ -513,7 +517,7 @@ def read_document(folder: Path) -> dict[str, Any] | None:
 
 
 # Sections of the document this version understands.
-_SECTIONS = {"version", "canvas", "cards", "portals", "groups", "proxies", "relations"}
+_SECTIONS = {"version", "canvas", "cards", "portals", "groups", "proxies", "relations", "far"}
 
 
 # Refuse NaN and infinity, which are not valid places on a canvas.
@@ -611,6 +615,8 @@ def canvas_from(folder: Path, document: Any) -> ShellCanvasData:
         else:
             scene.cards.append(card)
     unused += _take_out_circles(scene, saved_relations if isinstance(saved_relations, list) else [])
+    # These came from the library a moment ago, so they are whole.
+    scene.far = {one["placement_id"]: Thing(one["placement_id"], one["kind"], one["name"], one["canvas"], one["element"]) for one in document.get("far") or []}
     extra = {key: value for key, value in document.items() if key not in _SECTIONS}
     return ShellCanvasData(canvas=canvas, scene=scene, portals=portals, proxies=proxies, relations=unused, extra=extra)
 

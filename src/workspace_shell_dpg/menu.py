@@ -300,6 +300,11 @@ def relate_command(placement_ids: list[str], label: str) -> Command:
     return _view_command("add_relation", placement_id=f"relation:{uuid.uuid4().hex}", ends=list(placement_ids), label=label)
 
 
+# Say in words how things on different canvases belong together. The first one is the subject.
+def relate_across_command(ends: list[Any], label: str) -> Command:
+    return _view_command("relate_across", ends=list(ends), label=label)
+
+
 # Put an empty group beside a card, in which the lines of the card become cards.
 def catch_lines_command(placement_id: str, group_id: str | None = None, relation_id: str | None = None) -> Command:
     return _view_command(
@@ -846,8 +851,20 @@ def build_relation_menu(card: Any, ends: list[tuple[str, str]], flow: str | None
     def follow(end: str, label: str) -> MenuItem:
         return _entry(f"go_to:{end}", f"Go to {label}", lambda: _request("go_to_card", placement_id=end))
 
-    items = [follow(end, label) for end, label in ends]
-    if card.written_in is not None:
+    # Build the entry that follows a tag to a thing on another canvas.
+    def follow_away(place: int, label: str) -> MenuItem:
+        return _entry(f"go_away:{place}", f"Go to {label}", lambda: _request("go_away", number=place))
+
+    items = [follow(end, label) for end, label in ends] if not card.away else []
+    items += [follow_away(place, shown) for place, (_folder, _element, shown) in enumerate(card.away)]
+    if card.across is not None:
+        # It belongs to all its canvases, so it can be changed from each of them.
+        items += [
+            _entry("rename", "Change the words…", lambda: _request("rename", placement_id=name)),
+            _entry("turn", "Turn around", lambda: turn_relation_command(name)),
+            _entry("remove", "Remove this relation", lambda: remove_command([name])),
+        ]
+    elif card.written_in is not None:
         # A relation from above can only be changed at its home.
         home = card.written_in.rstrip("/").rsplit("/", 1)[-1] or card.written_in
         items.append(
@@ -899,6 +916,7 @@ def build_context_menu(
     gone: list[str] | None = None,
     part: tuple[int, int, str] | None = None,
     editable: bool = False,
+    waiting: str | None = None,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -957,6 +975,8 @@ def build_context_menu(
         if relations:
             open_list = _entry("relations", f"Relations ({relations})…", lambda: _request("relations", placement_id=placement_id))
             action_items.append(open_list)
+        words = f"Relate “{waiting}” with this…" if waiting is not None else "Relate with something on another canvas…"
+        action_items.append(_entry("relate_across", words, lambda: _request("relate_across", placement_id=placement_id)))
         if group is not None:
             leave = lambda: leave_group_command([placement_id])
             action_items.append(_entry("leave_group", f"Take out of “{group}”", leave))
@@ -971,7 +991,9 @@ def build_context_menu(
     # The thing pointed at inside an open portal can be brought here as a link.
     if inside is not None:
         use = _entry("use_here", "Use on this canvas", lambda: _request("use_here", placement_id=inside.placement_id))
-        sections.append(MenuSection(id="inside", label=inside.label or "Inside the portal", items=(use,)))
+        words = f"Relate “{waiting}” with this…" if waiting is not None else "Relate this with something else…"
+        relate = _entry("relate_inside", words, lambda: _request("relate_inside", placement_id=inside.placement_id))
+        sections.append(MenuSection(id="inside", label=inside.label or "Inside the portal", items=(use, relate)))
     # With several cards chosen, what can be done with all of them comes first.
     if selected and len(selected) > 1:
         sections.append(MenuSection(id="selection", label="Selection", items=_selection_items(selected, chosen_groups or [])))

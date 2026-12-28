@@ -170,7 +170,9 @@ def test_relations(ready, world):
     ready.run(relate_command(["o", "g"], "about"))
     assert make(ready).ok, ready.message
     inside = cards_in(world / "Garden")
-    assert [card.ends for card in inside.values() if card.ends] == [(A, "fs:Buy seeds.md")]
+    assert [card.ends for card in inside.values() if card.ends and not card.away] == [(A, "fs:Buy seeds.md")]
+    # What also joins something outside shows its half.
+    assert [(card.label, [shown for _folder, _id, shown in card.away]) for card in inside.values() if card.away] == [("needs", ["world/outside"])]
     here = ready.scene.index()
     needs, about = (next(card for card in here.values() if card.label == word) for word in ("needs", "about"))
     assert about.ends == ("o", "fs:Garden") and needs.ends[0] == "o"

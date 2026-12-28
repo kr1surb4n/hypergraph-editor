@@ -21,7 +21,7 @@ _THING_FIELDS = {"id", "kind", "name", "canvas", "element"}
 _FILE_ID_PREFIX = "fs:"
 
 
-# List the folders above a folder, nearest first, and no further than the home folder.
+# List the folders above a folder, nearest first, up to the home folder. That one is always the last.
 def folders_above(folder: Path) -> list[Path]:
     home, found = Path.home().resolve(), []
     if folder == home:
@@ -29,8 +29,9 @@ def folders_above(folder: Path) -> list[Path]:
     for parent in folder.parents:
         found.append(parent)
         if parent == home:
-            break
-    return found
+            return found
+    # From another disk nothing leads to the home folder, but what has no other place is kept there.
+    return [*found, home]
 
 
 # Read one saved relation or group, or None when this version cannot use it.
@@ -124,11 +125,15 @@ class Library:
     # Give one relation, group or thing by its id, or None.
     def get(self, name: str) -> Edge | Thing | None:
         document = self._read()
-        return next((one for one in (*edges_in(document), *_things_in(document)) if one.id == name), None)
+        return next((one for one in (*edges_in(document), *things_in(document)) if one.id == name), None)
 
     # List all relations and groups of this folder.
     def edges(self) -> list[Edge]:
         return edges_in(self._read())
+
+    # List what the library knows of single things.
+    def things(self) -> list[Thing]:
+        return things_in(self._read())
 
     # ---- the second door: find ----
 
@@ -145,14 +150,14 @@ class Library:
                 continue
         if thing is not None:
             # A link counts as what it leads to.
-            wanted = {(self.folder, thing), self._address({one.id: one for one in _things_in(document)}, thing)}
+            wanted = {(self.folder, thing), self._address({one.id: one for one in things_in(document)}, thing)}
             found = [one for one in found if wanted & set(one.ends)]
         return [one for one in found if label is None or one.label == label]
 
     # Read the relations of a document as sentences.
     def _statements(self, document: dict[str, Any]) -> list[Statement]:
         edges = {edge.id: edge for edge in edges_in(document)}
-        things = {thing.id: thing for thing in _things_in(document)}
+        things = {thing.id: thing for thing in things_in(document)}
         return [
             Statement(
                 edge.id,
@@ -220,7 +225,7 @@ class Watch:
 
 
 # List the usable things of a document.
-def _things_in(document: dict[str, Any]) -> list[Thing]:
+def things_in(document: dict[str, Any]) -> list[Thing]:
     return [thing for thing in map(_thing_from, document.get("things", [])) if thing is not None]
 
 

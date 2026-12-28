@@ -17,6 +17,7 @@ from workspace_shell_dpg.properties import properties_lines_for_card
 from workspace_shell_dpg.relations import WORD_PAD, WORD_SIZE, relation_size, relation_text, seen_box
 from workspace_shell_dpg.rows import HEADER_H, ROW_H, Cells, order, spans
 from workspace_shell_dpg.scene import (
+    clip_line,
     GROUP_PAD,
     FILE_LOOKS,
     GROUP_TITLE_H,
@@ -205,23 +206,6 @@ def overlap(a: Rect, b: Rect) -> Rect | None:
     return (left, top, right, bottom) if right > left and bottom > top else None
 
 
-# Keep the part of a line that lies in a rectangle, or None when no part does.
-def clip_line(line: Rect, clip: Rect) -> Rect | None:
-    x1, y1, x2, y2 = line
-    dx, dy = x2 - x1, y2 - y1
-    # Walk along the line from 0 to 1 and move both ends in at each side of the rectangle.
-    start, end = 0.0, 1.0
-    for step, room in ((-dx, x1 - clip[0]), (dx, clip[2] - x1), (-dy, y1 - clip[1]), (dy, clip[3] - y1)):
-        if step == 0:
-            if room < 0:
-                return None
-        elif step < 0:
-            start = max(start, room / step)
-        else:
-            end = min(end, room / step)
-    return (x1 + start * dx, y1 + start * dy, x1 + end * dx, y1 + end * dy) if start < end else None
-
-
 # Make the box of a picture smaller, so that all of an image of this size fits in its middle. Small ones are not blown up much.
 def fit_picture(picture: Picture, width: float, height: float) -> Picture:
     x1, y1, x2, y2 = picture.x1, picture.y1, picture.x2, picture.y2
@@ -395,7 +379,8 @@ def _relation_color(card: SceneCard) -> Color:
         return PIPE_COLOR if card.written_in is None else PALE_PIPE
     if gone_in(card) and not card.selected:
         return PALE_GONE
-    return SELECTED if card.selected else ARROW if card.written_in is None else PALE_ARROW
+    # What can be changed from here is as bright as what was written here.
+    return SELECTED if card.selected else ARROW if card.written_in is None or card.across else PALE_ARROW
 
 
 # Draw the lines from the word of a relation to everything it joins, with an arrow head at all but the first.
@@ -415,7 +400,8 @@ def _draw_arrows(ops: list, placed: Placed, boxes: dict[str, Rect], view: View, 
         if seen is not None:
             ops.append(Line(*seen, color, thickness))
         inside = view.clip[0] <= x2 <= view.clip[2] and view.clip[1] <= y2 <= view.clip[3]
-        if place > 0 and inside:
+        # On a tag the first card here is the subject only when that is not elsewhere.
+        if (place > 0 or card.subject_away) and inside:
             ops.append(_head(x1, y1, x2, y2, HEAD_LENGTH * max(0.6, min(1.6, view.zoom)), color))
 
 
@@ -428,7 +414,7 @@ def _filter_failed(session: CanvasSession, card: SceneCard, folder: Path) -> boo
 # Draw the word of a relation. It covers the place where the lines meet.
 def _draw_word(ops: list, placed: Placed, view: View, failed: bool = False, passing: Run | None = None) -> None:
     card, color = placed.card, WARN if failed and not placed.card.selected else _relation_color(placed.card)
-    above = card.written_in is not None
+    above = card.written_in is not None and card.across is None
     fill = PALE_WORD_BOX if above else WORD_BOX
     x, y, w, h = seen_box((placed.x, placed.y, placed.w, placed.h), view.zoom)
     left, top, _right, _bottom = view.rect(x, y, 0, 0)

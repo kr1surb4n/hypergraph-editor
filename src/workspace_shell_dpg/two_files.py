@@ -3,11 +3,12 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterable
 from typing import Any
 
-from hypergraph_library import Edge
+from hypergraph_library import Edge, Thing
 from hypergraph_library.model import GROUP, RELATION
+from workspace_shell_dpg.across import FAR
 from workspace_shell_dpg.names import relation_size, shown_words
 
 # The version of a document that holds everything, and of a canvas file that has a library beside it.
@@ -22,10 +23,17 @@ _RELATION_FACTS = {"label", "ends", "kind"}
 _GROUP_FACTS = {"label", "members", "values", "kind"}
 
 
+# Write down a thing on another canvas that a relation of this one joins.
+def far_record(thing: Thing) -> dict[str, Any]:
+    return {"placement_id": thing.id, "kind": thing.kind, "name": thing.name, "canvas": thing.canvas, "element": thing.element}
+
+
 # Take what is joined out of a document. Give back the canvas file and what goes to the library.
 # Relations that cannot be used stay in the canvas file as they came.
 def take_apart(document: dict[str, Any], usable: Callable[[Any], bool]) -> tuple[dict[str, Any], list[Edge]]:
     looks, edges, unused = [], [], []
+    # What lies on other canvases is for the library alone.
+    document = {key: value for key, value in document.items() if key != "far"}
     for record in document["groups"]:
         name, members = record["placement_id"], tuple(record.get("members") or ())
         edges.append(Edge(name, GROUP, record["label"], members, record.get("values")))
@@ -43,7 +51,7 @@ def take_apart(document: dict[str, Any], usable: Callable[[Any], bool]) -> tuple
 
 
 # Put a canvas file and what the library says together into one document.
-def put_together(document: dict[str, Any], edges: list[Edge]) -> dict[str, Any]:
+def put_together(document: dict[str, Any], edges: list[Edge], things: Iterable[Thing] = ()) -> dict[str, Any]:
     looks = document.get("edges") or []
     if not isinstance(looks, list):
         raise ValueError("the places of relations and groups are damaged")
@@ -66,4 +74,4 @@ def put_together(document: dict[str, Any], edges: list[Edge]) -> dict[str, Any]:
     groups += [one for one in own_groups if not isinstance(one, dict) or one.get("placement_id") not in known]
     relations += [one for one in own_relations if not isinstance(one, dict) or one.get("placement_id") not in known]
     whole = {key: value for key, value in document.items() if key != "edges"}
-    return {**whole, "version": WHOLE, "groups": groups, "relations": relations}
+    return {**whole, "version": WHOLE, "groups": groups, "relations": relations, "far": [far_record(one) for one in things if one.id.startswith(FAR)]}

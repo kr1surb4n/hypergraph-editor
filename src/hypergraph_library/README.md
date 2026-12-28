@@ -17,7 +17,7 @@ print(library.find(thing="fs:app.py", above=True)[0].sentence())  # app.py — i
 
 | Door | What it does |
 |---|---|
-| `get(id)`, `edges()` | gives one relation, group or thing, or all relations and groups |
+| `get(id)`, `edges()`, `things()` | gives one relation, group or thing, or all of them |
 | `find(thing, label, above)` | gives relations as sentences, also from the folders above |
 | `change(put, remove, things)` | does everything in one step, or nothing and raises `NotPossible` with the reason |
 | `watch()` | `watch().changed()` says whether somebody wrote the file since the last question |

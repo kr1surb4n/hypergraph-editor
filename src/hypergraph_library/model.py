@@ -54,8 +54,11 @@ class Statement:
     folder: Path
     ends: tuple[Address, ...]
     names: tuple[str, ...]
+    # Say whether it joins things of several folders and is only kept in this one.
+    across: bool = False
 
     # Say the relation in words, and where it was written when that is elsewhere.
     def sentence(self, seen_from: Path | None = None) -> str:
         words = f"{self.names[0]} — {self.label} → {', '.join(self.names[1:])}"
-        return words if seen_from in (None, self.folder) else f"{words}  (from {self.folder.name or self.folder})"
+        # Where a relation between folders is kept says nothing about it.
+        return words if self.across or seen_from in (None, self.folder) else f"{words}  (from {self.folder.name or self.folder})"

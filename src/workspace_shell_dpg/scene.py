@@ -7,6 +7,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import Any
 
+from hypergraph_library import Thing
 from workspace_shell_dpg.graph import arrange
 
 
@@ -77,6 +78,12 @@ class SceneCard:
     ends: tuple[str, ...] | None = None
     # Name the folder above in which this relation was written; None for relations written here.
     written_in: str | None = None
+    # Of a relation that joins things of several canvases: its id in the library of that folder. It can be changed from each.
+    across: str | None = None
+    # The things it joins that are not here, each as (folder, id there, name to show). Such a relation is only a tag.
+    away: tuple[tuple[str, str, str], ...] = ()
+    # Say whether the subject of the relation is one of those.
+    subject_away: bool = False
     # Say whether a group is folded up into one card.
     collapsed: bool = False
     # Say where a linked card gets its data from; None for cards that live here.
@@ -161,8 +168,25 @@ def edge_point(box: tuple[float, float, float, float], x: float, y: float) -> tu
     return (mid_x + (x - mid_x) / reach, mid_y + (y - mid_y) / reach) if reach > 1 else None
 
 
+# Keep the part of a line that lies in a rectangle, or None when no part does.
+def clip_line(line: Box, clip: Box) -> Box | None:
+    x1, y1, x2, y2 = line
+    dx, dy = x2 - x1, y2 - y1
+    # Walk along the line from 0 to 1 and move both ends in at each side of the rectangle.
+    start, end = 0.0, 1.0
+    for step, room in ((-dx, x1 - clip[0]), (dx, clip[2] - x1), (-dy, y1 - clip[1]), (dy, clip[3] - y1)):
+        if step == 0:
+            if room < 0:
+                return None
+        elif step < 0:
+            start = max(start, room / step)
+        else:
+            end = min(end, room / step)
+    return (x1 + start * dx, y1 + start * dy, x1 + end * dx, y1 + end * dy) if start < end else None
+
+
 # Find the natural place for the word of a relation: in the middle of what it joins.
-def _between(boxes: list[tuple[float, float, float, float]]) -> tuple[float, float]:
+def between(boxes: list[tuple[float, float, float, float]]) -> tuple[float, float]:
     points = [(x + w / 2, y + h / 2) for x, y, w, h in boxes]
     if len(boxes) == 2:
         # Between two cards the gap counts, or a big card would swallow the word.
@@ -191,6 +215,8 @@ class Scene:
     parked: list[SceneCard] = field(default_factory=list)
     # Hold relations written in folders above. They are shown here but never saved or changed here.
     inherited: list[SceneCard] = field(default_factory=list)
+    # What relations of this canvas join on other canvases: the entries of the library by their ids.
+    far: dict[str, Thing] = field(default_factory=dict)
     # Remember in which order cards were chosen, because a relation starts at the first one.
     picked: list[str] = field(default_factory=list, repr=False)
     # Name the cards whose real files may be changed. Never saved, so every canvas opens locked.
@@ -284,7 +310,8 @@ class Scene:
                 outer = None if outer is not None and outer.placement_id == self.focus else outer
             if outer is None and card.ends is None:
                 shown[card.placement_id] = card
-        waiting = [card for card in self.everything() if card.ends and not card.hidden]
+        # A tag has only one of its sides here, so outside the canvas it says nothing.
+        waiting = [card for card in self.everything() if card.ends and not card.hidden and not card.away]
         # A relation about a relation has to wait until that one is known to be shown.
         while ready := [card for card in waiting if all(name in shown for name in card.ends)]:
             for card in ready:
@@ -370,7 +397,7 @@ class Scene:
             for name in card.ends
             if name in index
         ]
-        x, y = _between(boxes)
+        x, y = between(boxes)
         dx, dy = dragged or (0.0, 0.0)
         return (x + card.x + dx - card.w / 2, y + card.y + dy - card.h / 2, card.w, card.h)
 

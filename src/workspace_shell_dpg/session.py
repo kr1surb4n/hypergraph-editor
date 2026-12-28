@@ -14,6 +14,7 @@ from workspace_core.commands import Command, CommandResult, CommandScope
 from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
 from workspace_core.representations import set_representation_command
+from workspace_shell_dpg.across import End, begin_waiting, end_waiting, read_waiting, tell
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.folder_scene import build_folder_scene
@@ -21,7 +22,7 @@ from workspace_shell_dpg.hif import NotUsable, export_document, read_document, r
 from workspace_shell_dpg.hittest import select_many, select_only
 from workspace_shell_dpg.materialize import real_files
 from workspace_shell_dpg.arrivals import Arrivals, Told, lines_of
-from workspace_shell_dpg.menu import add_command_command, add_link_command, add_note_command, add_things_command, repeat_command, set_note_text_command, set_part_command, write_text_command
+from workspace_shell_dpg.menu import add_command_command, add_link_command, add_note_command, add_things_command, relate_across_command, relate_command, repeat_command, set_note_text_command, set_part_command, write_text_command
 from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, filter_of, flow_of, is_pipe, pipes_of
 from workspace_shell_dpg.meters import Value, values_in
 from workspace_shell_dpg.monitors import Monitor
@@ -143,6 +144,8 @@ class CanvasSession:
         self.shelf = Shelf()
         # The note that is being written on its card.
         self.writing: NoteEditor | None = None
+        # The things, here or elsewhere, that wait for the other end of a relation.
+        self.waiting: list[End] = read_waiting()
         self._open(Path(folder).resolve())
         self.trail = [Place(self.folder, breadcrumb_label(self.folder))]
 
@@ -357,7 +360,8 @@ class CanvasSession:
         if result.ok:
             self._changed_at = self.clock()
             self.message = ""
-            if self._above:
+            self._catch_up()
+            if self._above or self.scene.far or self.scene.inherited:
                 self._show_inherited()
             self._follow_group()
             self._read_facts()
@@ -373,6 +377,33 @@ class CanvasSession:
         else:
             self.message = result.reason or "That did not work"
         return result
+
+    # Take over what a step did outside this canvas: relations in a library, and files that others know by name.
+    def _catch_up(self) -> None:
+        state = self.dispatcher.state
+        if state.renamed_files:
+            renames, state.renamed_files = state.renamed_files, {}
+            self._tell_others(renames)
+        if state.library_changed:
+            state.library_changed = False
+            # The library that changed may be that of this very canvas.
+            self._watch_own_canvas()
+            self._read_above()
+            self._looks.clear()
+
+    # Read again which relations are written in the folders above.
+    def _read_above(self) -> None:
+        self._above_stamps = self._stamps_above()
+        self._above = statements_above(self.folder)
+
+    # Tell the libraries above what the things of this canvas are called now, when relations there join them.
+    def _tell_others(self, renames: dict[str, str]) -> None:
+        homes = {entry.folder for entry in self._above if entry.across for end in entry.ends if end[0] == self.folder}
+        if not homes:
+            return
+        names = {card.placement_id: short_name(self.shown(card)) for card in self.scene.cards if card.ends is None}
+        if any([tell(home, self.folder, renames, names) for home in homes]):
+            self._read_above()
 
     # Say why something was not done.
     def _refuse(self, reason: str) -> CommandResult:
@@ -398,7 +429,7 @@ class CanvasSession:
         # Two windows side by side should feel like one, so this look comes more often.
         if self.clock() >= self._next_canvas_look:
             self._next_canvas_look = self.clock() + CANVAS_EVERY
-            news.append(self._watch_own_canvas())
+            news += [self._watch_own_canvas(), self._watch_waiting()]
         if self.clock() < self._next_look:
             return any(news)
         started = time.perf_counter()
@@ -445,6 +476,8 @@ class CanvasSession:
         if renames:
             self.history.translate(lambda change: state.renamed_change(change, renames))
         came, gone = state.take_over(fresh, renames)
+        if renames:
+            self._tell_others(renames)
         # Nobody arranged this by hand, so it must not look like a change made here.
         self._agreed, _clashes = merge_documents(before, self._agreed, document_of(self.folder, self._data))
         return came, gone, renames
@@ -484,9 +517,10 @@ class CanvasSession:
         now = self._stamps_above()
         if now == self._above_stamps:
             return False
-        self._above_stamps = now
-        self._above = statements_above(self.folder)
+        self._read_above()
         self._show_inherited()
+        # A canvas seen through a portal may show it too.
+        self._looks.clear()
         return True
 
     # Notice when another window or program writes the canvas that is open here.
@@ -1323,6 +1357,82 @@ class CanvasSession:
         words = [PIPE] * pipes + [word for word in (*used, *COMMON_WORDS) if pipes or not word.strip().startswith(PIPE)]
         return list(dict.fromkeys(words))[:most]
 
+    # ---- relations between canvases ----
+
+    # Describe cards of this canvas, or one seen through a portal, so that they are understood everywhere.
+    # Give None and say why when one cannot be related across canvases.
+    def ends_of(self, names: list[str], inside: tuple[SceneCard, Path] | None = None) -> list[End] | None:
+        cards = [(self.shown(card), self.folder) for card in map(self.scene.find_card, names) if card is not None]
+        cards += [inside] if inside is not None else []
+        if any(card.ends is not None for card, _folder in cards):
+            self.message = "Only things can be related across canvases, not a relation"
+            return None
+        return [End(*address_of(folder, card), card.kind, short_name(card)) for card, folder in cards]
+
+    # Let things wait for the other end, which may be on another canvas or in another window.
+    def wait_for_other(self, ends: list[End]) -> None:
+        # Another window can only find what is on the disk.
+        self.flush()
+        try:
+            begin_waiting(ends)
+        except OSError as error:
+            self.message = f"Other windows cannot be told: {error.strerror or error}"
+        self.waiting, self.message = list(ends), self.message
+
+    # Forget what waits, in all windows.
+    def stop_waiting(self) -> None:
+        self.waiting = []
+        try:
+            end_waiting()
+        except OSError:
+            # It ends by itself after a while.
+            pass
+
+    # Notice what began or ended waiting in another window.
+    def _watch_waiting(self) -> bool:
+        now = read_waiting()
+        changed, self.waiting = now != self.waiting, now
+        if changed and now:
+            # The line at the bottom belongs to the news.
+            self.message = ""
+        return changed
+
+    # Name what waits, for menus and the line at the bottom.
+    def waiting_name(self) -> str | None:
+        return ", ".join(end.name for end in self.waiting) or None
+
+    # Relate what waits with other things. When all of them are on this canvas it is an ordinary relation.
+    def relate_with_waiting(self, ends: list[End], label: str) -> CommandResult:
+        joined = list({end.address: end for end in (*self.waiting, *ends)}.values())
+        if len(joined) < 2:
+            return self._refuse("This is the same thing. Choose another one, here or on another canvas.")
+        here = all(end.folder == self.folder and self.scene.find_card(end.element) is not None for end in joined)
+        if not here:
+            # What other canvases are told about must be on the disk.
+            self.flush()
+        result = self.run(relate_command([end.element for end in joined], label) if here else relate_across_command(joined, label))
+        if result.ok:
+            self.stop_waiting()
+            if not here:
+                home = self.history.next_undo().change.edits[0].home
+                self.message = f"Related. It is kept in “{home.name or home}”. Ctrl+Z takes it back."
+        return result
+
+    # Follow a tag to a thing on another canvas and choose it there. Say whether we went.
+    def follow_tag(self, card: SceneCard, width: float, height: float, number: int = 0) -> bool:
+        folder, element, _shown = card.away[number]
+        return self._go_to_thing(Path(folder), element, width, height)
+
+    # Go to a thing on another canvas and choose it. Say whether we went.
+    def _go_to_thing(self, folder: Path, element: str, width: float, height: float) -> bool:
+        if not self.enter(folder):
+            return False
+        if self.scene.find_card(element) is None:
+            self.message = "The other thing is not on this canvas any more. Remove the relation at its other end if you do not need it."
+        else:
+            self.look_at_card(element, width, height)
+        return True
+
     # Go to the folder in which a relation from above was written.
     def go_home_of(self, card: SceneCard, width: float, height: float) -> None:
         for entry in self._above:
@@ -1334,6 +1444,14 @@ class CanvasSession:
     # Show a relation here, or go to the folder where it was written when it does not show here.
     def show_relation(self, entry: Statement, width: float, height: float) -> None:
         name = entry.relation_id
+        if entry.across:
+            shown = inherited_id(entry)
+            if self.scene.find_card(shown) is not None:
+                self.look_at_card(shown, width, height)
+            else:
+                # None of its things is here, so go to the first one.
+                self._go_to_thing(*entry.ends[0], width, height)
+            return
         if entry.folder != self.folder:
             above = inherited_id(entry)
             if self.scene.find_card(above) is not None:
@@ -1413,6 +1531,8 @@ class CanvasSession:
             self.message = f"Not saved: {error.strerror or error}"
             return
         self._agreed = document_of(self.folder, self._data)
+        # A note that got new words has another name now.
+        self._tell_others({})
         if kept is not None:
             self.message = f"Another version of this canvas was on disk. It is kept as {kept.name}"
 

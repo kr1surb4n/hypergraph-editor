@@ -12,6 +12,7 @@ import dearpygui.dearpygui as dpg
 
 from workspace_core.commands import Command
 from workspace_core.representations import ActionDescriptor
+from workspace_shell_dpg.across import End
 from workspace_shell_dpg.dialogs_dpg import Dialogs
 from workspace_shell_dpg.drawing import draw_band, draw_canvas
 from workspace_shell_dpg.entry import resolve_folder
@@ -54,7 +55,7 @@ from workspace_shell_dpg.navigation import breadcrumb_label, name_of_target, res
 from workspace_shell_dpg.note_editor import NoteEditor
 from workspace_shell_dpg.painter_dpg import Painter
 from workspace_shell_dpg.persistence import load_shell_canvas
-from workspace_shell_dpg.relations import short_name
+from workspace_shell_dpg.relations import is_pipe_word, short_name
 from workspace_shell_dpg.scene import Scene, SceneCard, has_arrived, portal_target_display_text, portal_target_path
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.scene_state import ARRIVED_REASON
@@ -279,6 +280,9 @@ class ShellWindow:
             self.dialogs.close_dialog()
             if self.editor is not None:
                 return
+            if session.waiting:
+                session.stop_waiting()
+                session.message = "Nothing waits to be related any more"
             self.act(lambda: (self.pointer.cancel(), select_only(session.scene, None)))
             return
         if key in (dpg.mvKey_Return, dpg.mvKey_NumPadEnter) and self.dialogs.enter():
@@ -534,6 +538,7 @@ class ShellWindow:
                 part=session.part_of(request.card),
                 editable=session.can_edit(request.card),
                 gone=session.gone_things(request.card) if request.card.members is not None else None,
+                waiting=session.waiting_name(),
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 
@@ -575,6 +580,9 @@ class ShellWindow:
             "ask_values": lambda: self.ask_values(card),
             "ask_make_folder": lambda: self.ask_make_folder(card),
             "relate": self.ask_relation,
+            "relate_across": lambda: self.ask_across(self.session.ends_of(self.session.scene.selected_ids() or [card.placement_id])),
+            "relate_inside": lambda: self.ask_across(self.session.ends_of([], (asked.inside, asked.inside_folder))),
+            "go_away": lambda: self.session.follow_tag(card, *self.canvas_size(), command.payload["number"]),
             "relations": lambda: self.list_relations(card),
             "go_to_card": lambda: self.session.look_at_card(command.payload["placement_id"], *self.canvas_size()),
             "go_to_home": lambda: self.session.go_home_of(card, *self.canvas_size()),
@@ -928,8 +936,12 @@ class ShellWindow:
     def ask_relation(self) -> None:
         session = self.session
         chosen = session.scene.selected_ids()
-        if len(chosen) < 2:
-            session.message = "Choose two or more cards first: click one, then Ctrl+click the others"
+        if not chosen:
+            session.message = "Choose the other thing first, then press R" if session.waiting else "Choose a card first. Ctrl+click adds others."
+            return
+        # One card alone waits for something on another canvas.
+        if session.waiting or len(chosen) == 1:
+            self.ask_across(session.ends_of(chosen))
             return
         names = [short_name(session.scene.card_by_id(name)) for name in chosen]
         self.dialogs.ask_text(
@@ -937,6 +949,27 @@ class ShellWindow:
             "",
             lambda text: self.act(lambda: session.run(relate_command(chosen, text))),
             suggestions=session.words_to_offer(chosen),
+        )
+
+    # Let things wait for the other end of a relation, or join them with what waits and ask for the word.
+    def ask_across(self, ends: list[End] | None) -> None:
+        session = self.session
+        if not ends:
+            return
+        if not session.waiting:
+            session.wait_for_other(ends)
+            return
+        others = [end for end in ends if end.address not in {one.address for one in session.waiting}]
+        if not others:
+            session.message = "This one waits already. Choose the other thing, here or on another canvas, and press R."
+            return
+        # Tell apart what is elsewhere.
+        name = lambda end: end.name if end.folder == session.folder else f"{end.folder.name}/{end.name}"
+        self.dialogs.ask_text(
+            f"{', '.join(map(name, session.waiting))}  —  … ?  →  {', '.join(map(name, others))}",
+            "",
+            lambda text: self.act(lambda: session.relate_with_waiting(ends, text)),
+            suggestions=[word for word in session.words_to_offer() if not is_pipe_word(word)],
         )
 
     # Search all cards by name, and notes by their words too.
@@ -1006,7 +1039,7 @@ class ShellWindow:
     # Ask for a new name.
     def ask_name(self, card: SceneCard) -> None:
         # Say no before anything is typed, not after.
-        if card.written_in is not None:
+        if card.written_in is not None and card.across is None:
             self.session.message = f"This relation was written in “{Path(card.written_in).name}”. Go there to change it."
             return
         if has_arrived(card):
@@ -1078,6 +1111,8 @@ class ShellWindow:
             return self.editor.status() + note
         if session.message:
             return session.message
+        if session.waiting:
+            return f"“{session.waiting_name()}” waits to be related. Go to the other thing, click it and press R. Esc stops."
         shown, selected = session.scene.layout(), session.scene.selected_ids()
         joins = sum(1 for placed in shown if placed.card.ends is not None)
         count = len(shown) - joins
