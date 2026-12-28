@@ -109,7 +109,7 @@ Approved by the user on 2026-12-28. Why and how: `design/2026-12-28-perspectives
 |---|---|
 | 47 ✅ 2026-12-28 | analyse your hypergraph with HyperNetX and XGI, in plain words |
 | 48 ✅ 2026-12-28 | keep big hypergraphs in a database, SQLite first |
-| 49 | fly through the whole hypergraph in 3D |
+| 49 ✅ 2026-12-28 | fly through the whole hypergraph in 3D |
 | 50 | build your own application: a small Python library with examples and a tutorial, and the four doors open to other languages |
 
 ## How every step is done

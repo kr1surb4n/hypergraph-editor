@@ -195,6 +195,13 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 - The arrows "tests", "sets up" and "describes" follow the words in the files.
 - Choose it again to add what is new. For a file, the message names what no test uses.
 
+**Everything in 3D:** press `3`, or the button *3D*. You see all relations of this canvas and of the folders below.
+
+- Drag to turn, use the wheel to come nearer, and W A S D or the arrow keys to fly. Q and E go down and up. The middle button pushes everything sideways.
+- Click a thing: all that is joined with it stays bright. Double-click it, or press Enter, to go to its canvas.
+- Ctrl+F finds a thing and flies there. Home shows everything. F5 looks for changes.
+- Esc leads back to the canvas.
+
 **Very many relations:** from 2000 relations on, the canvas menu has *Keep the relations in a database*. Everything works as before, but changes and questions stay fast.
 
 - The old text file stays in `.canvas` under another name.
