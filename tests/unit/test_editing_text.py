@@ -440,7 +440,7 @@ def test_a_full_disk(session, world, monkeypatch):
     def full(*_args):
         raise OSError(28, "No space left on device")
 
-    monkeypatch.setattr("workspace_shell_dpg.text_files.os.fsync", full)
+    monkeypatch.setattr("hypergraph_library.texts.os.fsync", full)
     assert session.save_text(editor) == "failed" and "No space" in session.message
     assert (world / "a.txt").read_text() == "alpha" and editor.buffer.changed and [p.name for p in world.glob(".*")] in ([], [".canvas"])
 
