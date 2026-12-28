@@ -7,7 +7,7 @@ import errno
 import os
 import shutil
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from urllib.parse import quote
 
@@ -112,6 +112,14 @@ class FileStep:
     # Which file the result is, and the trash's note about it.
     _result: tuple[int, int] | None = None
     _info: Path | None = None
+
+    # Name the file when it would have to be unlocked first. A copy leaves it as it is.
+    def locked(self, unlocked: set[str]) -> list[str]:
+        return [] if self.kind == "copied" or self.card in unlocked else [self.source.name]
+
+    # Follow cards whose files were renamed outside.
+    def renamed(self, names: dict[str, str]) -> FileStep:
+        return replace(self, card=names.get(self.card, self.card), card_after=names.get(self.card_after, self.card_after))
 
     # Make the change.
     def do(self) -> None:

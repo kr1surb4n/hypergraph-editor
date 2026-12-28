@@ -16,6 +16,7 @@ from workspace_shell_dpg.dialogs_dpg import Dialogs
 from workspace_shell_dpg.drawing import draw_band, draw_canvas
 from workspace_shell_dpg.entry import resolve_folder
 from workspace_shell_dpg.folder_scene import build_folder_scene
+from workspace_shell_dpg.files import bad_name
 from workspace_shell_dpg.hittest import select_only
 from workspace_shell_dpg.interaction import CanvasInput, Request
 from workspace_shell_dpg.menu import (
@@ -27,6 +28,7 @@ from workspace_shell_dpg.menu import (
     label_command,
     leave_group_command,
     level_command,
+    make_folder_command,
     move_file_command,
     relate_command,
     remove_command,
@@ -302,6 +304,7 @@ class ShellWindow:
             "ask_repeat": lambda: self.ask_repeat(card),
             "whole_output": lambda: self.show_output(card),
             "ask_values": lambda: self.ask_values(card),
+            "ask_make_folder": lambda: self.ask_make_folder(card),
             "relate": self.ask_relation,
             "relations": lambda: self.list_relations(card),
             "go_to_card": lambda: self.session.look_at_card(command.payload["placement_id"], *self.canvas_size()),
@@ -460,6 +463,30 @@ class ShellWindow:
             self.session.message = "There is no output yet" if run is None or run.running else "It said nothing"
             return
         self.dialogs.show_list(f"{card.source_path} · {run.status}", run.lines[-1000:], lambda _number: None)
+
+    # Ask how the folder should be called that a group turns into.
+    def ask_make_folder(self, card: SceneCard) -> None:
+        session, name = self.session, card.placement_id
+        # Say what is locked before anything is typed, not after.
+        reason = session.dispatcher.state.file_lock_reason(make_folder_command(name, ""))
+        if reason is not None:
+            session.message = reason
+            return
+
+        # Say what is wrong with a name, or None.
+        def problem_with(text: str) -> str | None:
+            wanted = text.strip()
+            taken = not bad_name(wanted) and os.path.lexists(session.folder / wanted)
+            return f"There is already something called “{wanted}”" if taken else bad_name(wanted)
+
+        self.dialogs.ask_text(
+            f"Turn “{card.label}” into a real folder called",
+            card.label,
+            lambda text, as_files: self.act(lambda: session.run(make_folder_command(name, text, as_files))),
+            problem_with=problem_with,
+            box=("Notes become text files", True),
+            yes="Make folder",
+        )
 
     # Ask for the values of a group, one per line.
     def ask_values(self, card: SceneCard) -> None:

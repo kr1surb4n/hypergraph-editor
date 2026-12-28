@@ -19,6 +19,7 @@ from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.folder_scene import build_folder_scene
 from workspace_shell_dpg.hif import NotUsable, export_document, read_document, read_text, write_new_file
 from workspace_shell_dpg.hittest import select_many, select_only
+from workspace_shell_dpg.materialize import real_files
 from workspace_shell_dpg.menu import add_link_command, add_note_command, add_things_command, repeat_command, set_note_text_command
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
 from workspace_shell_dpg.persistence import CanvasFile, canvas_from, document_of, read_canvas
@@ -269,14 +270,21 @@ class CanvasSession:
     def _change_file(self, command: Command) -> CommandResult:
         card = self.scene.find_card(command.payload.get("placement_id"))
         name = card.source_path if card is not None else None
-        path = self.folder / name if name else None
+        making = command.name == "make_folder" and card is not None
+        cards = real_files(self.scene, card.placement_id) if making else [card] if name else []
+        changed = [self.folder / one.source_path for one in cards]
+        # Without its card a running script could not be stopped any more.
+        busy = [one.label for one in cards if self.is_script(one) and self.script_state(one) == "running"]
+        if command.name != "copy_file" and busy:
+            return self._refuse(f"“{busy[0]}” is running. Stop it first, then its file can be changed.")
         # A folder we came through is the way back, so it must not move away.
-        if command.name != "copy_file" and path and any(path in (p.folder, *p.folder.parents) for p in self.trail):
+        if command.name != "copy_file" and any(path in (p.folder, *p.folder.parents) for p in self.trail for path in changed):
             return self._refuse("The trail at the top leads through this folder, so it cannot be changed now")
         result = self._after(self.dispatcher.dispatch(command), files_may_differ=True)
         if result.ok:
             self.flush()
-            done = {"rename_file": "Renamed", "move_file": "Moved", "trash_file": "In the trash:", "copy_file": "Copied"}
+            done = {"rename_file": "Renamed", "move_file": "Moved", "trash_file": "In the trash:", "copy_file": "Copied", "make_folder": "Made the folder"}
+            name = str(command.payload["name"]).strip() if making else name
             self.message = self.message or f"{done[command.name]} “{name}”. Ctrl+Z takes it back."
         return result
 

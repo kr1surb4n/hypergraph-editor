@@ -305,6 +305,11 @@ def copy_file_command(placement_id: str, target: str) -> Command:
     return _file_command("copy_file", placement_id=placement_id, target=target)
 
 
+# Turn a group into a real folder. Real files in it move along, so each of them must be unlocked.
+def make_folder_command(placement_id: str, name: str, notes_as_files: bool = True) -> Command:
+    return _file_command("make_folder", placement_id=placement_id, name=name, notes_as_files=notes_as_files)
+
+
 # Fold a group up, or open it.
 def collapse_command(placement_id: str, collapsed: bool) -> Command:
     return _view_command("set_collapsed", placement_id=placement_id, collapsed=collapsed)
@@ -557,6 +562,8 @@ def _kind_items(card: Any, placement_id: str) -> list[MenuItem]:
         )
         items.append(_entry("ungroup", "Ungroup", lambda: ungroup_command(placement_id)))
         items.append(_entry("ask_values", "Values…", lambda: _request("ask_values", placement_id=placement_id)))
+        make = lambda: _request("ask_make_folder", placement_id=placement_id)
+        items.append(_entry("ask_make_folder", "Turn into a folder…", make))
     if kind in ("group", "portal"):
         items.append(_entry("rename", "Rename…", lambda: _request("rename", placement_id=placement_id)))
     return items
@@ -755,7 +762,7 @@ def build_relation_menu(card: Any, ends: list[tuple[str, str]]) -> MenuModel:
 # Menu entries that belong to the canvas and do not work in the graph.
 _CANVAS_ENTRIES = {
     "level", "group", "ungroup", "collapse", "leave_group", "join_group", "real_copy",
-    "open_as_portal", "open_portal_projection", "close_portal_projection",
+    "open_as_portal", "open_portal_projection", "close_portal_projection", "ask_make_folder",
 }
 
 # The same for a list and a table, where groups can be made and taken apart.

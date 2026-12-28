@@ -15,6 +15,7 @@ DIALOG = "popup_dialog"
 FILE_PICKER = "popup_file_picker"
 ANSWER = "popup_answer"
 PROBLEM = "popup_problem"
+BOX = "popup_box"
 
 
 # Widths of a menu and of the step its sub-entries are moved in.
@@ -131,13 +132,14 @@ class Dialogs:
         self,
         title: str,
         initial: str,
-        accept: Callable[[str], None],
+        accept: Callable[..., None],
         multiline: bool = False,
         browse_from: Path | None = None,
         browsed: Callable[[str], str] | None = None,
         suggestions: list[str] | None = None,
         yes: str = "Save",
         problem_with: Callable[[str], str | None] | None = None,
+        box: tuple[str, bool] | None = None,
     ) -> None:
         self.close_dialog()
 
@@ -153,9 +155,13 @@ class Dialogs:
             problem = problem_with(text) if problem_with is not None else None
             if problem is not None:
                 dpg.configure_item(PROBLEM, default_value=problem, show=True)
+                # Enter leaves the field, so go back into it.
+                dpg.focus_item(ANSWER)
                 return
+            # With a box to tick, the answer has two parts.
+            answer = (text,) if box is None else (text, dpg.get_value(BOX))
             self.close_dialog()
-            accept(text)
+            accept(*answer)
 
         # Open a folder picker that fills in the answer.
         def browse() -> None:
@@ -178,10 +184,12 @@ class Dialogs:
                 height=400,
             )
 
-        width, height = (460, 340) if multiline else (520, 110 + 27 * len(suggestions or ()))
+        width, height = (460, 340) if multiline else (520, 110 + 27 * len(suggestions or ()) + (60 if box else 0))
         with dpg.window(tag=DIALOG, label=title, modal=True, no_close=True, no_collapse=True, width=width, height=height, pos=self._place(width, height)):
             options = {"multiline": True, "height": 230} if multiline else {"on_enter": True, "callback": save}
             dpg.add_input_text(tag=ANSWER, default_value=initial, width=-1, **options)
+            if box is not None:
+                dpg.add_checkbox(label=box[0], default_value=box[1], tag=BOX)
             dpg.add_text("", tag=PROBLEM, show=False, wrap=width - 20, color=(240, 170, 120))
             with dpg.group(horizontal=True):
                 dpg.add_button(label=yes, callback=save)

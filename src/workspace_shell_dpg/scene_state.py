@@ -5,13 +5,14 @@ from __future__ import annotations
 import copy
 import math
 import os
-from dataclasses import dataclass, field, fields, replace
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
 from workspace_core.commands import Command, CommandResult
 from workspace_shell_dpg.files import FileStep, bad_name, explain, write_log
 from workspace_shell_dpg.hif import without_directions
+from workspace_shell_dpg.materialize import FolderStep, NotPossible, plan, real_files
 from workspace_shell_dpg.portal_projection import normalized_portal_projection
 from workspace_shell_dpg.relations import relation_size, shown_words
 from workspace_shell_dpg.scene import STUB_PORTAL_TARGET, Scene, SceneCard
@@ -41,7 +42,7 @@ FOLDED_H = 80.0
 # What makes no sense in the graph: levels, sizes, groups, and new cards that would not be seen there.
 CANVAS_ONLY = {
     "resize_placement", "change_level", "group_placements", "leave_group", "join_group", "set_collapsed", "ungroup",
-    "set_portal_projection", "add_note", "add_portal", "add_link",
+    "set_portal_projection", "add_note", "add_portal", "add_link", "make_folder",
 }
 
 # What makes no sense in a list or a table.
@@ -105,7 +106,7 @@ class SceneChange:
     # The order of all cards before and after.
     order: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
     # What was changed outside this canvas: notes behind links, and real files.
-    edits: tuple[SourceEdit | FileStep, ...] = ()
+    edits: tuple[SourceEdit | FileStep | FolderStep, ...] = ()
 
 
 # Copy a card under the new names of files that were renamed outside.
@@ -134,7 +135,7 @@ class SceneState:
         # The group whose inside is shown while a command runs, or None.
         self._shown_group: str | None = None
         self.folder = folder
-        self._edits: tuple[SourceEdit | FileStep, ...] = ()
+        self._edits: tuple[SourceEdit | FileStep | FolderStep, ...] = ()
 
     # Let a command change data on another canvas only through a link that allows it.
     def can_write_shared_data(self, command: Command) -> bool:
@@ -146,6 +147,13 @@ class SceneState:
     def file_lock_reason(self, command: Command) -> str | None:
         payload = command.payload if isinstance(command.payload, dict) else {}
         card = self._target(payload)
+        if command.name == "make_folder" and card is not None:
+            # Files move along only when each of them was unlocked.
+            locked = [one.label for one in real_files(self.scene, card.placement_id) if one.placement_id not in self.scene.unlocked]
+            if not locked:
+                return None
+            more = f" and {len(locked) - 5} more" if len(locked) > 5 else ""
+            return f"Real files in this group are locked: {', '.join(locked[:5])}{more}. Unlock each one to move it along, or take it out of the group."
         # Copying leaves the file as it is. What does not exist is refused later, with its own reason.
         if command.name == "copy_file" or card is None or card.placement_id in self.scene.unlocked:
             return None
@@ -192,7 +200,7 @@ class SceneState:
     def _replay(self, change: SceneChange, side: int) -> CommandResult:
         # Other canvases first: when an original cannot be put back, nothing here changes either.
         for edit in change.edits if side else reversed(change.edits):
-            if isinstance(edit, FileStep):
+            if not isinstance(edit, SourceEdit):
                 reason = self._replay_file(edit, side)
             else:
                 reason = write_source_note(self.folder, edit, backwards=side == 0)
@@ -223,9 +231,10 @@ class SceneState:
         return CommandResult(ok=True)
 
     # Take a file change back (0) or make it again (1). Give back the reason when it was not done.
-    def _replay_file(self, step: FileStep, side: int) -> str | None:
-        if side and step.kind != "copied" and step.card not in self.scene.unlocked:
-            return f"“{step.source.name}” is locked again. Unlock it first."
+    def _replay_file(self, step: FileStep | FolderStep, side: int) -> str | None:
+        locked = step.locked(self.scene.unlocked) if side else []
+        if locked:
+            return f"“{', '.join(locked)}” is locked again. Unlock it first."
         try:
             step.do() if side else step.undo()
         except OSError as error:
@@ -235,7 +244,11 @@ class SceneState:
         return None
 
     # An unlocked card stays unlocked under its other name.
-    def _pass_lock_on(self, step: FileStep, side: int) -> None:
+    def _pass_lock_on(self, step: FileStep | FolderStep, side: int) -> None:
+        if isinstance(step, FolderStep):
+            # What moved into a new folder is locked again, there and when it comes back.
+            self.scene.unlocked -= {card for card, _source in step.moves}
+            return
         old, new = (step.card, step.card_after) if side else (step.card_after, step.card)
         if step.card_after is not None and old in self.scene.unlocked:
             self.scene.unlocked.discard(old)
@@ -281,9 +294,7 @@ class SceneState:
         }
         order = tuple(tuple(names.get(name, name) for name in side) for side in change.order)
         edits = tuple(
-            replace(edit, card=names.get(edit.card, edit.card), card_after=names.get(edit.card_after, edit.card_after))
-            if isinstance(edit, FileStep)
-            else edit
+            edit if isinstance(edit, SourceEdit) else edit.renamed(names)
             for edit in change.edits
         )
         return SceneChange(cards, order, edits)
@@ -904,7 +915,7 @@ class SceneState:
         return card, path
 
     # Change the file last, after the cards: when it fails, the dispatcher puts the cards back.
-    def _do_file_step(self, step: FileStep) -> CommandResult:
+    def _do_file_step(self, step: FileStep | FolderStep) -> CommandResult:
         if step.target is not None and os.path.lexists(step.target):
             return refuse(f"There is already something called “{step.target.name}”. Nothing was changed.")
         try:
@@ -997,6 +1008,28 @@ class SceneState:
             )
         return self._do_file_step(FileStep("copied", card.placement_id, source, target))
 
+    # Turn a group into a real folder with everything that is in it.
+    def _make_folder(self, payload: dict) -> bool | CommandResult:
+        group, name = self._target(payload, "group"), str(payload.get("name") or "").strip()
+        if group is None or self.folder is None:
+            return False
+        reason = bad_name(name)
+        if reason is not None:
+            return refuse(reason)
+        folder = Path(self.folder)
+        if os.path.lexists(folder / name) or not self._is_free(f"{FILE_ID_PREFIX}{name}"):
+            return refuse(f"There is already something called “{name}”. Nothing was changed.")
+        # Folders that move along take the paths of links and portals with them.
+        for card in real_files(self.scene, group.placement_id):
+            if card.kind == "folder":
+                self._follow_folder(card.source_path, os.path.join(name, card.source_path))
+        try:
+            step, here = plan(self.scene, folder, group, name, bool(payload.get("notes_as_files", True)))
+        except NotPossible as reason:
+            return refuse(str(reason))
+        self.scene.cards[:] = here
+        return self._do_file_step(step)
+
     # Let portals and links on this canvas follow a folder to its new path.
     def _follow_folder(self, old: str, new: str) -> None:
         # Give the new form of a path that lies in the folder, or None for all others.
@@ -1045,4 +1078,5 @@ class SceneState:
         "move_file": _move_file,
         "trash_file": _trash_file,
         "copy_file": _copy_file,
+        "make_folder": _make_folder,
     }
