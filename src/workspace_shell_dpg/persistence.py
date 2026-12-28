@@ -484,7 +484,9 @@ def _bytes_of(path: Path) -> bytes | None:
 def _library_bytes(folder: Path) -> bytes | None:
     path = library_path(Path(folder))
     if path.name != DATABASE_NAME:
-        return _bytes_of(path)
+        content = _bytes_of(path)
+        # It may just have moved into a database.
+        return content if content is not None or library_path(Path(folder)) == path else _library_bytes(folder)
     try:
         return text_of(Library(folder).read()).encode("utf-8")
     except (Damaged, ValueError):

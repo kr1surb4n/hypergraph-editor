@@ -158,17 +158,21 @@ class Library:
 
     # Ask the database when there is one, else read the text file.
     def _ask(self, question: Callable[[Database], dict[str, Any]]) -> dict[str, Any]:
-        database = self._database()
-        if database is not None:
+        path = self.path
+        if path.name == DATABASE_NAME:
             try:
-                return question(database)
+                return question(Database(path))
             except Damaged:
-                # Somebody may have gone back to a text file at this very moment.
-                if database.path.exists():
+                if path.exists():
                     raise
+                # It went back to a text file at this very moment.
+                return self._ask(question)
         try:
-            content = (self.folder / SIDECAR_DIR / LIBRARY_NAME).read_bytes()
+            content = path.read_bytes()
         except (FileNotFoundError, NotADirectoryError):
+            # It may just have moved into a database. The new file is always there before the old one goes.
+            if self.path != path:
+                return self._ask(question)
             return {"version": VERSION, "edges": [], "things": []}
         except OSError as error:
             raise Damaged(f"{LIBRARY_NAME} cannot be opened: {error.strerror or error}") from error
@@ -265,12 +269,15 @@ class Library:
             raise NotPossible("A kind of relation needs its word")
         if not any((put, remove, things, kinds, dropped)):
             return
+        sidecar = self.folder / SIDECAR_DIR
         # Nothing has to be made only to take something out of it.
-        if not put and not kinds and not self.path.exists():
+        if not put and not kinds and not sidecar.is_dir():
             return
-        self.path.parent.mkdir(parents=True, exist_ok=True)
+        sidecar.mkdir(parents=True, exist_ok=True)
         # Nobody else can write between reading and writing.
-        with locked(self.path.parent):
+        with locked(sidecar):
+            if not put and not kinds and not self.path.exists():
+                return
             database = self._database()
             if database is not None:
                 self._change_database(database, put, remove, things, kinds, dropped)

@@ -204,3 +204,50 @@ def test_command(tmp_path):
     done = subprocess.run([sys.executable, "-m", "hypergraph_library", "store", "database", "sub"], cwd=tmp_path, env={"PYTHONPATH": source}, capture_output=True, text=True)
     assert done.returncode == 0 and "1 relation" in done.stdout and "database" in done.stdout, done.stderr
     assert (tmp_path / "sub/.canvas/hypergraph.db").exists() and list(whole_of(tmp_path).edges) == ["sub//r"]
+
+
+# Should the library move at the very moment between looking for it and reading it, nobody sees an empty one.
+@pytest.mark.parametrize("to", ["database", "text"])
+def test_moving_at_the_worst_moment(tmp_path, monkeypatch, to):
+    from hypergraph_library import store
+    from workspace_shell_dpg import persistence
+
+    library = Library(tmp_path)
+    library.change(put=[Edge("r", "relation", "x", ("a", "b"))])
+    if to == "text":
+        library.keep_in("database")
+    real, moved = store.library_path, []
+
+    # Say where the library is, and move it right after that.
+    def then_move(folder):
+        found = real(folder)
+        if not moved:
+            moved.append(True)
+            Library(tmp_path).keep_in(to)
+        return found
+
+    for read in (lambda: len(library.edges()), lambda: persistence.read_saved(tmp_path).library.count(b'"relation"')):
+        moved.clear()
+        monkeypatch.setattr("hypergraph_library.library.library_path", then_move)
+        monkeypatch.setattr(persistence, "library_path", then_move)
+        assert read() == 1 and moved
+        monkeypatch.undo()
+        library.keep_in("text" if to == "database" else "database")
+
+
+# No change is skipped or lost while another program moves the library back and forth.
+def test_changing_while_moving(tmp_path):
+    library = Library(tmp_path)
+    library.change(put=[Edge("stays", "relation", "x", ("a", "b"))])
+    code = "import sys; from hypergraph_library import Library; l = Library(sys.argv[1])\nwhile True: l.keep_in('database'); l.keep_in('text')"
+    mover = subprocess.Popen([sys.executable, "-c", code, str(tmp_path)], env={"PYTHONPATH": sys.modules["hypergraph_library"].__path__[0] + "/.."})
+    try:
+        for number in range(150):
+            library.change(put=[Edge("r", "relation", "x", ("a", f"n{number}"))])
+            assert {edge.id for edge in library.edges()} == {"stays", "r"}
+            library.change(remove=["r"])
+            assert {edge.id for edge in library.edges()} == {"stays"}
+        assert mover.poll() is None
+    finally:
+        mover.kill()
+        mover.wait()
