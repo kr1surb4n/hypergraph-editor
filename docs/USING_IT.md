@@ -151,7 +151,23 @@ HTML, YAML and JSON files also open as rows that fold: right-click the card → 
 | Ctrl+C | copies what is coloured, moved to the left edge |
 | Ctrl+A, Ctrl+F | chooses everything, searches in the rows |
 
-Right-click → *Only this row* leaves out what is in it. The list itself changes nothing yet. When the row around a chosen row is left out, the chosen one moves out by that much.
+Right-click → *Only this row* leaves out what is in it. When the row around a chosen row is left out, the chosen one moves out by that much.
+
+The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z takes each step back.
+
+| Do this | What happens |
+|---|---|
+| Enter | type in the row; Enter keeps it, Esc does not |
+| Ctrl+Enter, Ctrl+Shift+Enter | a new row below, or inside |
+| Alt+↑ ↓ | moves the chosen rows up or down |
+| Alt+→ ← | moves them into the row above, or out |
+| pull chosen rows with the mouse | a line or a frame shows where they go |
+| Delete, Ctrl+X, Ctrl+V | takes out, cuts, puts in below |
+
+- **HTML:** type the tag as in the file, `<li class="big">Home`; the closing tag follows by itself. Suggestions stand below: Tab takes the marked one, ↑ ↓ mark another.
+- **JSON:** `name: shop` is enough, the quotes are added.
+- What would break the file is refused, with the reason in the line at the bottom.
+- CSS and JavaScript inside a page, and rows of several lines, are changed as text.
 
 ## Scripts
 

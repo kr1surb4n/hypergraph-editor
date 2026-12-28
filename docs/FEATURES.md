@@ -54,7 +54,8 @@
 | ✅ | Choose the look per card with a right-click | – | |
 | 🟡 | Add a new look without changing the core | – | works in code; no plug-in folder, no settings per look |
 | ✅ | Edit text files: select, copy, paste, undo, search; unsaved words survive a crash | – | up to 5 MB |
-| ✅ | See HTML, YAML and JSON as nested lists that fold; copy only the chosen rows, with indentation | – | the list changes nothing yet |
+| ✅ | See HTML, YAML and JSON as nested lists that fold; copy only the chosen rows, with indentation | – | |
+| ✅ | Change, add, move and take out rows of HTML, YAML and JSON; HTML names, attributes and values are suggested | – | not yet CSS and JavaScript inside a page |
 | ✅ | Edit code in colour, with line numbers and help with indenting | – | colours up to 1 MB |
 | ⬜ | Edit file properties and picture data (EXIF) | – | |
 | ⬜ | Show raw bytes (hex) | – | |
