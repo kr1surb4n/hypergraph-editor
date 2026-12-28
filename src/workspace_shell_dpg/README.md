@@ -21,5 +21,7 @@ mouse, keys ── adapter_dpg ── interaction ── command ── session 
 | `sources.py` | links: find, read and write the original |
 | `views.py`, `markdown.py`, `page.py` | what a file is, read into a page of words, tables or bytes, and laid out for a card |
 | `documents.py`, `databases.py`, `media.py` | office documents, SQLite, and PDF, video and sound with the help of other programs |
+| `text_files.py`, `text_buffer.py`, `text_view.py`, `text_editor.py` | editing text: reading and saving, the words and undo, rows and drawing, keys and mouse |
+| `typing_dpg.py` | catches typed letters for the text editor |
 | `shelf.py` | keeps the pages that were read; slow files are read in the background |
 | `properties.py`, `image_preview.py` | facts about files; pictures, SVG and samples of fonts |

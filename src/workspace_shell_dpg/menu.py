@@ -370,6 +370,11 @@ def link_here_command(world_x: float, world_y: float, path: str) -> Command:
     return _file_command("make_link", x=world_x, y=world_y, path=path)
 
 
+# Save the new text of a file. The step knows the file and what changes in it.
+def write_text_command(placement_id: str, name: str, step: Any) -> Command:
+    return _file_command("write_text", placement_id=placement_id, path=name, step=step)
+
+
 # Turn a group into a real folder. Real files in it move along, so each of them must be unlocked.
 def make_folder_command(placement_id: str, name: str, notes_as_files: bool = True) -> Command:
     return _file_command("make_folder", placement_id=placement_id, name=name, notes_as_files=notes_as_files)
@@ -893,6 +898,7 @@ def build_context_menu(
     scripted: bool = True,
     gone: list[str] | None = None,
     part: tuple[int, int, str] | None = None,
+    editable: bool = False,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -914,6 +920,8 @@ def build_context_menu(
     action_items: list[MenuItem] = []
     if current_spec is not None:
         action_items.extend(_representation_action_items(current_spec, target))
+    if placement_id is not None and editable:
+        action_items.append(_entry("edit_text", "Edit text", lambda: _request("edit_text", placement_id=placement_id)))
     # A file with several pages, sheets or tables can be turned.
     if placement_id is not None and part is not None and part[1] > 1:
         now, count, word = part
@@ -985,3 +993,20 @@ def build_context_menu(
         unfit = _CANVAS_ENTRIES if perspective == "graph" else _NOT_IN_ROWS
         sections = [replace(one, items=tuple(item for item in one.items if item.id not in unfit)) for one in sections]
     return MenuModel(target_id=placement_id, sections=tuple(sections))
+
+
+# Build the menu of a text that is being edited.
+def build_text_menu(chosen: bool, writable: bool) -> MenuModel:
+    # Build one entry that the editor does.
+    def do(name: str, label: str, enabled: bool = True) -> MenuItem:
+        return _entry(name, label, lambda: _request(name), enabled=enabled)
+
+    return MenuModel(sections=(
+        MenuSection("text", "Text", (
+            do("cut", "Cut   Ctrl X", chosen and writable),
+            do("copy", "Copy   Ctrl C", chosen),
+            do("paste", "Paste   Ctrl V", writable),
+            do("all", "Select all   Ctrl A"),
+        )),
+        MenuSection("file", "File", (do("find", "Find…   Ctrl F"), do("save", "Save   Ctrl S", writable), do("close", "Close   Esc"))),
+    ))

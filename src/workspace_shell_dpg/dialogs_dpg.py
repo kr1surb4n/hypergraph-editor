@@ -44,6 +44,11 @@ class Dialogs:
         if dpg.does_item_exist(tag):
             dpg.delete_item(tag)
 
+    # Say whether a menu is open.
+    @property
+    def menu_open(self) -> bool:
+        return dpg.does_item_exist(MENU)
+
     # Close the menu.
     def close_menu(self) -> None:
         self._close(MENU)
@@ -110,8 +115,10 @@ class Dialogs:
                 dpg.add_text(line, wrap=560)
             dpg.add_button(label="Close", callback=lambda: self.close_dialog())
 
-    # Ask before something serious. Only the named button does it; everything else means no.
-    def ask_sure(self, title: str, lines: list[str], yes: str, accept: Callable[[], None]) -> None:
+    # Ask before something serious. Only the named buttons do something; everything else means no.
+    def ask_sure(
+        self, title: str, lines: list[str], yes: str, accept: Callable[[], None], no: str = "Cancel", other: tuple[str, Callable[[], None]] | None = None
+    ) -> None:
         self.close_dialog()
 
         # Close the question and go ahead.
@@ -119,12 +126,19 @@ class Dialogs:
             self.close_dialog()
             accept()
 
+        # Close the question and do the other thing.
+        def go_other() -> None:
+            self.close_dialog()
+            other[1]()
+
         width, height = 520, 80 + 40 * len(lines)
         with dpg.window(tag=DIALOG, label=title, modal=True, no_close=True, no_collapse=True, width=width, height=height, pos=self._place(width, height)):
             for line in lines:
                 dpg.add_text(line, wrap=500)
             with dpg.group(horizontal=True):
-                dpg.add_button(label="Cancel", callback=lambda: self.close_dialog())
+                dpg.add_button(label=no, callback=lambda: self.close_dialog())
+                if other is not None:
+                    dpg.add_button(label=other[0], callback=go_other)
                 dpg.add_button(label=yes, callback=go)
 
     # Ask for a text. The keyboard is ready at once; a single line is also accepted with Enter.

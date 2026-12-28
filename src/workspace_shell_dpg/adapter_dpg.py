@@ -25,6 +25,7 @@ from workspace_shell_dpg.menu import (
     build_canvas_menu,
     build_context_menu,
     build_relation_menu,
+    build_text_menu,
     copy_file_command,
     link_here_command,
     link_to_card_command,
@@ -55,6 +56,9 @@ from workspace_shell_dpg.scene import Scene, SceneCard, has_arrived, portal_targ
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.scene_state import ARRIVED_REASON
 from workspace_shell_dpg.sources import READ_ONLY_REASON, may_edit_source
+from workspace_shell_dpg.text_editor import TextEditor
+from workspace_shell_dpg.text_view import NORMAL_SIZE
+from workspace_shell_dpg.typing_dpg import HiddenField, WindowClipboard, key_name
 from workspace_shell_dpg.values import NotValues, read_values, write_values
 from workspace_shell_dpg.windows import Windows
 
@@ -62,6 +66,9 @@ DRAWLIST = "canvas_drawlist"
 WINDOW = "main_window"
 TRAIL = "breadcrumb_bar"
 STATUS = "status_text"
+# The buttons above the canvas, and those above a text that is edited.
+CANVAS_BAR = "canvas_bar"
+TEXT_BAR = "text_bar"
 # The buttons that lead to the other perspectives.
 SWITCHES = {"graph": "graph_button", "list": "list_button", "table": "table_button"}
 TITLE = "Hypergraph Workspace"
@@ -102,8 +109,11 @@ class ShellWindow:
         self._shown_title = ""
         # The windows that were opened from this one.
         self.windows = Windows()
+        # The text that is edited in place of the canvas, and how big its letters were last time.
+        self.editor: TextEditor | None = None
+        self._text_size = NORMAL_SIZE
         with dpg.window(tag=WINDOW, no_scrollbar=True, no_scroll_with_mouse=True):
-            with dpg.group(horizontal=True):
+            with dpg.group(horizontal=True, tag=CANVAS_BAR):
                 dpg.add_button(label="Open", callback=lambda: self.act(self.ask_folder))
                 for name, tag in SWITCHES.items():
                     dpg.add_button(
@@ -120,9 +130,13 @@ class ShellWindow:
                 dpg.add_button(label="Relations", callback=lambda: self.act(self.list_relations))
                 dpg.add_text("|", color=(110, 114, 126))
                 dpg.add_group(horizontal=True, tag=TRAIL)
+            with dpg.group(horizontal=True, tag=TEXT_BAR, show=False):
+                for label, name in (("Save", "save"), ("Undo", "undo"), ("Redo", "redo"), ("Find", "find"), ("Close", "close")):
+                    dpg.add_button(label=label, tag=f"text_{name}", user_data=name, callback=lambda _s, _a, what: self.act(lambda: self.do_in_text(what)))
             dpg.add_separator()
             dpg.add_drawlist(tag=DRAWLIST, width=1000, height=640)
             dpg.add_text("", tag=STATUS, color=(170, 176, 190))
+            self.field = HiddenField()
         self.painter = Painter(DRAWLIST)
         self.painter.attach()
         with dpg.handler_registry():
@@ -191,27 +205,37 @@ class ShellWindow:
         if not self._on_canvas():
             return
         self.dialogs.close_menu()
+        if self.editor is not None:
+            self.act(lambda: self.press_in_text(button))
+            return
         adding = dpg.is_key_down(dpg.mvKey_LControl) or dpg.is_key_down(dpg.mvKey_RControl)
         band = dpg.is_key_down(dpg.mvKey_LShift) or dpg.is_key_down(dpg.mvKey_RShift)
         self.serve(self.pointer.press(button, *self._at(), adding=adding, band=band))
 
     # A button went up. This counts everywhere, so a drag can end outside the canvas.
     def on_release(self, _sender, button) -> None:
+        if self.editor is not None:
+            self.editor.release()
+            return
         self.act(lambda: self.pointer.release(button, *self._at()))
 
     # The pointer moved.
     def on_move(self) -> None:
-        if self.pointer.move(*self._at()):
+        if self.editor is None and self.pointer.move(*self._at()):
             self.needs_drawing = True
 
     # The left button was pressed twice quickly.
     def on_double_click(self) -> None:
-        if self._on_canvas():
+        if self._on_canvas() and self.editor is not None:
+            self.act(lambda: self.editor.double_click(*self._at()))
+        elif self._on_canvas():
             self.serve(self.pointer.double_click(*self._at()))
 
     # The wheel was turned.
     def on_wheel(self, _sender, amount) -> None:
-        if self._on_canvas():
+        if self._on_canvas() and self.editor is not None:
+            self.act(lambda: self.editor.wheel(up=amount > 0))
+        elif self._on_canvas():
             self.act(lambda: self.pointer.wheel(*self._at(), up=amount > 0))
 
     # ---- keys ----
@@ -219,9 +243,14 @@ class ShellWindow:
     # Run a keyboard shortcut, unless the user is typing in a dialog.
     def on_key(self, _sender, key) -> None:
         session = self.session
+        if self.editor is not None and not self.dialogs.open and not (key == dpg.mvKey_Escape and self.dialogs.menu_open):
+            self.act(lambda: self.key_in_text(key))
+            return
         if key == dpg.mvKey_Escape:
             self.dialogs.close_menu()
             self.dialogs.close_dialog()
+            if self.editor is not None:
+                return
             self.act(lambda: (self.pointer.cancel(), select_only(session.scene, None)))
             return
         if key in (dpg.mvKey_Return, dpg.mvKey_NumPadEnter) and self.dialogs.enter():
@@ -268,6 +297,130 @@ class ShellWindow:
         elif key == dpg.mvKey_Home:
             self.act(self.fit)
 
+    # ---- editing a text ----
+
+    # Show the text of a file in place of the canvas.
+    def edit_text(self, card: SceneCard) -> None:
+        file = self.session.open_text(card)
+        if file is None:
+            return
+        self.pointer.cancel()
+        self.editor = TextEditor(file, WindowClipboard(), self._text_size)
+        dpg.hide_item(CANVAS_BAR)
+        dpg.show_item(TEXT_BAR)
+        self.field.start()
+
+    # Go back to the canvas. Unsaved words need a decision first.
+    def close_text(self, throw_away: bool = False) -> None:
+        editor = self.editor
+        if editor.buffer.changed and not throw_away:
+            self.dialogs.ask_sure(
+                "Not saved yet",
+                [f"“{editor.file.path.name}” has changes that are not saved."],
+                "Save and close",
+                lambda: self.act(lambda: self.save_text(then_close=True)),
+                no="Go on writing",
+                other=("Throw away", lambda: self.act(lambda: self.close_text(throw_away=True))),
+            )
+            return
+        self.session.drop_draft(editor)
+        self._text_size = editor.view.size
+        self.editor = None
+        self.field.stop()
+        dpg.hide_item(TEXT_BAR)
+        dpg.show_item(CANVAS_BAR)
+
+    # Save the text, and ask when that is not simple.
+    def save_text(self, then_close: bool = False, **how) -> None:
+        editor, name = self.editor, self.editor.file.path.name
+        outcome = self.session.save_text(editor, **how)
+        questions = {
+            "changed": ([f"Another program changed “{name}” since you opened it.", "Ctrl+Z on the canvas would bring its text back."], "Write mine over it", {"sure": True}),
+            "gone": ([f"“{name}” is not there any more."], "Make it again", {"sure": True}),
+            "letters": ([f"The old encoding of “{name}” ({editor.file.encoding}) does not know all letters you typed."], "Save as UTF-8", {"as_utf8": True}),
+        }
+        if outcome in questions:
+            lines, yes, more = questions[outcome]
+            again = {**how, **more}
+            self.dialogs.ask_sure("Save?", lines, yes, lambda: self.act(lambda: self.save_text(then_close, **again)))
+            return
+        editor.message, self.session.message = self.session.message, ""
+        if outcome == "saved" and then_close:
+            self.close_text()
+            self.session.message = f"Saved “{name}”. Ctrl+Z takes it back."
+
+    # Do what a button or a menu entry of the text says.
+    def do_in_text(self, what: str) -> None:
+        editor = self.editor
+        if editor is None:
+            return
+        # Letters typed just before belong in front of this.
+        editor.type(self.field.take())
+        {
+            "save": self.save_text,
+            "close": self.close_text,
+            "undo": editor.step,
+            "redo": lambda: editor.step(redo=True),
+            "find": editor.open_search,
+            "cut": editor.cut,
+            "copy": editor.copy,
+            "paste": editor.paste,
+            "all": editor.buffer.select_all,
+        }[what]()
+
+    # A key was pressed in the text. Letters come through the hidden field instead.
+    def key_in_text(self, key: int) -> None:
+        control = dpg.is_key_down(dpg.mvKey_LControl) or dpg.is_key_down(dpg.mvKey_RControl)
+        shift = dpg.is_key_down(dpg.mvKey_LShift) or dpg.is_key_down(dpg.mvKey_RShift)
+        editor, name = self.editor, key_name(key, control)
+        if control and key in _LETTER_KEYS:
+            editor.size_letters(_LETTER_KEYS[key])
+            return
+        # Without the search Enter is a letter like others.
+        if name is None or (name == "enter" and not editor.searching):
+            return
+        # The field pastes and cuts too, and that must not count as typed.
+        if not control:
+            editor.type(self.field.take())
+        self.field.skip()
+        self.session.message = ""
+        wanted = editor.key(name, shift, control)
+        if wanted is not None:
+            self.do_in_text(wanted)
+
+    # A button went down on the text.
+    def press_in_text(self, button: int) -> None:
+        editor = self.editor
+        editor.type(self.field.take())
+        if button == dpg.mvMouseButton_Left:
+            shift = dpg.is_key_down(dpg.mvKey_LShift) or dpg.is_key_down(dpg.mvKey_RShift)
+            editor.press(*self._at(), shift=shift)
+        elif button == dpg.mvMouseButton_Right:
+            menu = build_text_menu(editor.buffer.selection() is not None, editor.file.writable)
+            self.dialogs.show_menu(menu, lambda action: self.act(lambda: self.do_in_text(action.id)))
+
+    # Do what belongs to one frame while a text is edited.
+    def _text_frame(self) -> None:
+        editor = self.editor
+        if not self.dialogs.open:
+            typed = self.field.take()
+            if typed:
+                self.session.message = ""
+                self.act(lambda: editor.type(typed))
+            if not self.dialogs.menu_open:
+                self.field.keep_focus()
+        # Beyond the edge the text moves on while the pointer rests.
+        if editor.dragging:
+            self.act(lambda: editor.drag(*self._at()))
+        if self.session.follow_text(editor):
+            self.needs_drawing = True
+
+    # Keep what is not saved, because the window closes.
+    def close(self) -> None:
+        if self.editor is not None:
+            self.editor.type(self.field.take())
+            self.session.keep_draft(self.editor)
+
     # ---- menus and dialogs ----
 
     # Do what the canvas asked the window for.
@@ -278,6 +431,8 @@ class ShellWindow:
         session = self.session
         if request.kind == "edit_note":
             self.edit_note(request.card)
+        elif request.kind == "edit_text":
+            self.edit_text(request.card)
         elif request.kind == "edit_command":
             self.ask_command(request.card)
         elif request.kind == "send_line":
@@ -320,6 +475,7 @@ class ShellWindow:
                 connected=session.connected_count(request.card),
                 scripted=session.is_script(request.card),
                 part=session.part_of(request.card),
+                editable=session.can_edit(request.card),
                 gone=session.gone_things(request.card) if request.card.members is not None else None,
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
@@ -330,6 +486,7 @@ class ShellWindow:
         requests = {
             "inspect": lambda: self.inspect(card),
             "edit_note": lambda: self.edit_note(card),
+            "edit_text": lambda: self.edit_text(card),
             "edit_portal_target": lambda: self.ask_target(card),
             "rename": lambda: self.ask_name(card),
             "ask_canvas_link": lambda: self.ask_canvas_link((command.payload["x"], command.payload["y"])),
@@ -806,6 +963,8 @@ class ShellWindow:
         how = f" · {shown}" if shown != "canvas" else ""
         here = self.session.trail[-1]
         name = here.label if here.group is None else f"{breadcrumb_label(here.folder)} › {here.label}"
+        if self.editor is not None:
+            name, how = self.editor.file.path.name, ""
         title = f"{name}{how} — {TITLE}"
         if title != self._shown_title:
             self._shown_title = title
@@ -814,6 +973,9 @@ class ShellWindow:
     # Say the last message, or the usual facts when there is none.
     def _status(self) -> str:
         session = self.session
+        if self.editor is not None:
+            note = "" if self.editor.message or not session.message else f" — {session.message}"
+            return self.editor.status() + note
         if session.message:
             return session.message
         shown, selected = session.scene.layout(), session.scene.selected_ids()
@@ -851,6 +1013,8 @@ class ShellWindow:
     # Do everything that belongs to one frame.
     def frame(self) -> None:
         self._follow_window_size()
+        if self.editor is not None:
+            self._text_frame()
         if self.session.tick():
             self.needs_drawing = True
         # A running drag must not have its cards changed under the pointer. Saving can do that too.
@@ -874,7 +1038,11 @@ class ShellWindow:
         if self.needs_drawing:
             self.needs_drawing = False
             self.session.settle(*self.canvas_size())
-            shapes = draw_canvas(self.session, *self.canvas_size())
+            if self.editor is not None:
+                self.editor.view.settle(*self.canvas_size())
+                shapes = self.editor.draw()
+            else:
+                shapes = draw_canvas(self.session, *self.canvas_size())
             if self.pointer.band is not None:
                 shapes += draw_band(self.pointer.band, *self.canvas_size())
             self.painter.paint(shapes)
@@ -926,6 +1094,7 @@ def main(cli_arg: str | None = None, perspective: str = "canvas", group: str | N
             window.frame()
             dpg.render_dearpygui_frame()
     finally:
+        window.close()
         session.close()
         # A save that failed at the very end is the user's last chance to hear about it.
         if session.message.startswith("Not saved"):

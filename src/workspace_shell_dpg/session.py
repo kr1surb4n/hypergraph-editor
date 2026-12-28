@@ -6,9 +6,9 @@ import math
 import os
 import time
 from collections import Counter
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import Callable, Hashable
+from typing import TYPE_CHECKING, Callable, Hashable
 
 from workspace_core.commands import Command, CommandResult, CommandScope
 from workspace_core.dispatcher import Dispatcher
@@ -21,7 +21,7 @@ from workspace_shell_dpg.hif import NotUsable, export_document, read_document, r
 from workspace_shell_dpg.hittest import select_many, select_only
 from workspace_shell_dpg.materialize import real_files
 from workspace_shell_dpg.arrivals import Arrivals, Told, lines_of
-from workspace_shell_dpg.menu import add_command_command, add_link_command, add_note_command, add_things_command, repeat_command, set_note_text_command, set_part_command
+from workspace_shell_dpg.menu import add_command_command, add_link_command, add_note_command, add_things_command, repeat_command, set_note_text_command, set_part_command, write_text_command
 from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, filter_of, flow_of, is_pipe, pipes_of
 from workspace_shell_dpg.meters import Value, values_in
 from workspace_shell_dpg.monitors import Monitor
@@ -46,15 +46,23 @@ from workspace_shell_dpg.scene import ARRIVED, PLUG, RUN_LOOKS, Scene, SceneCard
 from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, refresh_links, source_folder, text_to_copy
+from workspace_shell_dpg.text_files import NotText, TextFile, digest, looks_like_text, open_text, read_draft, remove_draft, text_step, write_draft
 from workspace_shell_dpg.values import filled, values_around
 from workspace_shell_dpg.shelf import Shelf
-from workspace_shell_dpg.watch import FolderLook, Stamp, canvas_stamp, look_at_folder
+from workspace_shell_dpg.watch import FolderLook, Stamp, canvas_stamp, look_at_folder, stamp
+
+if TYPE_CHECKING:
+    # Drawing needs the session, and the editor needs drawing, so this name is only for reading.
+    from workspace_shell_dpg.text_editor import TextEditor
 
 # Height of the card of a monitor.
 MONITOR_H = 170.0
 
 # While lines keep arriving, the canvas is changed only so often, in seconds.
 ARRIVE_EVERY = 0.5
+
+# An unsaved text is kept as a draft so often, in seconds.
+DRAFT_EVERY = 2.0
 
 # How long the canvas rests after a change before it is saved, in seconds.
 SAVE_DELAY = 0.4
@@ -295,8 +303,8 @@ class CanvasSession:
     def _change_file(self, command: Command) -> CommandResult:
         card = self.scene.find_card(command.payload.get("placement_id"))
         name = card.source_path if card is not None else None
-        # What is copied or linked to stays as it is.
-        untouched = command.name in ("copy_file", "make_link")
+        # What is copied or linked to stays as it is, and a text that is saved stays where it is.
+        untouched = command.name in ("copy_file", "make_link", "write_text")
         making = command.name == "make_folder" and card is not None
         cards = real_files(self.scene, card.placement_id) if making else [card] if name else []
         changed = [self.folder / one.source_path for one in cards]
@@ -310,7 +318,7 @@ class CanvasSession:
         result = self._after(self.dispatcher.dispatch(command), files_may_differ=True)
         if result.ok:
             self.flush()
-            done = {"rename_file": "Renamed", "move_file": "Moved", "trash_file": "In the trash:", "copy_file": "Copied", "make_folder": "Made the folder", "make_link": "Made a link to"}
+            done = {"rename_file": "Renamed", "move_file": "Moved", "trash_file": "In the trash:", "copy_file": "Copied", "make_folder": "Made the folder", "make_link": "Made a link to", "write_text": "Saved"}
             name = str(command.payload["name"]).strip() if making else name or str(command.payload.get("path") or "").strip()
             self.message = self.message or f"{done[command.name]} “{name}”. Ctrl+Z takes it back."
         return result
@@ -964,6 +972,121 @@ class CanvasSession:
         self.flush()
         self.runner.close()
         self.shelf.close()
+
+    # ---- editing text ----
+
+    # Say why the words of a file may not be changed through this card, or None when they may.
+    def _no_editing(self, card: SceneCard) -> str | None:
+        if card.kind != "file" or self._file_behind(card) is None:
+            return "There is no file behind this card"
+        return "This file lives in another folder. Go to the source to edit it there." if card.proxy is not None else None
+
+    # Say whether a card is a text file that can be edited here.
+    def can_edit(self, card: SceneCard) -> bool:
+        return self._no_editing(card) is None and looks_like_text(self._file_behind(card))
+
+    # Read the file of a card for editing, together with what was not saved last time. Say why when it does not work.
+    def open_text(self, card: SceneCard) -> TextFile | None:
+        self.message = self._no_editing(card) or ""
+        if self.message:
+            return None
+        try:
+            file = open_text(self._file_behind(card))
+        except NotText as reason:
+            self.message = str(reason)
+            return None
+        file.card = card.placement_id
+        file.draft = read_draft(self.folder, file.path)
+        return file
+
+    # Save an edited text. Give "saved" or "failed", or what has to be asked first: "changed", "gone" or "letters".
+    def save_text(self, editor: TextEditor, sure: bool = False, as_utf8: bool = False) -> str:
+        file, text = editor.file, editor.buffer.text()
+        new = replace(file, encoding="utf-8", mark=b"") if as_utf8 else file
+        try:
+            data = new.encode(text)
+        except UnicodeEncodeError:
+            return "letters"
+        try:
+            before = file.path.read_bytes()
+        except FileNotFoundError:
+            before = None
+        except OSError as error:
+            self.message = f"Not saved: {error.strerror or error}"
+            return "failed"
+        if before is None:
+            if not sure:
+                return "gone"
+            try:
+                # Someone may make a file with this name at this very moment.
+                with open(file.path, "xb") as handle:
+                    handle.write(data)
+            except OSError as error:
+                self.message = f"Not saved: {error.strerror or error}"
+                return "failed"
+        elif digest(before) != file.known and before != data and not sure:
+            return "changed"
+        elif before != data:
+            result = self.run(write_text_command(file.card, file.path.name, text_step(file.card, file.path, before, data)))
+            if not result.ok:
+                return "failed"
+        file.encoding, file.mark, file.known, file.seen = new.encoding, new.mark, digest(data), stamp(file.path)
+        editor.buffer.mark_saved()
+        self.drop_draft(editor)
+        # A canvas that could not be saved is more important than good news.
+        if not self.message.startswith("Not saved"):
+            self.message = f"Saved “{file.path.name}”"
+        return "saved"
+
+    # Follow what others do to the file that is edited, and keep a draft. Say whether to draw again.
+    def follow_text(self, editor: TextEditor) -> bool:
+        self._draft_now_and_then(editor)
+        file, now = editor.file, stamp(editor.file.path)
+        if now == file.seen or now == editor.told:
+            return False
+        if now is None:
+            editor.told, editor.message = now, "The file is not there any more. Ctrl+S makes it again."
+            return True
+        try:
+            theirs = open_text(file.path)
+        except NotText as reason:
+            editor.told, editor.message = now, f"Changed by another program: {reason}"
+            return True
+        if theirs.known == file.known:
+            file.seen = theirs.seen
+            return False
+        if editor.buffer.changed:
+            editor.told, editor.message = now, "Changed by another program meanwhile. Ctrl+S asks before it writes over that."
+            return True
+        theirs.card = file.card
+        editor.file = theirs
+        editor.buffer.become(theirs.text)
+        editor.buffer.mark_saved()
+        editor.view.show_cursor()
+        editor.message = "Changed by another program. This is the new text."
+        return True
+
+    # Keep the unsaved text every few seconds, for when the window ends unexpectedly.
+    def _draft_now_and_then(self, editor: TextEditor) -> None:
+        if editor.buffer.version == editor.drafted:
+            return
+        if editor.next_draft is None:
+            editor.next_draft = self.clock() + DRAFT_EVERY
+        elif self.clock() >= editor.next_draft:
+            self.keep_draft(editor)
+
+    # Keep the unsaved text now. A text without changes needs no draft.
+    def keep_draft(self, editor: TextEditor) -> None:
+        if not editor.buffer.changed:
+            self.drop_draft(editor)
+            return
+        write_draft(self.folder, editor.file.path, editor.buffer.text())
+        editor.drafted, editor.next_draft = editor.buffer.version, None
+
+    # Give the unsaved text up.
+    def drop_draft(self, editor: TextEditor) -> None:
+        remove_draft(self.folder, editor.file.path)
+        editor.drafted, editor.next_draft = editor.buffer.version, None
 
     # ---- pages of files ----
 

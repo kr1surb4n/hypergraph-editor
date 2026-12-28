@@ -64,7 +64,7 @@ def _amount(size: int) -> str:
 
 
 # Turn the first bytes of a file into text: the words, and whether they are not UTF-8. None when it is no text.
-def _decode(data: bytes, more: bool) -> tuple[str, bool] | None:
+def decode_start(data: bytes, more: bool) -> tuple[str, bool] | None:
     for mark, name in ((codecs.BOM_UTF8, "utf-8"), (codecs.BOM_UTF16_LE, "utf-16-le"), (codecs.BOM_UTF16_BE, "utf-16-be")):
         if data.startswith(mark):
             return codecs.getincrementaldecoder(name)("replace").decode(data[len(mark) :], final=not more), False
@@ -368,7 +368,7 @@ def _read_file(path: Path, name: str, size: int, look: str) -> Page:
         except _TROUBLE:
             # What only looks like a packed file is shown as it is.
             pass
-    text = _decode(data, more) if look != "bytes" else None
+    text = decode_start(data, more) if look != "bytes" else None
     if text is None:
         return Page(tuple(_bytes_page(name, data, size, packed)))
     words, foreign = text

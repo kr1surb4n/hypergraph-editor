@@ -31,6 +31,7 @@ from workspace_shell_dpg.scene import (
 )
 from workspace_shell_dpg.persistence import SIDECAR_DIR
 from workspace_shell_dpg.sharing import make_groups_sound, merge_members
+from workspace_shell_dpg.text_files import TextStep
 from workspace_shell_dpg.values import filled, name_problem
 from workspace_shell_dpg.sources import (
     FILE_ID_PREFIX,
@@ -130,7 +131,7 @@ class SceneChange:
     # The order of all cards before and after.
     order: tuple[tuple[str, ...], tuple[str, ...]] = ((), ())
     # What was changed outside this canvas: notes behind links, and real files.
-    edits: tuple[SourceEdit | FileStep | FolderStep, ...] = ()
+    edits: tuple[SourceEdit | FileStep | FolderStep | TextStep, ...] = ()
 
 
 # Copy a card under the new names of files that were renamed outside.
@@ -159,7 +160,7 @@ class SceneState:
         # The group whose inside is shown while a command runs, or None.
         self._shown_group: str | None = None
         self.folder = folder
-        self._edits: tuple[SourceEdit | FileStep | FolderStep, ...] = ()
+        self._edits: tuple[SourceEdit | FileStep | FolderStep | TextStep, ...] = ()
 
     # Let a command change data on another canvas only through a link that allows it.
     def can_write_shared_data(self, command: Command) -> bool:
@@ -178,8 +179,8 @@ class SceneState:
                 return None
             more = f" and {len(locked) - 5} more" if len(locked) > 5 else ""
             return f"Real files in this group are locked: {', '.join(locked[:5])}{more}. Unlock each one to move it along, or take it out of the group."
-        # Copying a file or linking to it leaves it as it is. What does not exist is refused later, with its own reason.
-        if command.name in ("copy_file", "make_link") or card is None or card.placement_id in self.scene.unlocked:
+        # Editing text can be taken back and needs no unlocking. Copying a file or linking to it leaves it as it is. What does not exist is refused later, with its own reason.
+        if command.name in ("copy_file", "make_link", "write_text") or card is None or card.placement_id in self.scene.unlocked:
             return None
         return f"“{card.label}” is locked. Right-click it and choose Unlock for changes."
 
@@ -259,7 +260,7 @@ class SceneState:
         return CommandResult(ok=True)
 
     # Take a file change back (0) or make it again (1). Give back the reason when it was not done.
-    def _replay_file(self, step: FileStep | FolderStep, side: int) -> str | None:
+    def _replay_file(self, step: FileStep | FolderStep | TextStep, side: int) -> str | None:
         locked = step.locked(self.scene.unlocked) if side else []
         if locked:
             return f"“{', '.join(locked)}” is locked again. Unlock it first."
@@ -272,7 +273,7 @@ class SceneState:
         return None
 
     # An unlocked card stays unlocked under its other name.
-    def _pass_lock_on(self, step: FileStep | FolderStep, side: int) -> None:
+    def _pass_lock_on(self, step: FileStep | FolderStep | TextStep, side: int) -> None:
         if isinstance(step, FolderStep):
             # What moved into a new folder is locked again, there and when it comes back.
             self.scene.unlocked -= {card for card, _source in step.moves}
@@ -1042,7 +1043,7 @@ class SceneState:
         return card, path
 
     # Change the file last, after the cards: when it fails, the dispatcher puts the cards back.
-    def _do_file_step(self, step: FileStep | FolderStep) -> CommandResult:
+    def _do_file_step(self, step: FileStep | FolderStep | TextStep) -> CommandResult:
         if step.target is not None and os.path.lexists(step.target):
             return refuse(f"There is already something called “{step.target.name}”. Nothing was changed.")
         try:
@@ -1054,6 +1055,15 @@ class SceneState:
         write_log(self.folder, step.words())
         refresh_links(self.folder, self.scene)
         return CommandResult(ok=True)
+
+    # Save the new text of a file. Its card stays as it is.
+    def _write_text(self, payload: dict) -> CommandResult:
+        step, card = payload.get("step"), self._target(payload)
+        if not isinstance(step, TextStep):
+            return refuse("There is no text to write")
+        if card is not None and card.proxy is not None:
+            return refuse("This file lives in another folder. Go to the source to change it.")
+        return self._do_file_step(step)
 
     # Give a file another name. Its card, groups and relations go on as before.
     def _rename_file(self, payload: dict) -> CommandResult:
@@ -1273,6 +1283,7 @@ class SceneState:
         "rename_file": _rename_file,
         "move_file": _move_file,
         "trash_file": _trash_file,
+        "write_text": _write_text,
         "copy_file": _copy_file,
         "make_link": _make_link,
         "make_folder": _make_folder,
