@@ -127,6 +127,8 @@ class SceneState:
     # Wrap one scene so a dispatcher can change it. The folder is needed to follow links.
     def __init__(self, scene: Scene, folder: Path | None = None):
         self.scene = scene
+        # The group whose inside is shown while a command runs, or None.
+        self._shown_group: str | None = None
         self.folder = folder
         self._edits: tuple[SourceEdit | FileStep, ...] = ()
 
@@ -300,8 +302,28 @@ class SceneState:
             if command.name == "move_placement":
                 return self._move_in_graph(payload)
         # All other places and sizes in here are those of the canvas, whatever is shown.
+        focus, before = self.scene.focus, {card.placement_id for card in self.scene.cards}
+        # Commands work on the whole canvas, but grouping wants to know whether a group's inside is shown.
+        self._shown_group = focus
         with self.scene.seen_as("canvas"):
-            return handler(self, payload)
+            result = handler(self, payload)
+            done = result.ok if isinstance(result, CommandResult) else result
+            if done and focus is not None:
+                self._bring_into(focus, before)
+        return result
+
+    # What was made in the window of a group belongs to that group, or it would not be seen there.
+    def _bring_into(self, group_id: str, before: set[str]) -> None:
+        group, around = self.scene.find_card(group_id), self.scene.groups_around()
+        new = [
+            card.placement_id
+            for card in self.scene.cards
+            if card.ends is None and card.placement_id not in before and card.placement_id not in around
+            # A new frame around the shown group must not go into it.
+            and group_id not in self.scene.with_members([card.placement_id])
+        ]
+        if group is not None and group.members is not None and new:
+            group.members = (*group.members, *new)
 
     # Move cards in the graph. Their places on the canvas stay.
     def _move_in_graph(self, payload: dict) -> bool:
@@ -732,7 +754,14 @@ class SceneState:
         if len(members) < 2:
             return refuse("Choose at least two cards to group (Ctrl+click adds a card)")
         remembered = self._levels()
-        self._leave_groups(set(members))
+        around = self.scene.groups_around()
+        homes = {around[name].placement_id if name in around else None for name in members}
+        # In the window of a group, cards that share a group stay in it, together with their new frame.
+        home = self.scene.find_card(homes.pop()) if self._shown_group is not None and len(homes) == 1 else None
+        if home is not None:
+            home.members = (*(name for name in home.members if name not in members), str(group_id))
+        else:
+            self._leave_groups(set(members))
         self.scene.cards.append(
             SceneCard(
                 placement_id=str(group_id),

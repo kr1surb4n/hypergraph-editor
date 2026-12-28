@@ -311,7 +311,8 @@ def _place_below(scene: Scene, found: Found) -> None:
         if beside:
             ends[card.placement_id], sizes[card.placement_id] = beside, (card.w, card.h)
     places = arrange(ends, sizes)
-    with scene.seen_as("canvas"):
+    # In the window of a group, "below everything" means below what is in the group.
+    with scene.seen_as("canvas", scene.focus):
         shown = scene.layout()
     left = min((placed.x for placed in shown), default=50.0)
     top = max((placed.y + placed.h + 60.0 for placed in shown), default=50.0)

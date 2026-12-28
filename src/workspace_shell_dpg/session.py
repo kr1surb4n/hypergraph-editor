@@ -66,6 +66,8 @@ class Place:
     # One step of the trail: a folder and the name shown for it.
     folder: Path
     label: str
+    # The group whose inside is shown, or None for the whole canvas of the folder.
+    group: str | None = None
 
 
 @dataclass
@@ -87,8 +89,8 @@ class CanvasSession:
         self.message = ""
         # Grows whenever another canvas is on screen, so running gestures can notice.
         self.generation = 0
-        # Every folder keeps its own view, once for each perspective.
-        self._cameras: dict[tuple[Path, str], Camera] = {}
+        # Every folder and group keeps its own view, once for each perspective.
+        self._cameras: dict[tuple[Path, str, str | None], Camera] = {}
         # How this window shows its cards: "canvas" or "graph".
         self.perspective = "canvas"
         # Asks the window to bring everything on screen, because only the window knows its size.
@@ -126,9 +128,9 @@ class CanvasSession:
     # Show the cards in the perspective of this window, with the view it had last time.
     def _use_perspective(self) -> None:
         self.scene.perspective = self.perspective
-        key = (self.folder, self.perspective)
-        # A graph arranges itself, so nobody can know where it is before the first look.
-        self.wants_fit = self.perspective == "graph" and key not in self._cameras
+        key = (self.folder, self.perspective, self.scene.focus)
+        # A graph arranges itself, and a group can lie anywhere, so bring them on screen at the first look.
+        self.wants_fit = (self.perspective == "graph" or self.scene.focus is not None) and key not in self._cameras
         self.camera = self._cameras.setdefault(key, Camera())
 
     # Switch to another perspective of the same cards.
@@ -208,8 +210,9 @@ class CanvasSession:
             self.message = ""
             if self._above:
                 self._show_inherited()
-            # In the graph a thing disappears with its last relation.
-            if self.perspective == "graph":
+            self._follow_group()
+            # In the graph a thing disappears with its last relation, and in a group when it is taken out.
+            if self.perspective == "graph" or self.scene.focus is not None:
                 self._choose_only_visible()
             # A step with a link or a relation may have changed what portals show, also when it took the last one away.
             joined = self._has_joins()
@@ -395,7 +398,8 @@ class CanvasSession:
         self._show_inherited()
         self._looks.clear()
         self._joined = self._has_joins()
-        if self.perspective == "graph":
+        self._follow_group()
+        if self.perspective == "graph" or self.scene.focus is not None:
             self._choose_only_visible()
 
     # ---- notes ----
@@ -456,6 +460,9 @@ class CanvasSession:
 
     # Choose a card and put it in the middle of the screen.
     def look_at_card(self, placement_id: str, width: float, height: float) -> None:
+        if self.scene.focus is not None and placement_id not in self.scene.in_focus():
+            self.message = f"It is not in this group. Click “{self.trail[0].label}” at the top for the whole canvas."
+            return
         if placement_id not in {placed.card.placement_id for placed in self.scene.layout()}:
             if self.perspective == "graph":
                 self.message = "It is not in the graph: it has no relation here, or something it joins is hidden. G shows the canvas."
@@ -470,13 +477,13 @@ class CanvasSession:
 
     # List every card for searching, as (what is shown, all words to search in, where to go).
     def card_list(self) -> list[tuple[str, str, str]]:
-        around, found = self.scene.groups_around(), []
+        around, found, inside = self.scene.groups_around(), [], self.scene.in_focus()
         for card in self.scene.cards:
-            if card.ends is not None:
+            if card.ends is not None or (inside is not None and card.placement_id not in inside):
                 continue
             # A card in a folded group is found at the outermost folded one.
             place, group, steps = card, around.get(card.placement_id), 0
-            while group is not None and steps < 100:
+            while group is not None and group.placement_id != self.scene.focus and steps < 100:
                 # In the graph everything is shown by itself.
                 place = group if group.collapsed and self.perspective == "canvas" else place
                 group, steps = around.get(group.placement_id), steps + 1
@@ -510,12 +517,19 @@ class CanvasSession:
         own = statements_in(self.folder, self.scene)
         # Without a card, everything written here counts, also when its ends are gone.
         own = own if card is None else [entry for entry in own if wanted & set(entry.ends)]
-        return own + [entry for entry in self._above if wanted & set(entry.ends)]
+        above = [entry for entry in self._above if wanted & set(entry.ends)]
+        inside = self.scene.in_focus()
+        if inside is not None:
+            own = [entry for entry in own if entry.relation_id in inside]
+            above = [entry for entry in above if inherited_id(entry) in inside]
+        return own + above
 
     # List the things that take part in most relations, as (what is shown, where to go).
     def most_connected(self) -> list[tuple[str, str]]:
         known = self.scene.index()
+        inside = self.scene.in_focus()
         joins = [card for card in self.scene.everything() if card.ends is not None and not card.hidden]
+        joins = [card for card in joins if inside is None or card.placement_id in inside]
         counts = Counter(name for card in joins for name in card.ends if name in known)
         named = [(-count, name_of_end(name, known), name) for name, count in counts.items()]
         return [(f"{shown} — {-less} relation{'s' if less != -1 else ''}", name) for less, shown, name in sorted(named)]
@@ -561,7 +575,7 @@ class CanvasSession:
         # Relations that are ends of others are in both lists, but they are not things.
         things = len({one["node"] for one in document["nodes"]} - {one["edge"] for one in document["edges"]})
         left_out = len(self.scene.everything()) - things - joins
-        more = f" · {left_out} left out (hidden, or written in a folder above)" if left_out else ""
+        more = f" · {left_out} left out (hidden, {'outside this group, ' if self.scene.focus else ''}or written in a folder above)" if left_out else ""
         self.message = f"Wrote {_count(things, 'thing')} and {_count(joins, 'relation')} to “{Path(wanted).name}”{more}"
         return True
 
@@ -650,8 +664,45 @@ class CanvasSession:
     def go_to(self, index: int) -> None:
         if not 0 <= index < len(self.trail) - 1:
             return
-        self._leave_for(self.trail[index].folder)
+        place = self.trail[index]
+        # Within one folder nothing has to be read again, and undo goes on.
+        if place.folder != self.folder:
+            self._leave_for(place.folder)
         del self.trail[index + 1 :]
+        self._show_group(place.group)
+        self._follow_group()
+
+    # Go into a group: show only what is inside it.
+    def enter_group(self, group_id: str) -> bool:
+        card = self.scene.find_card(group_id)
+        if card is None or card.members is None:
+            self.message = "This group is gone. Here is the whole canvas."
+            return False
+        self.trail.append(Place(self.folder, card.label, group_id))
+        self.message = ""
+        self._show_group(group_id)
+        return True
+
+    # Show the inside of a group, or the whole canvas.
+    def _show_group(self, group_id: str | None) -> None:
+        if group_id == self.scene.focus:
+            return
+        self.scene.focus = group_id
+        self.generation += 1
+        self._use_perspective()
+        self._choose_only_visible()
+
+    # Keep up with the group that is shown: it can get another name, or go away.
+    def _follow_group(self) -> None:
+        while (group_id := self.trail[-1].group) is not None:
+            card = self.scene.find_card(group_id)
+            if card is not None and card.members is not None:
+                self.trail[-1].label = card.label
+                break
+            # Fall back to what was around it.
+            self.trail.pop()
+            self.message = "This group is gone. Here is what was around it."
+        self._show_group(self.trail[-1].group)
 
     # Save this canvas and open another one.
     def _leave_for(self, folder: Path) -> None:
@@ -665,14 +716,21 @@ class CanvasSession:
     # Read the folder again, keeping the arrangement.
     def reload(self) -> None:
         self._leave_for(self.folder)
+        self._show_group(self.trail[-1].group)
+        self._follow_group()
 
-    # Go where a card leads: into a folder, or through a portal.
+    # Go where a card leads: into a folder or a group, or through a portal.
     def enter_card(self, card: SceneCard) -> bool:
+        if card.kind == "group":
+            return self.enter_group(card.placement_id)
         folder = self._folder_behind(card)
         return folder is not None and self.enter(folder)
 
     # Find the folder a card leads to, or None when it leads nowhere.
     def _folder_behind(self, card: SceneCard) -> Path | None:
+        # A group lives on this very canvas.
+        if card.kind == "group":
+            return self.folder
         if card.kind == "portal":
             target = portal_target_path_value(card.portal)
             if not target:

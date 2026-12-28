@@ -37,6 +37,7 @@ from workspace_shell_dpg.menu import (
     trash_file_command,
     ungroup_command,
 )
+from workspace_shell_dpg.navigation import breadcrumb_label
 from workspace_shell_dpg.painter_dpg import Painter
 from workspace_shell_dpg.persistence import load_shell_canvas
 from workspace_shell_dpg.relations import short_name
@@ -236,7 +237,12 @@ class ShellWindow:
             ends = [(name, short_name(session.scene.card_by_id(name))) for name in request.card.ends]
             self.dialogs.show_menu(build_relation_menu(request.card, ends), lambda action: self.choose(action, request.card))
         elif request.kind == "canvas_menu":
-            hidden = [card.placement_id for card in session.scene.cards if card.hidden]
+            hidden = [
+                card.placement_id
+                for card in session.scene.cards
+                # The window of a group speaks only of what is in the group.
+                if card.hidden and (session.scene.focus is None or card.placement_id in session.scene.in_focus())
+            ]
             menu = build_canvas_menu(*request.place, hidden_ids=hidden, graph=session.perspective == "graph")
             self.dialogs.show_menu(menu, lambda action: self.choose(action, None))
         elif request.kind == "card_menu":
@@ -308,9 +314,11 @@ class ShellWindow:
     def open_window(self, card: SceneCard) -> None:
         folder = self.session.folder_for_window(card)
         if folder is not None:
-            reason = self.windows.open(folder)
+            group = card.placement_id if card.kind == "group" else None
+            reason = self.windows.open(folder, group=group)
+            name = card.label if group is not None else folder.name or folder
             # A warning about saving is more important than good news.
-            self.session.message = reason or self.session.message or f"“{folder.name or folder}” opens in a new window"
+            self.session.message = reason or self.session.message or f"“{name}” opens in a new window"
 
     # Open this folder in a second window that shows the other perspective.
     def open_beside(self) -> None:
@@ -319,7 +327,7 @@ class ShellWindow:
         # The new window reads the disk.
         session.message = ""
         session.flush()
-        session.message = self.windows.open(session.folder, other) or session.message or f"The {other} opens in a new window"
+        session.message = self.windows.open(session.folder, other, session.scene.focus) or session.message or f"The {other} opens in a new window"
 
     # Link the thing that was pointed at inside a portal, beside that portal.
     def use_here(self, portal: SceneCard, asked: Request) -> None:
@@ -545,7 +553,9 @@ class ShellWindow:
     # Name the window after what it shows, so that several can be told apart.
     def _show_title(self) -> None:
         graph = " · graph" if self.session.perspective == "graph" else ""
-        title = f"{self.session.trail[-1].label}{graph} — {TITLE}"
+        here = self.session.trail[-1]
+        name = here.label if here.group is None else f"{breadcrumb_label(here.folder)} › {here.label}"
+        title = f"{name}{graph} — {TITLE}"
         if title != self._shown_title:
             self._shown_title = title
             dpg.set_viewport_title(title)
@@ -622,7 +632,7 @@ def _run_callbacks(window: ShellWindow) -> None:
 
 
 # Open a folder in a window and stay until it is closed.
-def main(cli_arg: str | None = None, perspective: str = "canvas") -> int:
+def main(cli_arg: str | None = None, perspective: str = "canvas", group: str | None = None) -> int:
     folder = resolve_folder(cli_arg, os.environ, Path.cwd())
     if not folder.is_dir():
         print(f"Folder not found: {folder}", file=sys.stderr)
@@ -633,6 +643,8 @@ def main(cli_arg: str | None = None, perspective: str = "canvas") -> int:
         problem = session.message
         session.set_perspective(perspective)
         session.message = problem
+    if group is not None:
+        session.enter_group(group)
 
     dpg.create_context()
     # Callbacks run between frames on this thread, so nothing changes while it is drawn.

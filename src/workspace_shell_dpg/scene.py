@@ -130,19 +130,34 @@ class Scene:
     unlocked: set[str] = field(default_factory=set)
     # Say how the cards are shown: arranged by hand on the canvas, or by their relations as a graph. Never saved.
     perspective: str = "canvas"
+    # Name the group whose inside is all that is shown, or None for the whole canvas. Never saved.
+    focus: str | None = None
     # The last automatic arrangement of the graph, and what it was made for.
     _graph_memory: tuple[Any, dict[str, Box]] = field(default=((), {}), init=False, repr=False, compare=False)
     _drag_preview: dict[str, tuple[float, float]] = field(default_factory=dict, init=False, repr=False)
     _resize_preview: dict[str, tuple[float, float]] = field(default_factory=dict, init=False, repr=False)
 
-    # Do something as if another perspective was shown.
+    # Do something as if another perspective was shown, of the whole canvas or of one group.
     @contextmanager
-    def seen_as(self, perspective: str) -> Iterator[None]:
-        shown, self.perspective = self.perspective, perspective
+    def seen_as(self, perspective: str, focus: str | None = None) -> Iterator[None]:
+        shown = (self.perspective, self.focus)
+        self.perspective, self.focus = perspective, focus
         try:
             yield
         finally:
-            self.perspective = shown
+            self.perspective, self.focus = shown
+
+    # Name everything inside the group that is shown, with the relations in it, or None when all is shown.
+    def in_focus(self) -> set[str] | None:
+        if self.focus is None:
+            return None
+        inside = set(self.with_members([self.focus])) - {self.focus}
+        waiting = [card for card in self.everything() if card.ends]
+        # A relation is inside when all its ends are, and those can be relations too.
+        while ready := [card for card in waiting if inside.issuperset(card.ends)]:
+            inside |= {card.placement_id for card in ready}
+            waiting = [card for card in waiting if card.placement_id not in inside]
+        return inside
 
     # Record a temporary drag offset for a card without changing its committed position.
     def set_drag_preview(self, placement_id: str, dx: float, dy: float) -> None:
@@ -185,13 +200,17 @@ class Scene:
 
     # Find everything that is not hidden: things, also in folded groups, and relations with all their ends.
     def not_hidden(self) -> dict[str, SceneCard]:
-        around = self.groups_around()
+        around, inside = self.groups_around(), self.in_focus()
         shown = {}
         for card in self.cards:
+            if inside is not None and card.placement_id not in inside:
+                continue
             outer, steps = card, 0
             # A folded group does not matter here, but what lies in a hidden one is hidden.
             while outer is not None and not outer.hidden and steps < 100:
                 outer, steps = around.get(outer.placement_id), steps + 1
+                # What happens around the shown group does not matter inside it.
+                outer = None if outer is not None and outer.placement_id == self.focus else outer
             if outer is None and card.ends is None:
                 shown[card.placement_id] = card
         waiting = [card for card in self.everything() if card.ends and not card.hidden]
@@ -322,11 +341,13 @@ class Scene:
         if self.perspective == "graph":
             return self._graph_layout()
         index = self.index()
-        group_of = self.groups_around()
+        inside = self.in_focus()
+        # Inside a shown group it does not matter whether that group or one around it is folded or hidden.
+        group_of = {name: group for name, group in self.groups_around().items() if group.placement_id != self.focus}
         # Each entry is a level, a place within that level, and the card.
         visible: dict[str, tuple[int, int, SceneCard]] = {}
         for card in self.cards:
-            if card.hidden or card.ends is not None:
+            if card.hidden or card.ends is not None or (inside is not None and card.placement_id not in inside):
                 continue
             # Walk outwards through the groups; one folded or hidden group hides the card.
             depth, outer, shown, level = 0, group_of.get(card.placement_id), True, card.z

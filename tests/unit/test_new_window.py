@@ -59,7 +59,7 @@ def test_the_command(tmp_path):
 
 # A window that breaks down is reported once; one that was closed is not.
 def test_broken_windows_are_reported(tmp_path):
-    windows = Windows(lambda folder, _view: [sys.executable, "-c", f"raise SystemExit({int(folder.name == 'bad')})"])
+    windows = Windows(lambda folder, _view, _group: [sys.executable, "-c", f"raise SystemExit({int(folder.name == 'bad')})"])
     windows.open(tmp_path / "bad")
     windows.open(tmp_path / "good")
     broken, deadline = [], time.time() + 10
@@ -68,7 +68,7 @@ def test_broken_windows_are_reported(tmp_path):
         time.sleep(0.01)
     assert broken == [tmp_path / "bad"] and windows.broken() == []
     # A program that cannot even start gives a reason instead of an exception.
-    assert Windows(lambda folder, _view: ["/nowhere/python"]).open(tmp_path)
+    assert Windows(lambda folder, _view, _group: ["/nowhere/python"]).open(tmp_path)
 
 
 # What is done in the window of a folder shows through a portal to it in another window.

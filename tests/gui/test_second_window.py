@@ -5,7 +5,7 @@ import signal
 import subprocess
 
 from harness import ShellWindow, VirtualScreen
-from test_relations_window import relate
+from test_relations_window import choose, relate
 
 # The cards lie in name order: alpha.txt, beta.md / other, red.png.
 OTHER = (70, 170)
@@ -57,6 +57,33 @@ def test_the_graph_beside_the_canvas(shell, world):
         second.close()
     finally:
         second_screen.close()
+
+
+# A group opens in its own window, and what is written there appears in the group on the canvas.
+def test_a_group_in_its_own_window(shell):
+    choose(shell, (70, 70), (70, 170))
+    shell.key("ctrl+g")
+    shell.wait_for(lambda: (shell.saved() or {}).get("groups"), "the group")
+    started = []
+    try:
+        shell.choose(60, 35, "Open in new window")
+        started = shell.wait_for(lambda: children(shell.process.pid), "the second program")
+        name = "^world › Group — Hypergraph Workspace$"
+        shell.wait_for(lambda: shell._xdo("search", "--onlyvisible", "--name", name).split(), "the group", timeout=20)
+    finally:
+        for pid in started:
+            os.kill(pid, signal.SIGTERM)
+    # The other window lay on top of this one, so clicks reach this one only when it is gone.
+    everything = "Hypergraph Workspace$"
+    shell.wait_for(
+        lambda: len(shell._xdo("search", "--onlyvisible", "--name", everything).split()) == 1, "the second window to close"
+    )
+    shell._xdo("search", "--onlyvisible", "--name", everything, "windowfocus")
+    # The same from inside this window: the trail shows the group, a new note joins it.
+    shell.choose(60, 35, "Enter")
+    shell.wait_for(lambda: shell.sees("2 cards"), "the inside of the group")
+    shell.choose(900, 600, "Add note")
+    shell.wait_for(lambda: len(shell.saved()["groups"][0]["members"]) == 3, "the note to join")
 
 
 # The folder opens in its own window, named after it; this window stays, and closing it leaves the other open.

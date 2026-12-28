@@ -539,6 +539,8 @@ def _kind_items(card: Any, placement_id: str) -> list[MenuItem]:
         items.append(_new_window_item(placement_id))
         items.append(_entry("open_as_portal", "Open as portal", lambda: _portal_beside_command(card)))
     if kind == "group":
+        items.append(_entry("enter_card", "Enter", lambda: _request("enter_card", placement_id=placement_id)))
+        items.append(_new_window_item(placement_id))
         folded = bool(card.collapsed)
         items.append(
             _entry("collapse", "Unfold" if folded else "Fold up", lambda: collapse_command(placement_id, not folded))

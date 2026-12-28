@@ -8,25 +8,26 @@ from collections.abc import Callable
 from pathlib import Path
 
 
-# Build the command that opens a folder in a new window, as a canvas or as a graph.
-def command_for(folder: Path, perspective: str = "canvas") -> list[str]:
+# Build the command that opens a folder in a new window, as a canvas or as a graph, or only one group of it.
+def command_for(folder: Path, perspective: str = "canvas", group: str | None = None) -> list[str]:
+    options = ["--graph"] if perspective == "graph" else []
+    options += [f"--group={group}"] if group is not None else []
     # With -P no Python file that happens to lie in the current folder is mistaken for a part of this program.
-    return [sys.executable, "-P", "-m", "workspace_shell_dpg", *(["--graph"] if perspective == "graph" else []), str(folder)]
+    return [sys.executable, "-P", "-m", "workspace_shell_dpg", *options, str(folder)]
 
 
 class Windows:
     # Remember how a window is started; tests start something smaller.
-    def __init__(self, command: Callable[[Path, str], list[str]] = command_for):
+    def __init__(self, command: Callable[[Path, str, str | None], list[str]] = command_for):
         self._command = command
         self.running: list[tuple[Path, subprocess.Popen]] = []
 
     # Open a folder in a new window. Give back the reason when it did not start.
-    def open(self, folder: Path, perspective: str = "canvas") -> str | None:
+    def open(self, folder: Path, perspective: str = "canvas", group: str | None = None) -> str | None:
         try:
             # In a session of its own the new window lives on when this one is closed.
-            process = subprocess.Popen(
-                self._command(folder, perspective), stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, start_new_session=True
-            )
+            command = self._command(folder, perspective, group)
+            process = subprocess.Popen(command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, start_new_session=True)
         except OSError as error:
             return f"The new window did not open: {error.strerror or error}"
         self.running.append((folder, process))
