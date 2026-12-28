@@ -165,23 +165,35 @@ class Dialogs:
 
         # Open a folder picker that fills in the answer.
         def browse() -> None:
-            self._close(FILE_PICKER)
+            typed = dpg.get_value(ANSWER)
+            ticked = None if box is None else (box[0], dpg.get_value(BOX))
+            # The question takes every click as long as it is there, so it goes and is asked again afterwards.
+            self.close_dialog()
+
+            # Ask the question again with this answer in it.
+            def again(answer: str) -> None:
+                self._close(FILE_PICKER)
+                rest = (accept, multiline, browse_from, browsed, suggestions, yes, problem_with, ticked)
+                # The picker needs a moment to go away; a question asked at once would never appear.
+                dpg.set_frame_callback(dpg.get_frame_count() + 2, lambda: self.ask_text(title, answer, *rest))
 
             # Put the chosen folder into the answer.
             def picked(_sender, data) -> None:
-                chosen = next(iter((data.get("selections") or {}).values()), None) or data.get("file_path_name")
-                self._close(FILE_PICKER)
-                if chosen:
-                    dpg.set_value(ANSWER, browsed(str(chosen)) if browsed else str(chosen))
+                # The picker also gives a list of selections, but names the folder twice in it.
+                chosen = data.get("file_path_name")
+                again(typed if not chosen else browsed(chosen) if browsed else chosen)
 
             dpg.add_file_dialog(
                 tag=FILE_PICKER,
+                label="Choose a folder",
+                modal=True,
                 directory_selector=True,
                 default_path=str(browse_from),
                 callback=picked,
-                cancel_callback=lambda: self._close(FILE_PICKER),
-                width=700,
-                height=400,
+                cancel_callback=lambda: again(typed),
+                # Long paths need width; a small window gets a smaller browser.
+                width=min(900, max(300, dpg.get_viewport_client_width() - 40)),
+                height=min(560, max(200, dpg.get_viewport_client_height() - 40)),
             )
 
         width, height = (460, 340) if multiline else (520, 110 + 27 * len(suggestions or ()) + (60 if box else 0))
