@@ -90,7 +90,7 @@ def _is_javascript(tag: Any) -> bool:
 
 
 # These elements hold nothing.
-_VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
 
 
 # Find pieces of HTML.
@@ -120,7 +120,7 @@ def _html(node: Any, around: str) -> Found | None:
         return None
     name = _child(tag, "tag_name")
     spans = {"name": _span(name)} if name is not None else {}
-    if name is not None and _text(name).lower() in _VOID:
+    if name is not None and _text(name).lower() in VOID:
         return Found("element", _element_name(tag), spans, only=tag)
     if tag.type == "start_tag":
         spans["inside"] = (tag.end_byte, end.start_byte if end is not None else node.end_byte)

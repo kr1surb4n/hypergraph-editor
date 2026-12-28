@@ -7,7 +7,7 @@ from collections.abc import Collection
 from hypergraph_library.pieces import Piece, Pieces
 
 # Between these stands a comma in JSON, and in the short form of YAML.
-_VALUES = ("pair", "item")
+VALUES = ("pair", "item")
 
 
 # List what is in a piece, without the attributes, which belong to its head.
@@ -16,7 +16,7 @@ def content(piece: Piece) -> list[Piece]:
 
 
 # Move the lines after the first one from one indentation to another.
-def _moved(words: str, old: str, new: str) -> str:
+def moved_in(words: str, old: str, new: str) -> str:
     if old == new or "\n" not in words:
         return words
     first, *others = words.split("\n")
@@ -28,6 +28,13 @@ def _moved(words: str, old: str, new: str) -> str:
             same += 1
         lines.append(new + line[same:] if line.strip() else line)
     return "\n".join(lines)
+
+
+# Say how far a piece is moved in. In YAML that is where it begins, elsewhere how its line begins.
+def indent_of(found: Pieces, piece: Piece) -> str:
+    begin = found.text.rfind("\n", 0, piece.start) + 1
+    before = found.text[begin : piece.start]
+    return " " * len(before) if found.language == "yaml" else before[: len(before) - len(before.lstrip())]
 
 
 class _Copy:
@@ -42,14 +49,12 @@ class _Copy:
         self.words: dict[int, str] = {}
         self.inner: dict[int, list[Piece]] = {}
 
-    # Say how far a piece is moved in. In YAML that is where it begins, elsewhere how its line begins.
+    # Say how far a piece is moved in.
     def _indent(self, piece: Piece) -> str:
-        begin = self.text.rfind("\n", 0, piece.start) + 1
-        before = self.text[begin : piece.start]
-        return " " * len(before) if self.found.language == "yaml" else before[: len(before) - len(before.lstrip())]
+        return indent_of(self.found, piece)
 
-    # Copy everything that is chosen.
-    def all(self) -> str:
+    # Get the words of all chosen pieces ready.
+    def _prepare(self) -> list[Piece]:
         pieces = [one for one in self.found.all() if one.kind != "attribute"]
         for siblings in (self.found.roots, *(content(one) for one in pieces)):
             for before, piece in zip(siblings, siblings[1:]):
@@ -65,37 +70,84 @@ class _Copy:
                 self.words[id(piece)] = self._without_some(piece, inside)
             else:
                 self.inner[id(piece)] = [kept for one in inside for kept in ([one] if id(one) in self.chosen else self.inner[id(one)])]
+        return pieces
+
+    # Copy everything that is chosen.
+    def all(self) -> str:
+        pieces = self._prepare()
         words = self._joined(self.found.roots, "", self.found.language == "json", at_left=True)
         # The last line break belongs to a text of several lines in YAML.
         last = next((one for one in reversed(pieces) if id(one) in self.chosen), None)
         first, end = last.spans.get("value", (0, 0)) if last is not None else (0, 0)
         return words + "\n" if self.found.language == "yaml" and self.text[first:end].startswith(("|", ">")) else words
 
+    # Give the whole file, but only with what is chosen.
+    def file(self) -> str:
+        self._prepare()
+        roots = self.found.roots
+        if not roots:
+            return self.text
+        head, tail = self.text[: roots[0].start], self.text[roots[-1].end :]
+        commas = self.found.language == "json"
+        # What is no piece itself, such as the line between two documents, stays when its neighbour goes.
+        kept = ""
+        for one in roots if not commas else ():
+            gap = kept + self.gaps.get(id(one), "")
+            kept = gap.rstrip() if id(one) not in self.chosen and gap.strip() else ""
+            self.gaps[id(one)] = gap
+        first = next((one for one in roots if id(one) in self.chosen or self.inner[id(one)]), None)
+        if first is not None and first is not roots[0] and not commas and self.gaps[id(first)].strip():
+            head += self.gaps[id(first)].lstrip("\n")
+        tail = kept + tail
+        words = self._joined(roots, head, commas)
+        if words != head:
+            return words + self._after_last(tail, roots, commas)
+        # Between brackets nothing is left, not even room. Elsewhere an empty file is empty.
+        return head.rstrip() + tail if commas else (head + tail).strip("\n")
+
+    # Give what stands behind the last piece. When that one is left out, no comma may stay.
+    def _after_last(self, tail: str, siblings: list[Piece], commas: bool) -> str:
+        complete = all(id(one) in self.chosen for one in siblings)
+        return tail.replace(",", "", 1) if commas and not complete and tail.lstrip().startswith(",") else tail
+
     # Give the words of a piece of which something inside is left out.
     def _without_some(self, piece: Piece, inside: list[Piece]) -> str:
         head, tail = self.text[piece.start : inside[0].start], self.text[inside[-1].end : piece.end]
         value = piece.spans.get("value")
         commas = self.found.language == "json" or (self.found.language == "yaml" and value is not None and self.text[value[0]] in "[{")
-        if commas and tail.lstrip().startswith(","):
-            tail = tail.replace(",", "", 1)
+        tail = self._after_last(tail, inside, commas)
         words = self._joined(inside, head, commas)
         return (words if words != head else head.rstrip()) + tail
 
     # Write the chosen pieces one after the other. What is chosen in a piece that is left out takes its place.
     def _joined(self, siblings: list[Piece], head: str, commas: bool, at_left: bool = False) -> str:
         kept = [(piece, place) for place in siblings for piece in ([place] if id(place) in self.chosen else self.inner[id(place)])]
-        last_value = max((number for number, (piece, _place) in enumerate(kept) if piece.kind in _VALUES), default=-1)
+        renewed = self._renewed(siblings, kept) if commas else set()
         parts = [head]
         before: tuple[Piece, Piece] | None = None
         for number, (piece, place) in enumerate(kept):
             target = "" if at_left else self._indent(place)
             if before is not None:
-                parts.append(self._between(before, piece, place, target, commas))
-            parts.append(_moved(self.words.get(id(piece)) or self.found.text_of(piece), self._indent(piece), target))
-            if commas and piece.kind in _VALUES and number < last_value:
+                parts.append(self._between(before, piece, place, target, number in renewed))
+            parts.append(moved_in(self.words.get(id(piece)) or self.found.text_of(piece), self._indent(piece), target))
+            if piece.kind in VALUES and number + 1 in renewed and any(one.kind in VALUES for one, _place in kept[number + 1 :]):
                 parts.append(",")
             before = (piece, place)
         return "".join(parts)
+
+    # Say before which of the kept pieces the commas have to be written anew. Between old neighbours they stay as they are.
+    def _renewed(self, siblings: list[Piece], kept: list[tuple[Piece, Piece]]) -> set[int]:
+        places = {id(one): number for number, one in enumerate(siblings)}
+        found: set[int] = set()
+        first = 0
+        # From one value to the next, everything between them is judged together.
+        for number in [*(number for number, (piece, _place) in enumerate(kept) if piece.kind in VALUES), len(kept)]:
+            among = kept[first : number + 1]
+            neighbours = all(one[0] is one[1] and other[0] is other[1] and places[id(other[1])] == places[id(one[1])] + 1 for one, other in zip(among, among[1:]))
+            if not neighbours or (number == len(kept) and kept and kept[-1][1] is not siblings[-1]):
+                found.update(range(first + 1, number + 1))
+            first = number
+        return found
 
     # Give the room between two pieces that were not always neighbours.
     def _between(self, before: tuple[Piece, Piece], piece: Piece, place: Piece, target: str, commas: bool) -> str:
@@ -110,10 +162,17 @@ class _Copy:
         # Nothing may stand behind a comment that goes up to the end of its line.
         if "\n" not in gap and before[0].kind == "comment" and self.found.text_of(before[0]).startswith(("#", "//")):
             gap = "\n"
-        return gap[: gap.rfind("\n") + 1] + target if "\n" in gap else gap
+        upper, line_break, last = gap.rpartition("\n")
+        return upper + line_break + target + last.lstrip() if line_break else gap
 
 
 # Copy only the chosen pieces. What is complete stays as it stands; what is left out leaves no hole.
 # A piece whose surrounding piece is left out moves out, so the copy begins at the left edge.
 def words_of(found: Pieces, chosen: Collection[Piece]) -> str:
     return _Copy(found, chosen).all()
+
+
+# Give the file without the chosen pieces. Everything else stays as it stands.
+def rest_of(found: Pieces, chosen: Collection[Piece]) -> str:
+    gone = {id(one) for one in chosen}
+    return _Copy(found, [one for one in found.all() if id(one) not in gone]).file()

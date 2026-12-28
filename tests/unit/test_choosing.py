@@ -100,3 +100,10 @@ def test_yaml_texts_of_several_lines():
     text = "a:\n  - |\n    one\n    two\n  - three\n"
     assert copied("a.yaml", text, "a", without=["- three"]) == "a:\n  - |\n    one\n    two\n"
     assert copied("a.yaml", text, "a") == text.rstrip()
+
+
+# Some people write the comma at the beginning of the next line.
+def test_commas_in_front():
+    text = '{"x": {\n    "a": 1\n   ,"b": 2\n   ,"c": 3\n   ,"d": 4\n}}'
+    assert json.loads("{" + copied("a.json", text, '"x"', without=['"c"']) + "}") == {"x": {"a": 1, "b": 2, "d": 4}}
+    assert json.loads("{" + copied("a.json", text, '"a"', '"b"', '"d"') + "}") == {"a": 1, "b": 2, "d": 4}

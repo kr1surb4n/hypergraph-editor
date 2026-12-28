@@ -49,6 +49,8 @@ In the editor every script finds the command. Elsewhere it is `src/hypergraph_li
 | `pieces.py`, `languages.py` | takes a file apart: elements, rules, functions, pairs, paragraphs |
 | `marks.py` | remembers a piece and finds it again after the file was edited |
 | `choosing.py` | gives the words of only the chosen pieces, with indentation and commas |
+| `arranging.py` | changes, adds, moves and takes out pieces of HTML, YAML and JSON; refuses what would break the file |
+| `html_words.py` | suggests names of elements, attributes and values |
 | `patches.py` | changes parts of several files, all or none, and takes it back |
 
 ## Pieces of files
