@@ -37,7 +37,7 @@ COLUMNS = {
 }
 
 # The order of kinds in the list.
-_KINDS = ("group", "portal", "folder", "file", "note")
+_KINDS = ("group", "portal", "folder", "file", "command", "note")
 
 
 # Say where the columns are for a window of this width, as (key, title, left, width).
@@ -77,7 +77,7 @@ class Cells:
             return self._words(card) or None
         if column == "group":
             group = self.around.get(card.placement_id)
-            return group.label if group is not None else None
+            return self.known.get(group.placement_id, group).label if group is not None else None
         if column == "relations":
             return self.joins[card.placement_id] or None
         size, changed = self.scene.facts.get(card.placement_id, (None, None))
@@ -88,7 +88,7 @@ class Cells:
         if card.ends is not None:
             # The outer brackets are only needed inside other sentences.
             return name_of_end(card.placement_id, self.known)[1:-1]
-        if card.kind == "note":
+        if card.kind in ("note", "command"):
             words = " ".join((card.note_text or "").split())
             # A short note is said completely by its name.
             return words if words != short_name(card) else ""

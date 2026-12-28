@@ -44,6 +44,7 @@ STYLES: dict[str, tuple[Color, Color]] = {
     "file": ((52, 57, 68, 255), (120, 126, 142, 255)),
     "folder": ((44, 62, 88, 255), (104, 146, 200, 255)),
     "note": ((92, 77, 44, 255), (206, 168, 88, 255)),
+    "command": ((38, 50, 42, 255), (118, 170, 122, 255)),
     "portal": ((36, 68, 72, 255), (88, 188, 178, 255)),
     "group": ((255, 255, 255, 10), (150, 150, 165, 200)),
 }
@@ -359,6 +360,8 @@ def _title(card: SceneCard) -> str:
         return f"↗ {name} ({card.proxy['canvas']})"
     if card.kind == "folder":
         return f"{name}/"
+    if card.kind == "command":
+        return "$ " + " ".join(card.note_text.split())
     if card.kind == "portal":
         target = portal_target_path(card) or "no target"
         return f"→ {target}" if name == target else f"{name} → {target}"
@@ -458,9 +461,12 @@ def _draw_body(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
 # Draw what a script said last, below a line that says when that was and how it ended.
 def _draw_output(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path, area: Rect) -> None:
     x, y, w, h = area
-    run = session.output_at(folder / (card.source_path or ""))
+    run = session.output_at(card, folder)
     if run is None:
         hint = "Not run yet. Right-click → Run" if card.proxy is None else "Go to the source to run it"
+        # Before it runs, a command can be read completely, also when it is too long for one line.
+        if card.kind == "command":
+            hint = f"{hint}\n{card.note_text}"
         pen.block(x + PAD, y, w - 2 * PAD, h - PAD, hint, DIM)
         return
     failed = not run.running and run.code != 0

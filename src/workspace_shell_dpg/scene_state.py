@@ -15,10 +15,10 @@ from workspace_shell_dpg.hif import without_directions
 from workspace_shell_dpg.materialize import FolderStep, NotPossible, plan, real_files
 from workspace_shell_dpg.portal_projection import normalized_portal_projection
 from workspace_shell_dpg.relations import relation_size, shown_words
-from workspace_shell_dpg.scene import STUB_PORTAL_TARGET, Scene, SceneCard
+from workspace_shell_dpg.scene import STUB_PORTAL_TARGET, Scene, SceneCard, portal_target_path
 from workspace_shell_dpg.persistence import SIDECAR_DIR
 from workspace_shell_dpg.sharing import make_groups_sound, merge_members
-from workspace_shell_dpg.values import name_problem
+from workspace_shell_dpg.values import filled, name_problem
 from workspace_shell_dpg.sources import (
     FILE_ID_PREFIX,
     READ_ONLY,
@@ -414,11 +414,13 @@ class SceneState:
         return True
 
     # Put a new note on the canvas.
-    def _add_note(self, payload: dict) -> bool:
+    def _add_note(self, payload: dict) -> bool | CommandResult:
         geometry = _geometry(payload)
         # Check everything before adding so a bad payload never half-creates a card.
         if geometry is None or not self._is_free(payload.get("placement_id")):
             return False
+        if payload.get("kind") == "command" and not str(payload.get("note_text") or "").strip():
+            return refuse("Type a command first")
         x, y, w, h = geometry
         source_path, note_text = payload.get("source_path"), payload.get("note_text")
         self.scene.cards.append(
@@ -566,8 +568,8 @@ class SceneState:
 
     # Say how often a script runs, once somebody has started it.
     def _set_every(self, payload: dict) -> bool:
-        card = self._target(payload, "file")
-        if card is None:
+        card = self._target(payload)
+        if card is None or card.kind not in ("file", "command"):
             return False
         every = _number(payload, "every")
         card.every = every if every is not None and every >= 1 else None
@@ -1034,13 +1036,22 @@ class SceneState:
     def _follow_folder(self, old: str, new: str) -> None:
         # Give the new form of a path that lies in the folder, or None for all others.
         def moved(path: Any) -> str | None:
-            parts = Path(os.path.normpath(str(path))).parts if path else ()
-            return str(Path(new, *parts[1:])) if parts[:1] == (old,) else None
+            if not path:
+                return None
+            home, wanted = os.path.realpath(self.folder), os.path.normpath(os.path.expanduser(str(path)))
+            complete = os.path.isabs(wanted)
+            parts = Path(os.path.relpath(wanted, home) if complete else wanted).parts
+            if parts[:1] != (old,):
+                return None
+            # A complete path stays a complete one.
+            return os.path.normpath(os.path.join(home if complete else "", new, *parts[1:]))
 
+        around = self.scene.groups_around()
         # New dictionaries every time, because remembered steps still hold the old ones.
         for card in self.scene.cards:
             target = card.portal.get("target") if isinstance(card.portal, dict) else None
-            path = moved(target.get("path")) if isinstance(target, dict) else None
+            # A path with a value in it follows when the value leads into the folder.
+            path = moved(portal_target_path(filled(self.scene, card, around))) if isinstance(target, dict) else None
             if path is not None:
                 card.portal = {**card.portal, "target": {**target, "path": path}}
             canvas = moved(card.proxy["canvas"]) if card.proxy is not None else None

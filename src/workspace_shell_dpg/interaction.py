@@ -289,6 +289,11 @@ class CanvasInput:
             return None
         if card.kind == "relation":
             return Request("rename", card)
+        # What a running program waits for is an answer.
+        if session.hears(card):
+            return Request("send_line", card)
+        if card.kind == "command":
+            return Request("edit_command", card)
         if card.kind == "group" and session.in_rows:
             session.enter_card(card)
         elif card.kind == "group":

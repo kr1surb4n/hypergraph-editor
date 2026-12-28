@@ -20,6 +20,7 @@ from workspace_shell_dpg.files import bad_name
 from workspace_shell_dpg.hittest import select_only
 from workspace_shell_dpg.interaction import CanvasInput, Request
 from workspace_shell_dpg.menu import (
+    add_command_command,
     build_canvas_menu,
     build_context_menu,
     build_relation_menu,
@@ -33,6 +34,7 @@ from workspace_shell_dpg.menu import (
     relate_command,
     remove_command,
     rename_file_command,
+    set_note_text_command,
     set_portal_target_command,
     set_values_command,
     tidy_graph_command,
@@ -244,6 +246,10 @@ class ShellWindow:
         session = self.session
         if request.kind == "edit_note":
             self.edit_note(request.card)
+        elif request.kind == "edit_command":
+            self.ask_command(request.card)
+        elif request.kind == "send_line":
+            self.ask_line(request.card)
         elif request.kind == "rename":
             self.ask_name(request.card)
         elif request.kind == "card_menu" and request.card.ends is not None:
@@ -271,10 +277,11 @@ class ShellWindow:
                 inside=request.inside,
                 relations=len(session.relation_list(request.card)),
                 unlocked=request.card.placement_id in session.scene.unlocked,
-                group=around.label if around is not None else None,
-                chosen_groups=[(card.placement_id, card.label) for card in chosen if card.members is not None],
+                group=session.shown(around).label if around is not None else None,
+                chosen_groups=[(card.placement_id, session.shown(card).label) for card in chosen if card.members is not None],
                 perspective=session.perspective,
                 script=session.script_state(request.card),
+                hears=session.hears(request.card),
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 
@@ -300,6 +307,10 @@ class ShellWindow:
             "ask_copy_file": lambda: self.ask_copy_file(card),
             "ask_trash_file": lambda: self.ask_trash_file(card),
             "run_script": lambda: self.session.run_script(card),
+            "ask_command": lambda: self.ask_command(None, (command.payload["x"], command.payload["y"])),
+            "edit_command": lambda: self.ask_command(card),
+            "send_line": lambda: self.ask_line(card),
+            "end_input": lambda: self.session.end_input(card),
             "stop_script": lambda: self.session.stop_script(card),
             "ask_repeat": lambda: self.ask_repeat(card),
             "whole_output": lambda: self.show_output(card),
@@ -340,7 +351,7 @@ class ShellWindow:
         if folder is not None:
             group = card.placement_id if card.kind == "group" else None
             reason = self.windows.open(folder, group=group)
-            name = card.label if group is not None else folder.name or folder
+            name = self.session.shown(card).label if group is not None else folder.name or folder
             # A warning about saving is more important than good news.
             self.session.message = reason or self.session.message or f"“{name}” opens in a new window"
 
@@ -446,10 +457,37 @@ class ShellWindow:
         accept = lambda: self.act(lambda: self.session.run(trash_file_command(name)))
         self.dialogs.ask_sure("Move to trash?", lines, "Move to trash", accept)
 
+    # Ask for a command, for a new card or for one that is there. Nothing runs yet.
+    def ask_command(self, card: SceneCard | None, place: tuple[float, float] = (0.0, 0.0)) -> None:
+
+        # Put the command on the canvas, or change the one that is there.
+        def accept(text: str) -> None:
+            words = text.strip()
+            if card is None:
+                command = add_command_command(*place, words)
+                if self.session.run(command).ok:
+                    select_only(self.session.scene, command.payload["placement_id"])
+            elif words != card.note_text:
+                self.session.run(set_note_text_command(card.placement_id, words))
+
+        self.dialogs.ask_text(
+            "Which command?  (it runs in this folder when you choose Run)",
+            card.note_text if card is not None else "",
+            lambda text: self.act(lambda: accept(text)),
+            problem_with=lambda text: None if text.strip() else "Type a command, for example: df -h",
+        )
+
+    # Ask for a line to send to a running program, and show what it said last.
+    def ask_line(self, card: SceneCard) -> None:
+        run = self.session.output_of(card)
+        last = run.lines[-1][-50:] if run is not None and run.lines else short_name(card)
+        accept = lambda text: self.act(lambda: self.session.send_line(card, text))
+        self.dialogs.ask_text(f"Send a line to: {last}", "", accept, yes="Send")
+
     # Ask how often a script should run.
     def ask_repeat(self, card: SceneCard) -> None:
         self.dialogs.ask_text(
-            f"Run “{card.source_path}” every how many seconds?  (0 ends it)",
+            f"Run “{short_name(card)}” every how many seconds?  (0 ends it)",
             f"{card.every:g}" if card.every else "",
             lambda text: self.act(lambda: self.session.repeat_script(card, text)),
             suggestions=["5", "60", "600"],
@@ -462,7 +500,7 @@ class ShellWindow:
         if run is None or not run.lines:
             self.session.message = "There is no output yet" if run is None or run.running else "It said nothing"
             return
-        self.dialogs.show_list(f"{card.source_path} · {run.status}", run.lines[-1000:], lambda _number: None)
+        self.dialogs.show_list(f"{short_name(card)} · {run.status}", run.lines[-1000:], lambda _number: None)
 
     # Ask how the folder should be called that a group turns into.
     def ask_make_folder(self, card: SceneCard) -> None:
@@ -480,8 +518,8 @@ class ShellWindow:
             return f"There is already something called “{wanted}”" if taken else bad_name(wanted)
 
         self.dialogs.ask_text(
-            f"Turn “{card.label}” into a real folder called",
-            card.label,
+            f"Turn “{session.shown(card).label}” into a real folder called",
+            session.shown(card).label,
             lambda text, as_files: self.act(lambda: session.run(make_folder_command(name, text, as_files))),
             problem_with=problem_with,
             box=("Notes become text files", True),
@@ -499,7 +537,7 @@ class ShellWindow:
             return None
 
         accept = lambda text: self.act(lambda: self.session.run(set_values_command(card.placement_id, read_values(text))))
-        title = f"Values in “{card.label}”: name = value on each line"
+        title = f"Values in “{self.session.shown(card).label}”: name = value on each line"
         self.dialogs.ask_text(title, write_values(card.values), accept, multiline=True, problem_with=problem_with)
 
     # Ask how the chosen cards belong together. The card chosen first is the subject.

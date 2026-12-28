@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
@@ -9,7 +10,8 @@ from typing import Any
 # Build the absolute folder path for a portal target relative to the current canvas folder.
 def resolve_portal_target_folder(canvas_folder: str | Path, target_path: str) -> Path:
     # Join the relative target path to the canvas folder so ".." segments stay meaningful.
-    return (Path(canvas_folder) / target_path).resolve()
+    # ~ at the beginning is the home folder.
+    return (Path(canvas_folder) / os.path.expanduser(target_path)).resolve()
 
 
 # Return the portal target path string when the portal metadata contains a path target.

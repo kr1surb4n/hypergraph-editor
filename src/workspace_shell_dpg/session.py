@@ -8,7 +8,7 @@ import time
 from collections import Counter
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Hashable
 
 from workspace_core.commands import Command, CommandResult, CommandScope
 from workspace_core.dispatcher import Dispatcher
@@ -37,12 +37,12 @@ from workspace_shell_dpg.relations import (
 )
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.rows import HEADER_H, ROW_H, ROWS
-from workspace_shell_dpg.runner import Run, Runner, command_of
+from workspace_shell_dpg.runner import Run, Runner, command_line, command_of
 from workspace_shell_dpg.scene import Scene, SceneCard
 from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, refresh_links, source_folder, text_to_copy
-from workspace_shell_dpg.values import values_around
+from workspace_shell_dpg.values import filled, values_around
 from workspace_shell_dpg.watch import FolderLook, Stamp, canvas_stamp, look_at_folder
 
 # How long the canvas rests after a change before it is saved, in seconds.
@@ -117,7 +117,7 @@ class CanvasSession:
         # Programs belong to the canvas that was left. The next one starts nothing by itself, whatever it says.
         self.runner.stop_all()
         # The scripts somebody started here that run again, and when.
-        self._repeating: dict[str, float] = {}
+        self._repeating: dict[str, tuple[float, Hashable]] = {}
         # Look before reading, so a change in between is noticed rather than missed.
         self._start_watching()
         self.preview_cache: dict = {}
@@ -531,8 +531,10 @@ class CanvasSession:
 
     # ---- scripts ----
 
-    # Say whether a card is a script that can be run here.
+    # Say whether a card is a script or a command that can be run here.
     def is_script(self, card: SceneCard) -> bool:
+        if card.kind == "command":
+            return bool(card.note_text.strip())
         path = self._file_behind(card)
         return path is not None and card.proxy is None and command_of(path) is not None
 
@@ -545,19 +547,48 @@ class CanvasSession:
             return "running"
         return "repeating" if card.placement_id in self._repeating else "ready"
 
-    # Give the last run of a script at a path, or None.
-    def output_at(self, path: Path) -> Run | None:
-        return self.runner.runs.get(path)
+    # Name what a card runs. A command with other words is another command, so it never shows the old output.
+    def _run_key(self, card: SceneCard, folder: Path | None = None) -> Hashable:
+        folder = folder or self.folder
+        if card.kind == "command":
+            return (folder, card.placement_id, card.note_text)
+        # Seen through a portal, the path is counted from the folder behind it.
+        return folder / (card.source_path or "") if folder != self.folder else self._file_behind(card)
+
+    # Give the last run of a card on the canvas of a folder, or None.
+    def output_at(self, card: SceneCard, folder: Path) -> Run | None:
+        return self.runner.runs.get(self._run_key(card, folder))
 
     # Give the last run of a card's script, or None.
     def output_of(self, card: SceneCard) -> Run | None:
-        path = self._file_behind(card)
-        return self.output_at(path) if path is not None else None
+        return self.output_at(card, self.folder)
+
+    # Say whether a line can be sent to what a card runs.
+    def hears(self, card: SceneCard) -> bool:
+        run = self.output_of(card)
+        return run is not None and run.hears
+
+    # Send a line of text to what a card runs.
+    def send_line(self, card: SceneCard, text: str) -> bool:
+        run = self.output_of(card)
+        reason = run.send(text) if run is not None else "It is not running"
+        self.message = reason or ""
+        return reason is None
+
+    # Tell what a card runs that no more input will come.
+    def end_input(self, card: SceneCard) -> None:
+        run = self.output_of(card)
+        if run is not None:
+            run.end_input()
+
+    # Give a card as it reads at its place, with the values of the groups around it.
+    def shown(self, card: SceneCard) -> SceneCard:
+        return filled(self.scene, card)
 
     # Run a card's script because the user asked for it, and show what it says on the card.
     def run_script(self, card: SceneCard) -> bool:
         if not self.is_script(card):
-            self.message = "Only scripts in this folder can be run"
+            self.message = "Only scripts and commands on this canvas can be run"
             return False
         if not self._start(card):
             return False
@@ -568,18 +599,31 @@ class CanvasSession:
 
     # Start a script with the values that hold at its place.
     def _start(self, card: SceneCard) -> bool:
-        reason = self.runner.start(self._file_behind(card), values_around(self.scene, card.placement_id))
+        key, path = self._run_key(card), self._file_behind(card)
+        # A script works in its own folder, a command in the folder of the canvas.
+        command = command_line(card.note_text) if card.kind == "command" else command_of(path)
+        folder = self.folder if card.kind == "command" else path.parent
+        if command is None:
+            self.message = f"“{short_name(card)}” is not a script any more"
+            return False
+        # Nobody may be there to answer something that repeats.
+        values, alone = values_around(self.scene, card.placement_id), card.every is not None
+        reason = self.runner.start(key, short_name(card), command, folder, values, takes_input=not alone)
         if reason is not None:
             self.message = reason
             return False
-        if card.every is not None:
-            self._repeating[card.placement_id] = self.clock() + card.every
+        if alone:
+            self._repeat_later(card)
         return True
+
+    # Note when a card's script runs again.
+    def _repeat_later(self, card: SceneCard) -> None:
+        self._repeating[card.placement_id] = (self.clock() + card.every, self._run_key(card))
 
     # Ask a script to end, and do not run it again.
     def stop_script(self, card: SceneCard) -> None:
         self._repeating.pop(card.placement_id, None)
-        self.runner.stop(self._file_behind(card))
+        self.runner.stop(self._run_key(card))
 
     # Run a script every so many seconds, starting now. Nothing or 0 ends that.
     def repeat_script(self, card: SceneCard, seconds: str) -> bool:
@@ -595,16 +639,23 @@ class CanvasSession:
             return not every
         if self.script_state(card) == "running":
             # The run that is going on counts as the first one.
-            self._repeating[card.placement_id] = self.clock() + every
+            self._repeat_later(card)
             return True
         return self.run_script(card)
 
     # Listen to the scripts and run those again whose time has come. Say whether to draw again.
     def tick(self) -> bool:
         news = self.runner.tick()
-        for name, due in list(self._repeating.items()):
+        # A command whose card is gone or says something else could not be stopped by hand any more.
+        for key, run in self.runner.runs.items():
+            if run.running and isinstance(key, tuple):
+                card = self.scene.find_card(key[1])
+                if card is None or self._run_key(card) != key:
+                    self.runner.stop(key)
+        for name, (due, key) in list(self._repeating.items()):
             card = self.scene.find_card(name)
-            if card is None or card.every is None:
+            # Somebody pressed Run for these words only, not for others that came later.
+            if card is None or card.every is None or self._run_key(card) != key:
                 del self._repeating[name]
             elif self.clock() >= due and self.script_state(card) != "running":
                 news = True
@@ -689,11 +740,12 @@ class CanvasSession:
                 # In the graph everything is shown by itself.
                 place = group if group.collapsed and self.perspective == "canvas" else place
                 group, steps = around.get(group.placement_id), steps + 1
+            card = filled(self.scene, card, around)
             shown = f"{short_name(card)}   ({card.kind})"
             if card.hidden:
                 shown += "   — hidden"
-            elif place is not card:
-                shown += f"   — folded away in “{place.label}”"
+            elif place.placement_id != card.placement_id:
+                shown += f"   — folded away in “{self.shown(place).label}”"
             words = " ".join([shown, card.label, card.source_path or "", card.note_text or ""])
             found.append((shown, words, place.placement_id))
         return sorted(found, key=lambda entry: entry[0].lower())
@@ -880,7 +932,7 @@ class CanvasSession:
         if card is None or card.members is None:
             self.message = "This group is gone. Here is the whole canvas."
             return False
-        self.trail.append(Place(self.folder, card.label, group_id))
+        self.trail.append(Place(self.folder, self.shown(card).label, group_id))
         self.message = ""
         self._show_group(group_id)
         return True
@@ -899,7 +951,7 @@ class CanvasSession:
         while (group_id := self.trail[-1].group) is not None:
             card = self.scene.find_card(group_id)
             if card is not None and card.members is not None:
-                self.trail[-1].label = card.label
+                self.trail[-1].label = self.shown(card).label
                 break
             # Fall back to what was around it.
             self.trail.pop()
@@ -934,7 +986,7 @@ class CanvasSession:
         if card.kind == "group":
             return self.folder
         if card.kind == "portal":
-            target = portal_target_path_value(card.portal)
+            target = portal_target_path_value(self.shown(card).portal)
             if not target:
                 self.message = "This portal has no target yet. Right-click it and choose Set target…"
                 return None
@@ -960,7 +1012,9 @@ class CanvasSession:
     # Find out what a portal shows. The chain names the canvases it is seen through.
     def look_inside(self, card: SceneCard, chain: tuple[Path, ...] | None = None) -> Look:
         chain = chain or (self.folder,)
-        target = portal_target_path_value(card.portal)
+        # The values around a portal are those of the canvas it lies on.
+        scene = self.scene if chain[-1] == self.folder else self.canvas_of(chain[-1])
+        target = portal_target_path_value(filled(scene, card).portal)
         if not target:
             return Look(None, None, "No target", chain)
         folder = resolve_portal_target_folder(chain[-1], target)

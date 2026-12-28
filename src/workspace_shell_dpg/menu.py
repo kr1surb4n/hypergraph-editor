@@ -218,6 +218,17 @@ def set_values_command(placement_id: str, values: dict[str, str]) -> Command:
     return _view_command("set_values", placement_id=placement_id, values=dict(values))
 
 
+# Put a command on the canvas. This starts nothing.
+def add_command_command(x: float, y: float, words: str, placement_id: str | None = None) -> Command:
+    return _view_command(
+        "add_note",
+        placement_id=placement_id or f"command:{uuid.uuid4().hex}",
+        kind="command",
+        representation_id="output",
+        x=float(x), y=float(y), w=300.0, h=130.0, label="", note_text=words.strip(),
+    )
+
+
 # Say after how many seconds a script runs again; None means that it does not. This starts nothing.
 def repeat_command(placement_id: str, every: float | None) -> Command:
     return _view_command("set_every", placement_id=placement_id, every=every)
@@ -602,7 +613,7 @@ def _take_away_items(card: Any, placement_id: str) -> list[MenuItem]:
     kind = getattr(card, "kind", None)
     items = [_entry("hide", "Hide", lambda: hide_command([placement_id]))]
     # Removing a link never touches the original, so links to files may go too.
-    if kind in ("note", "portal") or getattr(card, "proxy", None) is not None:
+    if kind in ("note", "command", "portal") or getattr(card, "proxy", None) is not None:
         items.append(_entry("remove", "Remove from canvas", lambda: remove_command([placement_id])))
     return items
 
@@ -629,11 +640,16 @@ def _file_items(card: Any, placement_id: str | None, unlocked: bool) -> tuple[Me
     )
 
 
-# Build the entries of a script. The state is "ready", "repeating" or "running".
-def _script_items(state: str) -> tuple[MenuItem, ...]:
+# Build the entries of a script or a command. The state is "ready", "repeating" or "running".
+def _script_items(state: str, hears: bool, typed: bool) -> tuple[MenuItem, ...]:
     items = [] if state == "running" else [_entry("run", "Run", lambda: _request("run_script"))]
+    if hears:
+        items.append(_entry("send_line", "Send a line…", lambda: _request("send_line")))
+        items.append(_entry("end_input", "End the input", lambda: _request("end_input")))
     if state != "ready":
         items.append(_entry("stop", "Stop", lambda: _request("stop_script")))
+    if typed:
+        items.append(_entry("edit_command", "Edit command…", lambda: _request("edit_command")))
     items.append(_entry("repeat", "Run every…", lambda: _request("ask_repeat")))
     items.append(_entry("whole_output", "Whole output…", lambda: _request("whole_output")))
     return tuple(items)
@@ -704,6 +720,7 @@ def build_canvas_menu(
     # New notes and portals have no relation yet, so they could not be seen in the graph.
     new = [
         MenuItem(id="add_note", label="Add note", action=note_action),
+        _entry("ask_command", "Add command…", lambda: _request("ask_command", x=world_x, y=world_y)),
         MenuItem(id="add_portal", label="Add portal placeholder", action=portal_action),
     ]
     if perspective == "graph":
@@ -781,6 +798,7 @@ def build_context_menu(
     chosen_groups: list[tuple[str, str]] | None = None,
     perspective: str = "canvas",
     script: str | None = None,
+    hears: bool = False,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -833,7 +851,9 @@ def build_context_menu(
         sections.append(MenuSection(id="selection", label="Selection", items=_selection_items(selected, chosen_groups or [])))
     # A script is there to be run, so that comes before its looks.
     if script is not None:
-        sections.append(MenuSection(id="script", label="Script", items=_script_items(script)))
+        typed = getattr(_target_object(target), "kind", None) == "command"
+        items = _script_items(script, hears, typed)
+        sections.append(MenuSection(id="script", label="Command" if typed else "Script", items=items))
     # A choice of one look is no choice, so it is left out.
     if len(represent_as.items) > 1:
         sections.append(MenuSection(id="representations", label="Representations", items=(represent_as,)))

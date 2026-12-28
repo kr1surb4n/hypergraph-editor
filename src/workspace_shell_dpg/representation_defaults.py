@@ -41,6 +41,9 @@ def _applies_to_image_files(obj: Any) -> bool:
 
 # Check that an object is a script. One without a known ending counts once it was run.
 def _applies_to_scripts(obj: Any) -> bool:
+    # A command that was typed is there for its output.
+    if getattr(obj, "kind", None) == "command":
+        return True
     if getattr(obj, "kind", None) != "file" or not getattr(obj, "source_path", None):
         return False
     return obj.source_path.lower().endswith(tuple(PROGRAMS)) or getattr(obj, "representation_id", None) == "output"

@@ -16,7 +16,7 @@ GROUP_TITLE_H = 26.0
 
 # The box size at which text has its normal size. Everything not listed is like a file card.
 _FILE_BOX = (160.0, 80.0)
-_TEXT_BOXES = {"note": (180.0, 120.0), "portal": (420.0, 300.0)}
+_TEXT_BOXES = {"note": (180.0, 120.0), "command": (300.0, 130.0), "portal": (420.0, 300.0)}
 # An open group is measured around its members, first without and then with its title.
 _GROUP_INSIDE = (420.0, 300.0)
 _GROUP_BOX = (_GROUP_INSIDE[0], _GROUP_INSIDE[1] + GROUP_TITLE_H)

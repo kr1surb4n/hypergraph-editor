@@ -14,9 +14,9 @@ from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.files import _identity, _to_trash, rename_without_overwriting
 from workspace_shell_dpg.persistence import DOC_NAME, SIDECAR_DIR, document_of, write_document
 from workspace_shell_dpg.relations import name_of_end
-from workspace_shell_dpg.scene import Scene, SceneCard
+from workspace_shell_dpg.scene import Scene, SceneCard, portal_target_path
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, READ_ONLY
-from workspace_shell_dpg.values import fill, values_around
+from workspace_shell_dpg.values import fill, filled, values_around
 
 # Size of the folder's card, and the corner where things begin on its canvas.
 CARD_W, CARD_H = 180.0, 80.0
@@ -133,7 +133,11 @@ def _file_name(text: str, taken: set[str]) -> str:
 
 
 # Write a path that was seen from one folder as it is seen from another. Complete paths stay.
-def _seen_from(path: str, old: Path, new: Path) -> str:
+# A path with values in it is given as it reads too, and keeps its values.
+def _seen_from(path: str, old: Path, new: Path, reads: str | None = None) -> str:
+    if reads is not None and reads != path:
+        complete = os.path.isabs(reads) or reads.startswith("~")
+        return path if complete else os.path.join(os.path.relpath(old, new), path)
     if not path or os.path.isabs(path) or path.startswith("~"):
         return path
     return os.path.relpath(os.path.normpath(old / path), new)
@@ -166,7 +170,7 @@ def plan(scene: Scene, folder: Path, group: SceneCard, name: str, notes_as_files
         going |= {card.placement_id for card in ready}
         waiting = [card for card in waiting if card.placement_id not in going]
 
-    there = [_card_there(known[one], folder, target, new_ids) for one in (card.placement_id for card in scene.cards) if one in going]
+    there = [_card_there(known[one], folder, target, new_ids, portal_target_path(filled(scene, known[one], around))) for one in (card.placement_id for card in scene.cards) if one in going]
     values = {**values_around(scene, group.placement_id, around), **(group.values or {})}
     if values:
         # The frame goes along, because it is what carries the values.
@@ -179,7 +183,7 @@ def plan(scene: Scene, folder: Path, group: SceneCard, name: str, notes_as_files
 
 
 # Copy a card for the canvas of the new folder.
-def _card_there(card: SceneCard, folder: Path, target: Path, new_ids: dict[str, str]) -> SceneCard:
+def _card_there(card: SceneCard, folder: Path, target: Path, new_ids: dict[str, str], leads_to: str | None) -> SceneCard:
     clone = replace(card, selected=False)
     new = new_ids.get(card.placement_id)
     if new is not None:
@@ -196,7 +200,7 @@ def _card_there(card: SceneCard, folder: Path, target: Path, new_ids: dict[str, 
         clone.origin = {**clone.origin, "canvas": _seen_from(clone.origin["canvas"], folder, target)}
     leads = clone.portal.get("target") if isinstance(clone.portal, dict) else None
     if isinstance(leads, dict) and isinstance(leads.get("path"), str):
-        clone.portal = {**clone.portal, "target": {**leads, "path": _seen_from(leads["path"], folder, target)}}
+        clone.portal = {**clone.portal, "target": {**leads, "path": _seen_from(leads["path"], folder, target, leads_to)}}
     return clone
 
 

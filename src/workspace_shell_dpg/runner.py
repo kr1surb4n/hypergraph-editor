@@ -12,13 +12,15 @@ import sys
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable
+from typing import Callable, Hashable
 
 # Keep at most this many bytes of what a script says; older ones are dropped.
 MOST_OUTPUT = 65536
 
 # How long a script may take to end after it was asked to, in seconds.
 STOP_AFTER = 2.0
+# The longest line that can be sent to a program, in bytes. Up to this length the system takes a line whole or not at all.
+LONGEST_LINE = 4096
 # How long a closing window waits before it ends its scripts by force.
 CLOSE_WAIT = 0.5
 
@@ -54,6 +56,11 @@ def command_of(path: Path) -> list[str] | None:
     return [shutil.which(program) or (sys.executable if program == "python3" else program), str(path)]
 
 
+# Work out how to run a command that was typed.
+def command_line(words: str) -> list[str]:
+    return [shutil.which("bash") or "sh", "-c", words]
+
+
 @dataclass
 class Run:
     # One run of a script: its process, what it said, and how it ended.
@@ -71,6 +78,11 @@ class Run:
     @property
     def running(self) -> bool:
         return self.code is None
+
+    # Say whether a line can be sent to it.
+    @property
+    def hears(self) -> bool:
+        return self.running and self.stopping is None and self.process.stdin is not None and not self.process.stdin.closed
 
     # Give what it said as clean text.
     @property
@@ -96,6 +108,37 @@ class Run:
             return f"{self.began} · stopped"
         return f"{self.began} · ok" if self.code == 0 else f"{self.began} · error {self.code}"
 
+    # Add words to what was said, and drop the oldest when there are too many.
+    def _note(self, piece: bytes) -> None:
+        self._data += piece
+        del self._data[:-MOST_OUTPUT]
+        self._text = None
+
+    # Send it a line of text. Give back the reason when that does not work.
+    def send(self, text: str) -> str | None:
+        line = text.encode("utf-8", errors="replace") + b"\n"
+        if not self.hears:
+            return "It takes no input now"
+        if len(line) > LONGEST_LINE:
+            return f"This line is too long. Send at most {LONGEST_LINE - 1} letters at once."
+        # What it said until now belongs before the answer.
+        self.listen()
+        try:
+            os.write(self.process.stdin.fileno(), line)
+        except BlockingIOError:
+            return "It does not listen right now. Try again later."
+        except OSError:
+            self.end_input()
+            return "It does not listen any more"
+        # A terminal shows what was typed, so the talk can be read afterwards.
+        self._note(line)
+        return None
+
+    # Tell it that no more input will come.
+    def end_input(self) -> None:
+        if self.process.stdin is not None:
+            self.process.stdin.close()
+
     # Take in what was said since the last look. Say whether there was anything.
     def listen(self) -> bool:
         heard = False
@@ -107,9 +150,8 @@ class Run:
                 break
             if not piece:
                 break
-            self._data += piece
-            del self._data[:-MOST_OUTPUT]
-            heard, self._text = True, None
+            self._note(piece)
+            heard = True
         return heard
 
     # Send a signal to the script and everything it started.
@@ -121,49 +163,49 @@ class Run:
 
 
 class Runner:
-    # Keep the last run of every script by its path.
+    # Keep the last run of every script and command by the key that the window gave it.
     def __init__(self, clock: Callable[[], float]):
         self._clock = clock
-        self.runs: dict[Path, Run] = {}
+        self.runs: dict[Hashable, Run] = {}
 
-    # Start a script in its own folder. Give back the reason when that does not work.
-    def start(self, path: Path, values: dict[str, str]) -> str | None:
-        last = self.runs.get(path)
+    # Start a program in a folder. Give back the reason when that does not work.
+    def start(self, key: Hashable, name: str, command: list[str], folder: Path, values: dict[str, str], takes_input: bool) -> str | None:
+        last = self.runs.get(key)
         if last is not None and last.running:
-            return f"“{path.name}” is still running"
-        command = command_of(path)
-        if command is None:
-            return f"“{path.name}” is not a script"
+            return f"“{name}” is still running"
         # Python says things at once instead of collecting them first.
         environment = {**os.environ, "PYTHONUNBUFFERED": "1", **values}
         try:
             process = subprocess.Popen(
                 command,
-                cwd=path.parent,
+                cwd=folder,
                 env=environment,
-                stdin=subprocess.DEVNULL,
+                stdin=subprocess.PIPE if takes_input else subprocess.DEVNULL,
                 stdout=subprocess.PIPE,
                 stderr=subprocess.STDOUT,
                 # A session of its own, so that everything it starts can be ended with it.
                 start_new_session=True,
             )
         except (OSError, ValueError) as error:
-            return f"“{path.name}” could not be started: {getattr(error, 'strerror', None) or error}"
+            return f"“{name}” could not be started: {getattr(error, 'strerror', None) or error}"
         os.set_blocking(process.stdout.fileno(), False)
-        self.runs[path] = Run(process, time.strftime("%H:%M:%S"))
+        # A program that does not listen must not hold up the window.
+        if process.stdin is not None:
+            os.set_blocking(process.stdin.fileno(), False)
+        self.runs[key] = Run(process, time.strftime("%H:%M:%S"))
         return None
 
     # Ask a script to end.
-    def stop(self, path: Path) -> None:
-        run = self.runs.get(path)
+    def stop(self, key: Hashable) -> None:
+        run = self.runs.get(key)
         if run is not None and run.running and run.stopping is None:
             run.stopping = self._clock()
             run.signal(signal.SIGTERM)
 
     # Ask every script to end.
     def stop_all(self) -> None:
-        for path in self.runs:
-            self.stop(path)
+        for key in self.runs:
+            self.stop(key)
 
     # Listen to all running scripts. Say whether anything is new.
     def tick(self) -> bool:
@@ -185,6 +227,7 @@ class Runner:
     def _finish(self, run: Run, code: int) -> None:
         run.code = code
         run.process.stdout.close()
+        run.end_input()
         # What did not listen to the request to stop ends now.
         if run.stopping is not None:
             run.signal(signal.SIGKILL)
