@@ -49,6 +49,7 @@
 | | Feature | First version | Note |
 |---|---|---|---|
 | ✅ | Name, text preview, picture, properties, raw properties, plain card | – | the first one showed names only |
+| ✅ | Preview of coloured code, Markdown, CSV, SVG, fonts, archives; bytes of any file | – | the beginning only; PDF, video, sound and office files come in step 29 |
 | ✅ | Choose the look per card with a right-click | – | |
 | 🟡 | Add a new look without changing the core | – | works in code; no plug-in folder, no settings per look |
 | ⬜ | Edit text files and code | – | |

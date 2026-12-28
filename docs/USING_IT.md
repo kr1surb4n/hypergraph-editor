@@ -42,6 +42,23 @@ Arranging cards never changes your files. A real file changes only when you unlo
 ![Cards](pictures/1-cards.png)
 
 Right-click → *Represent as…* shows a file as its name, a preview, a picture or its properties.
+
+**Preview** fits the file:
+
+| File | You see |
+|---|---|
+| source code, JSON, YAML, HTML… | coloured code |
+| Markdown | headings, lists, tables, links |
+| CSV, TSV | a table |
+| pictures, SVG | the whole picture (*Image* fills the card and cuts the rest) |
+| fonts | a sample |
+| zip, tar, jar… | the names and sizes in it; nothing is unpacked |
+| a packed file such as `log.gz` | what is in it |
+| anything unknown | its bytes |
+
+- *Source text* shows Markdown, CSV and SVG as they are written.
+- *Bytes* shows any file as numbers and letters.
+- You see the beginning of a long file; "… goes on" marks the cut. A bigger card shows more.
 *Hide* takes a card away; right-click the empty canvas → *Show hidden* brings it back.
 
 **Titles.** A taller card has a bigger title. A title that does not fit ends with `…`; make the card wider to see all of it. Above contents it grows more slowly, so there is room for them. A name stays readable when you zoom out, as long as its card has room for it.
