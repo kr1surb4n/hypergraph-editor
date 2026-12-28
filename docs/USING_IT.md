@@ -35,6 +35,7 @@ Arranging cards never changes your files. A real file changes only when you unlo
 | Ctrl + / Ctrl − / Ctrl 0 | bigger letters / smaller letters / the normal size, on everything selected |
 | ] / [ | move the selected cards up / down one level |
 | Shift+] / Shift+[ | put them on top of everything / below everything |
+| PgDn / PgUp | next / previous page, sheet, slide or table of the chosen card |
 | Home / F5 / Esc | fit everything / read the folder again / close and deselect |
 
 ## Cards
@@ -52,10 +53,21 @@ Right-click → *Represent as…* shows a file as its name, a preview, a picture
 | CSV, TSV | a table |
 | pictures, SVG | the whole picture (*Image* fills the card and cuts the rest) |
 | fonts | a sample |
+| PDF | a page |
+| video | its length and size, and six pictures from it |
+| sound | its length, artist and title, and how loud it is |
+| Word, Writer | headings, words, lists, tables |
+| Excel, Calc | a sheet |
+| PowerPoint, Impress | the words of a slide |
+| SQLite | the tables and how many rows they have, then each table |
 | zip, tar, jar… | the names and sizes in it; nothing is unpacked |
 | a packed file such as `log.gz` | what is in it |
 | anything unknown | its bytes |
 
+- **Turn pages, sheets, slides and tables:** choose the card and press PgDn or PgUp. The page is remembered.
+- Bigger files are read in the background. Until then you see "…".
+- PDF needs the program `poppler-utils`, video and sound need `ffmpeg`. The card says so if one is missing.
+- The old formats doc, xls and ppt are not shown.
 - *Source text* shows Markdown, CSV and SVG as they are written.
 - *Bytes* shows any file as numbers and letters.
 - You see the beginning of a long file; "… goes on" marks the cut. A bigger card shows more.

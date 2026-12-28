@@ -74,7 +74,7 @@ Approved by the user on 2026-12-28. Why and how: `design/2026-12-28-perspectives
 | Step | What you can do after it |
 |---|---|
 | 28 ✅ 2026-12-28 | see coloured code, Markdown, CSV, SVG, fonts, archives, and bytes of everything unknown |
-| 29 | see PDF, video pictures, sound, office documents, SQLite tables |
+| 29 ✅ 2026-12-28 | see PDF, video pictures, sound, office documents, SQLite tables |
 | 30 | edit text files: cursor, selection, copy, paste, undo, search |
 | 31 | switch to coloured code, with line numbers and indenting |
 | 32 | write rich notes directly on the card |
