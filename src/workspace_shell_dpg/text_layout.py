@@ -206,9 +206,16 @@ class ScaledFont:
         return (round(ascent * self.size / _REFERENCE_SIZE), round(descent * self.size / _REFERENCE_SIZE))
 
 
+# Remember how wide short texts are, because the same words are drawn again and again.
+@lru_cache(maxsize=16384)
+def _known_width(text: str, font: str) -> float:
+    return _text_width(_reference_font(font), text)
+
+
 # Measure a text at a size without loading that size.
 def text_width(text: str, size: float, font: str = "plain") -> float:
-    return _text_width(_reference_font(font), text) * size / _REFERENCE_SIZE
+    width = _known_width(text, font) if len(text) <= 200 else _text_width(_reference_font(font), text)
+    return width * size / _REFERENCE_SIZE
 
 
 # Wrap and clip a text, remembering the answer because the same card is drawn many times.
