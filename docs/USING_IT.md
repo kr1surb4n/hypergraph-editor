@@ -64,6 +64,21 @@ Right-click a script → **Run**. Its card shows what it said last, when, and ho
 - It is no full terminal: `htop`, `vim` and password questions do not work.
 - The output is never saved. *Represent as…* → *Preview* shows the source again.
 
+## Pipes
+
+A pipe sends what one card says to the next, like `A | B` in a shell. It is a green arrow with the word `|`.
+
+1. Click the script or command that sends, then Ctrl+click the one that reads.
+2. Press **R** and choose `|`.
+3. Right-click either card → **Run 2 connected cards**. Each card shows what it said.
+
+- *Stop* on any card ends all of them. *Run every…* on one card repeats all of them.
+- One card can send to several: each gets everything. Several can send to one: their lines are mixed as they come.
+- Error messages stay on their own card and are not sent on.
+- "Ended with its reader" means that the reader had enough, as with `yes | head`. It is no error.
+- While it runs, you can type to the first card of a flow, not to those that are fed.
+- Only scripts and commands can be connected so far. A circle is refused, and the cards in it are named.
+
 ## Canvas links
 
 A canvas link is a small card with an underlined name that leads to another canvas.
