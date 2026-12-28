@@ -16,6 +16,7 @@
 | Editing text files | `test_editing_text.py`, `test_editing_window.py` |
 | Coloured code, line numbers, indenting | `test_code_editing.py`, `test_editing_window.py` |
 | Rich notes, written on the card | `test_rich_notes.py`, `test_writing_notes_window.py` |
+| Pieces of any files on a card, the web browser | `test_gathered.py`, `test_piece_cards.py`, `test_serving.py`, `test_pieces_window.py` |
 | Code as blocks | `test_blocks.py`, `test_code_words.py`, `test_nested_list_window.py` |
 | Changing rows, suggestions for HTML | `test_arranging.py`, `test_html_words.py`, `test_changing_rows.py`, `test_nested_list_window.py` |
 | Files as nested lists, copying chosen rows | `test_nested_lists.py`, `test_choosing.py`, `test_nested_list_window.py` |

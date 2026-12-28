@@ -170,6 +170,14 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 - **Code:** a coloured band goes along everything in a block. `if x` is enough; the rest of an empty block comes by itself. A block moves with its inside and with the comments right above it.
 - Rows of several lines, and several statements in one line, are changed as text.
 
+## Pieces of files on one card
+
+- **Make one:** in a nested list, right-click chosen rows → *Show on the canvas*, or *Add to “…”* for a card that is there.
+- **Change a piece:** double-click it on the card. Ctrl+S puts it into its file, Ctrl+Z on the canvas takes it back.
+- **Its menu** also shows it in its file, takes it off the card, and asks which place is meant when several fit.
+
+**In the browser:** right-click a page → *Open in browser*. What you save shows there at once. Only this computer can see it, and only while the canvas is open.
+
 ## Scripts
 
 ![A script and its output](pictures/9-live-card.png)
