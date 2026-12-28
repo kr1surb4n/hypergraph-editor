@@ -291,6 +291,17 @@ A relation says in words how cards belong together: `water.py` *implements* `pla
 - **A relation can point at a relation:** choose a card, Ctrl+click the word of a relation, press R.
 - A long phrase is cut on the arrow. The list shows all of it.
 
+### Your own kinds of arrows
+
+Right-click an arrow → *Kind of arrow…*, or right-click the empty canvas → *Kinds of arrows…* → *New kind…*.
+
+- **The word decides.** Every arrow with this word gets the look, also those that are there already. Capitals do not matter.
+- **Where it holds:** in this folder and all below it, or everywhere when you tick the box. The nearest folder wins.
+- **Roles**, with commas: `part, whole`. The first belongs to the card where the arrow starts, the last to all others. They stand beside the line when there is room.
+- **Filter:** a command such as `| sort` makes the arrow a pipe. The command stands on the arrow behind the word, and runs only on *Run*. A `|` alone passes everything on.
+- *Remove this kind* brings the usual look back. The relations stay, and Ctrl+Z takes it back.
+- The word of a kind cannot be changed. Make a new kind instead.
+
 ### Between two canvases
 
 1. Click a card and press **R**, or right-click it → *Relate with something on another canvas…*. The line at the bottom says what waits. **Esc** stops it.
