@@ -19,4 +19,5 @@ mouse, keys ── adapter_dpg ── interaction ── command ── session 
 | `menu.py` | menus and command builders |
 | `persistence.py`, `folder_scene.py` | the save file, and matching it with the folder |
 | `sources.py` | links: find, read and write the original |
-| `preview.py`, `properties.py`, `image_preview.py` | file contents for the representations |
+| `views.py`, `markdown.py`, `page.py` | what a file is, read into a page of words, tables or bytes, and laid out for a card |
+| `properties.py`, `image_preview.py` | facts about files; pictures, SVG and samples of fonts |

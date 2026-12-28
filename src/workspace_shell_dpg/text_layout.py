@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 
 from PIL import ImageFont
 
@@ -14,6 +15,15 @@ _NOTE_FONT_PATHS = (
     r"C:\Windows\Fonts\arial.ttf",
     "/System/Library/Fonts/Helvetica.ttc",
 )
+
+
+# The other fonts: letters of equal width, bold and slanted ones. Without its file each is shown in the ordinary font.
+_OTHER_FONTS = {
+    "mono": ("DejaVuSansMono.ttf", "consola.ttf", "Menlo.ttc"),
+    "bold": ("DejaVuSans-Bold.ttf", "arialbd.ttf"),
+    "soft": ("DejaVuSans-Oblique.ttf", "ariali.ttf"),
+}
+FONTS = ("plain", *_OTHER_FONTS)
 
 
 # Load a readable font for note text, falling back to Pillow's built-in font when files are missing.
@@ -148,16 +158,31 @@ def layout_note_text(
 _REFERENCE_SIZE = 64
 
 
-# Load the font once at the reference size.
-@lru_cache(maxsize=1)
-def _reference_font():
-    return load_note_font(_REFERENCE_SIZE)
+# Load each font once at the reference size.
+@lru_cache(maxsize=None)
+def _reference_font(font: str = "plain"):
+    plain = load_note_font(_REFERENCE_SIZE)
+    path = getattr(plain, "path", None)
+    # The other fonts lie beside the ordinary one.
+    for name in _OTHER_FONTS.get(font, ()) if isinstance(path, str) else ():
+        try:
+            return ImageFont.truetype(str(Path(path).with_name(name)), _REFERENCE_SIZE)
+        except OSError:
+            continue
+    return plain
 
 
 # Find the font file that is really in use, so the window can draw with the same one.
-def font_file() -> str | None:
-    path = getattr(_reference_font(), "path", None)
+def font_file(font: str = "plain") -> str | None:
+    path = getattr(_reference_font(font), "path", None)
     return path if isinstance(path, str) else None
+
+
+# Say how much taller a whole line of a font is than the size of its letters. The window counts sizes by whole lines.
+# Measured at a big size, because rounded measures of a small one made all words 2 % wider than they were laid out.
+def line_factor(font: str = "plain") -> float:
+    path = font_file(font)
+    return sum(ImageFont.truetype(path, 2048).getmetrics()) / 2048 if path is not None else 1.0
 
 
 class ScaledFont:
@@ -176,8 +201,8 @@ class ScaledFont:
 
 
 # Measure a text at a size without loading that size.
-def text_width(text: str, size: float) -> float:
-    return _text_width(_reference_font(), text) * size / _REFERENCE_SIZE
+def text_width(text: str, size: float, font: str = "plain") -> float:
+    return _text_width(_reference_font(font), text) * size / _REFERENCE_SIZE
 
 
 # Wrap and clip a text, remembering the answer because the same card is drawn many times.

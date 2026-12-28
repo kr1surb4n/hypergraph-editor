@@ -47,6 +47,7 @@ from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, refresh_links, source_folder, text_to_copy
 from workspace_shell_dpg.values import filled, values_around
+from workspace_shell_dpg.views import Shelf
 from workspace_shell_dpg.watch import FolderLook, Stamp, canvas_stamp, look_at_folder
 
 # Height of the card of a monitor.
@@ -142,7 +143,7 @@ class CanvasSession:
         self._plugs: dict[str, _Plug] = {}
         # Look before reading, so a change in between is noticed rather than missed.
         self._start_watching()
-        self.preview_cache: dict = {}
+        self.shelf = Shelf()
         self._file = CanvasFile(folder)
         self._data = self._file.load()
         self._data.scene = build_folder_scene(folder, self._data.scene)
@@ -414,7 +415,7 @@ class CanvasSession:
             if version is not None:
                 card.file_id = f"{version[0]}:{version[1]}"
         # Old previews are never asked for again.
-        self.preview_cache.clear()
+        self.shelf.tidy()
         return True
 
     # Compare the cards with the files that are there. Give back what came, what went and what was renamed.
@@ -936,6 +937,8 @@ class CanvasSession:
     def tick(self) -> bool:
         news = self.runner.tick()
         news = self._take_arrivals() or news
+        # Previews that had to wait come with the next picture.
+        news = self.shelf.waiting or news
         # A command whose card is gone or says something else could not be stopped by hand any more.
         for key, run in self.runner.runs.items():
             if run.running and isinstance(key, tuple):

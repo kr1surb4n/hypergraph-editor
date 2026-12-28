@@ -2,20 +2,21 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
 from pathlib import Path
 
 import dearpygui.dearpygui as dpg
 
-from workspace_shell_dpg.drawing import Box, Head, Line, Picture, Words, cut_picture
+from workspace_shell_dpg.drawing import Box, Head, Line, Picture, Words, cut_picture, fit_picture
 from workspace_shell_dpg.image_preview import cover_uv, decode_image_for_card, image_fallback_lines
-from workspace_shell_dpg.text_layout import ScaledFont, font_file
+from workspace_shell_dpg.text_layout import FONTS, font_file, line_factor
 
 # Letters are loaded large and scaled down, so they stay sharp when zooming in.
 CANVAS_FONT_SIZE = 40
 WINDOW_FONT_SIZE = 16
 
-# How much taller DearPyGUI counts a letter size than Pillow does.
-_SIZE_FACTOR = sum(ScaledFont(1000).getmetrics()) / 1000
+# How much taller DearPyGUI counts a letter size than Pillow does, for each font.
+_SIZE_FACTORS = {name: line_factor(name) for name in FONTS}
 
 
 class Painter:
@@ -24,6 +25,7 @@ class Painter:
         self.drawlist = drawlist
         self._textures: dict[object, tuple[int, int, int] | str] = {}
         self._registry = dpg.add_texture_registry()
+        self._fonts: dict[str, int] = {}
         self._load_fonts()
 
     # Use the measured font for drawing too, so words are as wide as the layout thinks.
@@ -33,6 +35,8 @@ class Painter:
             return
         with dpg.font_registry():
             self._canvas_font = dpg.add_font(path, CANVAS_FONT_SIZE)
+            # The other fonts belong to single words, not to the whole canvas.
+            self._fonts = {name: dpg.add_font(font_file(name), CANVAS_FONT_SIZE) for name in FONTS[1:]}
             window_font = dpg.add_font(path, WINDOW_FONT_SIZE)
         dpg.bind_font(window_font)
 
@@ -51,7 +55,9 @@ class Painter:
                     (op.x1, op.y1), (op.x2, op.y2), color=op.border, fill=op.fill, thickness=op.thickness, parent=self.drawlist
                 )
             elif isinstance(op, Words):
-                dpg.draw_text((op.x, op.y), op.text, color=op.color, size=op.size * _SIZE_FACTOR, parent=self.drawlist)
+                item = dpg.draw_text((op.x, op.y), op.text, color=op.color, size=op.size * _SIZE_FACTORS[op.font], parent=self.drawlist)
+                if op.font in self._fonts:
+                    dpg.bind_item_font(item, self._fonts[op.font])
             elif isinstance(op, Line):
                 dpg.draw_line((op.x1, op.y1), (op.x2, op.y2), color=op.color, thickness=op.thickness, parent=self.drawlist)
             elif isinstance(op, Head):
@@ -89,10 +95,12 @@ class Painter:
                 dpg.draw_text((left + 6, top + 2), texture, color=(240, 170, 120, 255), size=14, parent=self.drawlist)
             return
         item, width, height = texture
+        if picture.whole:
+            picture = fit_picture(picture, width, height)
         uv = cover_uv(width, height, picture.x2 - picture.x1, picture.y2 - picture.y1)
         if uv is None:
             return
-        shown = Picture(picture.key, picture.path, picture.x1, picture.y1, picture.x2, picture.y2, uv)
+        shown = replace(picture, uv=uv, clip=None)
         if picture.clip is not None:
             shown = cut_picture(shown, picture.clip)
         if shown is not None:

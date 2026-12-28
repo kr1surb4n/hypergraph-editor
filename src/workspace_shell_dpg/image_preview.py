@@ -6,10 +6,15 @@ import io
 from pathlib import Path
 from typing import Iterable
 
-from PIL import Image, ImageSequence
+from PIL import Image, ImageDraw, ImageFont, ImageSequence
+
+from workspace_shell_dpg.text_layout import load_note_font
 
 # Lowercase file suffixes that are treated as image candidates for display.
-IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg"}
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".svg", ".avif", ".tif", ".tiff", ".ico"}
+
+# Endings of fonts, which are shown by a sample.
+FONT_EXTENSIONS = {".ttf", ".otf", ".ttc", ".otc", ".woff", ".woff2"}
 
 
 # Return True when a file-backed card points at a supported image file.
@@ -43,31 +48,58 @@ def _shrunk(image: Image.Image) -> Image.Image:
     return small
 
 
+# What each of the 256 values of a byte is between 0 and 1. Looking it up is quicker than dividing millions of times.
+_SHARES = [value / 255.0 for value in range(256)]
+
+
 # Flatten RGBA image pixels into a list of channel values scaled to 0..1.
 def _rgba_flat_0_1(image: Image.Image) -> list[float]:
     rgba = image.convert("RGBA")
     # Scale byte channels into floats so DearPyGUI textures can consume them directly.
-    return [value / 255.0 for value in rgba.tobytes()]
+    return list(map(_SHARES.__getitem__, rgba.tobytes()))
 
 
-# Try to rasterize an SVG file into an RGBA image using an available renderer.
+# The longest side with which an SVG is drawn, and the biggest file that is tried.
+SVG_SIDE = 768
+MOST_SVG_BYTES = 10_000_000
+
+
+# Draw an SVG file as big as is useful, whatever size it asks for.
 def _decode_svg(path: Path) -> tuple[list[float] | None, int | None, int | None, str | None]:
     try:
-        # Import the optional SVG renderer only when needed so there is no hard dependency.
-        import cairosvg  # type: ignore
-    except Exception:
-        # Report clearly when no supported SVG renderer is available in the environment.
+        import resvg_py
+    except ImportError:
         return (None, None, None, "SVG renderer unavailable")
     try:
-        # Rasterize the SVG bytes into PNG bytes, then decode them with Pillow.
-        png_bytes = cairosvg.svg2png(url=str(path))
-        with Image.open(io.BytesIO(png_bytes)) as opened:
-            image = _shrunk(opened)
-            width, height = image.size
-            return (_rgba_flat_0_1(image), width, height, None)
-    except Exception:
-        # Any SVG rasterization or decode failure becomes a clear non-crashing fallback.
-        return (None, None, None, "SVG renderer unavailable")
+        if path.stat().st_size > MOST_SVG_BYTES:
+            return (None, None, None, "This SVG is too big")
+        source = path.read_text(encoding="utf-8", errors="replace")
+        # With both sides given it keeps its shape and fits inside, so it can never fill the memory.
+        with Image.open(io.BytesIO(resvg_py.svg_to_bytes(svg_string=source, width=SVG_SIDE, height=SVG_SIDE))) as image:
+            return (_rgba_flat_0_1(image), *image.size, None)
+    except (OSError, ValueError):
+        return (None, None, None, "This SVG is damaged")
+
+
+# What stands in the sample of a font, with the size of its letters.
+_SAMPLE = (("Aa Bb Cc Gg Qq", 84), ("The quick brown fox jumps over the lazy dog", 34), ("Zażółć gęślą jaźń  0123456789 &?!€", 34))
+
+
+# Draw a sample of a font.
+def _decode_font(path: Path) -> tuple[list[float] | None, int | None, int | None, str | None]:
+    try:
+        fonts = [ImageFont.truetype(str(path), size) for _words, size in _SAMPLE]
+        # Wide letters need a wider picture, but a strange font must not ask for a gigantic one.
+        wide = max(font.getlength(words) for (words, _size), font in zip(_SAMPLE, fonts))
+        image = Image.new("RGBA", (round(min(max(wide, 400), 1400)) + 40, 300), (0, 0, 0, 0))
+        pen, light, y = ImageDraw.Draw(image), (228, 228, 235, 255), 58
+        pen.text((20, 12), " ".join(part for part in fonts[0].getname() if part), fill=(160, 160, 170, 255), font=load_note_font(24))
+        for (words, size), font in zip(_SAMPLE, fonts):
+            pen.text((20, y), words, fill=light, font=font)
+            y += size + 28
+        return (_rgba_flat_0_1(image), *image.size, None)
+    except (OSError, ValueError):
+        return (None, None, None, "This font cannot be read")
 
 
 # Decode a raster image file into RGBA pixels, using the first frame for animated images.
@@ -104,7 +136,9 @@ def decode_image_for_card(
         # Missing or unreadable files must produce a clear fallback instead of raising.
         if not path.exists() or path.is_dir():
             return (None, None, None, "Cannot read file")
-        # SVG files use best-effort rasterization because no renderer is guaranteed.
+        if path.suffix.lower() in FONT_EXTENSIONS:
+            return _decode_font(path)
+        # SVG is no picture yet; it has to be drawn first.
         if path.suffix.lower() == ".svg":
             return _decode_svg(path)
         # Supported raster formats are decoded through Pillow.

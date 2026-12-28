@@ -24,7 +24,9 @@ NAME_H = 26.0
 # Three of them show numbers from what a program said, and together with its words they are what a program can look like.
 METER_LOOKS = ("number", "bars", "curve")
 RUN_LOOKS = ("output", *METER_LOOKS)
-_WORDY_LOOKS = {"virtual_note", "preview", "properties", "properties_raw", *RUN_LOOKS}
+# These show what is in a file: in the way that fits it, as plain text, or as bytes.
+FILE_LOOKS = ("preview", "text", "bytes")
+_WORDY_LOOKS = {"virtual_note", *FILE_LOOKS, "properties", "properties_raw", *RUN_LOOKS}
 
 # One step bigger, and how small and how big letters can get.
 LETTER_STEP = 1.25

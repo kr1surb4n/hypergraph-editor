@@ -6,16 +6,17 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from workspace_shell_dpg.flow import is_pipe
-from workspace_shell_dpg.image_preview import image_fallback_lines
+from workspace_shell_dpg.image_preview import image_fallback_lines, is_image_candidate
 from workspace_shell_dpg.hittest import RESIZE_SQUARE_PX, fit_corner
 from workspace_shell_dpg.navigation import resolve_portal_target_folder
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect
-from workspace_shell_dpg.preview import DEFAULT_PREVIEW_MAX_BYTES, DEFAULT_PREVIEW_MAX_LINES, cached_preview_lines_for_card
+from workspace_shell_dpg.page import Page, Patch, lay_out
 from workspace_shell_dpg.properties import properties_lines_for_card
 from workspace_shell_dpg.relations import WORD_PAD, WORD_SIZE, relation_size, relation_text, seen_box
 from workspace_shell_dpg.rows import HEADER_H, ROW_H, Cells, order, spans
 from workspace_shell_dpg.scene import (
     GROUP_PAD,
+    FILE_LOOKS,
     GROUP_TITLE_H,
     METER_LOOKS,
     gone_in,
@@ -92,6 +93,24 @@ NOTHING: Color = (0, 0, 0, 0)
 STRIPE: Color = (255, 255, 255, 8)
 CHOSEN_ROW: Color = (92, 82, 44, 255)
 TITLES: Color = (48, 51, 60, 255)
+# How the words and boxes of a page look.
+PAGE_COLORS: dict[str, Color] = {
+    "text": BRIGHT,
+    "dim": DIM,
+    "comment": (140, 150, 140, 255),
+    "keyword": (214, 150, 220, 255),
+    "string": (160, 204, 130, 255),
+    "number": (232, 170, 110, 255),
+    "name": (124, 184, 240, 255),
+    "code": (232, 196, 140, 255),
+    "heading": (250, 250, 255, 255),
+    "link": (124, 184, 240, 255),
+    "quote": (178, 186, 206, 255),
+    "wrong": WARN,
+    "rule": (110, 112, 124, 255),
+    "shade": (24, 26, 32, 255),
+}
+
 # How far the cards of a group are moved in, in the list.
 INDENT = 20.0
 
@@ -114,6 +133,7 @@ class Words:
     text: str
     size: float
     color: Color
+    font: str = "plain"
 
 
 @dataclass(frozen=True)
@@ -129,6 +149,8 @@ class Picture:
     uv: tuple[float, float, float, float] | None = None
     # The visible part of the box when a frame cuts it.
     clip: Rect | None = None
+    # Whether all of the image is to be seen, instead of filling the box.
+    whole: bool = False
 
 
 @dataclass(frozen=True)
@@ -190,6 +212,15 @@ def clip_line(line: Rect, clip: Rect) -> Rect | None:
     return (x1 + start * dx, y1 + start * dy, x1 + end * dx, y1 + end * dy) if start < end else None
 
 
+# Make the box of a picture smaller, so that all of an image of this size fits in its middle. Small ones are not blown up much.
+def fit_picture(picture: Picture, width: float, height: float) -> Picture:
+    x1, y1, x2, y2 = picture.x1, picture.y1, picture.x2, picture.y2
+    scale = min((x2 - x1) / max(width, 1), (y2 - y1) / max(height, 1))
+    left, top = (x1 + x2 - width * scale) / 2, (y1 + y2 - height * scale) / 2
+    frame = picture.clip or (x1, y1, x2, y2)
+    return replace(picture, x1=left, y1=top, x2=left + width * scale, y2=top + height * scale, clip=frame)
+
+
 # Cut a picture to a rectangle and show the matching part of the image.
 def cut_picture(picture: Picture, clip: Rect) -> Picture | None:
     seen = overlap((picture.x1, picture.y1, picture.x2, picture.y2), clip)
@@ -220,7 +251,7 @@ class _Pen:
             self.ops.append(Box(*seen, fill, border, thickness))
 
     # Add one line of words given in canvas units, cut at the edges of the visible part.
-    def words(self, x: float, y: float, text: str, size: float, color: Color) -> None:
+    def words(self, x: float, y: float, text: str, size: float, color: Color, font: str = "plain") -> None:
         left, top, _right, _bottom = self.view.rect(x, y, 0, 0)
         size *= self.view.zoom
         clip = self.view.clip
@@ -229,12 +260,12 @@ class _Pen:
             return
         # Drop letters that stick out on the left, then on the right.
         while text and left < clip[0]:
-            left += text_width(text[0], size)
+            left += text_width(text[0], size, font)
             text = text[1:]
-        while text and left + text_width(text, size) > clip[2]:
+        while text and left + text_width(text, size, font) > clip[2]:
             text = text[:-1]
         if text.strip():
-            self.ops.append(Words(left, top, text, size, color))
+            self.ops.append(Words(left, top, text, size, color, font))
 
     # Add a line given in canvas units, cut at the edges of the visible part.
     def line(self, x1: float, y1: float, x2: float, y2: float, color: Color, thickness: float = 1.0) -> None:
@@ -255,6 +286,7 @@ class _Pen:
 
 # Draw the whole canvas for a screen of the given size.
 def draw_canvas(session: CanvasSession, width: float, height: float) -> list:
+    session.shelf.begin()
     if session.in_rows:
         return _draw_rows(session, float(width), float(height))
     ops: list = []
@@ -566,17 +598,10 @@ def _draw_body(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
     if look == "image":
         _draw_picture(pen, card, folder, area)
         return
-    if look == "preview":
-        lines = cached_preview_lines_for_card(
-            session.preview_cache,
-            folder,
-            card.source_path,
-            card.kind,
-            max_bytes=DEFAULT_PREVIEW_MAX_BYTES,
-            max_lines=DEFAULT_PREVIEW_MAX_LINES,
-        )
-        text = "\n".join(lines or [])
-    elif look in ("properties", "properties_raw"):
+    if look in FILE_LOOKS:
+        _draw_file(pen, session, card, folder, area)
+        return
+    if look in ("properties", "properties_raw"):
         mode = "raw" if look == "properties_raw" else "friendly"
         text = "\n".join(properties_lines_for_card(folder, card.source_path, card.kind, mode=mode))
     elif look == "path_name":
@@ -708,8 +733,36 @@ def _draw_curve(pen: _Pen, values: list[Value], area: Rect) -> None:
         pen.words(x + 3, top + high - pitch, f"{low:g}", BODY_SIZE, DIM)
 
 
+# Draw what is in a file, or a sign that it comes soon.
+def _draw_file(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path, area: Rect) -> None:
+    x, y, w, h = area
+    # Letters that are too small to be read need no reading.
+    if BODY_SIZE * pen.view.zoom < SMALLEST_TEXT and not is_image_candidate(card.source_path, card.kind):
+        return
+    page = session.shelf.page(folder / (card.source_path or ""), card.representation_id)
+    if page is None:
+        pen.words(x + PAD, y, "…", BODY_SIZE, DIM)
+    elif page.picture:
+        _draw_picture(pen, card, folder, area, whole=True)
+    else:
+        _draw_page(pen, page, (x + PAD, y, w - 2 * PAD, h - PAD))
+
+
+# Draw a page inside an area.
+def _draw_page(pen: _Pen, page: Page, area: Rect) -> None:
+    x, y, w, h = area
+    if w <= 0 or h <= 0:
+        return
+    for shape in lay_out(page, w, h, BODY_SIZE):
+        color = PAGE_COLORS[shape.style]
+        if isinstance(shape, Patch):
+            pen.box(x + shape.x, y + shape.y, shape.w, shape.h, color, color)
+        else:
+            pen.words(x + shape.x, y + shape.y, shape.text, shape.size, color, shape.font)
+
+
 # Draw an image file so that it fills the card below the title.
-def _draw_picture(pen: _Pen, card: SceneCard, folder: Path, area: Rect) -> None:
+def _draw_picture(pen: _Pen, card: SceneCard, folder: Path, area: Rect, whole: bool = False) -> None:
     x, y, w, h = area
     path = folder / (card.source_path or "")
     try:
@@ -722,7 +775,7 @@ def _draw_picture(pen: _Pen, card: SceneCard, folder: Path, area: Rect) -> None:
     rect = pen.view.rect(x + 2, y, w - 4, h - 2)
     seen = overlap(rect, pen.view.clip)
     if seen is not None:
-        pen.ops.append(Picture(key, str(path), *rect, clip=seen if seen != rect else None))
+        pen.ops.append(Picture(key, str(path), *rect, clip=seen if seen != rect else None, whole=whole))
 
 
 # Draw what is seen through an open portal, or a line that says why there is nothing.

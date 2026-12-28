@@ -7,7 +7,7 @@ name = "hypergraph-workspace"
 version = "0.1.0"
 description = "Your folders as an infinite canvas where one thing can be shown in many ways"
 requires-python = ">=3.13"
-dependencies = ["Pillow>=10", "dearpygui==2.3.1"]
+dependencies = ["Pillow>=10", "dearpygui==2.3.1", "Pygments>=2.17", "resvg-py>=0.6"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
