@@ -15,6 +15,7 @@
 | Seeing what is in a file | `test_seeing_files.py`, `test_documents.py`, `test_files_window.py` |
 | Editing text files | `test_editing_text.py`, `test_editing_window.py` |
 | Coloured code, line numbers, indenting | `test_code_editing.py`, `test_editing_window.py` |
+| Rich notes, written on the card | `test_rich_notes.py`, `test_writing_notes_window.py` |
 | Lines become cards | `test_arrivals.py`, `test_arrivals_window.py` |
 | Meters and monitors | `test_meters.py`, `test_meters_window.py` |
 | Unix links | `test_unix_links.py`, `test_unix_links_window.py` |

@@ -79,6 +79,29 @@ Right-click → *Represent as…* shows a file as its name, a preview, a picture
 
 **Levels.** Everything starts on level 0; between equals, the newer card lies on top. Move cards with the keys above, the *Up one* and *Down one* buttons, or the menu. The line at the bottom shows the level of the selected card. A group moves up and down with everything in it.
 
+## Writing notes
+
+1. Double-click a note and write, directly on the card. A new note is ready for typing at once.
+2. Press **Esc**, or click beside the card. The note is saved. One Ctrl+Z on the canvas takes the whole edit back.
+
+| Type or press | What you get |
+|---|---|
+| `# ` at the beginning of a line | a heading; `## ` and `### ` are smaller ones |
+| `- ` or `1. ` | a list; Enter makes the next item, Enter on an empty item ends the list |
+| `- [ ] ` | a box to tick; while you write, a click ticks it |
+| `> ` | a quote |
+| Ctrl+B, Ctrl+I, Ctrl+K | bold, italic, a link |
+| Tab / Shift+Tab in a list | one level in / out |
+| Backspace at the beginning of an item or a heading | an ordinary line |
+| Ctrl + / Ctrl − / Ctrl 0 | bigger letters / smaller letters / the normal size, for this card |
+
+- The buttons above the canvas do the same, and also ~~strike~~ and `code`.
+- Notes are saved as Markdown. Its signs are hidden, and show only where the cursor touches them. A backslash before a sign makes it an ordinary letter: `\*`.
+- Each line stays a line, as you typed it.
+- A long note scrolls in its card with the wheel.
+- When the program ends unexpectedly, your words are there when you open the note again.
+- In the list and the table a small window opens instead, because no card is seen there.
+
 ## Editing text files
 
 1. Double-click a text file, or right-click → *Edit text*. The text takes the place of the canvas.

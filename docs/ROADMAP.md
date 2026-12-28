@@ -77,7 +77,7 @@ Approved by the user on 2026-12-28. Why and how: `design/2026-12-28-perspectives
 | 29 ✅ 2026-12-28 | see PDF, video pictures, sound, office documents, SQLite tables |
 | 30 ✅ 2026-12-28 | edit text files: cursor, selection, copy, paste, undo, search |
 | 31 ✅ 2026-12-28 | switch to coloured code, with line numbers and indenting |
-| 32 | write rich notes directly on the card |
+| 32 ✅ 2026-12-28 | write rich notes directly on the card |
 
 ## Stage D: the library begins, and you define your own world (both parts)
 
