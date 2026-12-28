@@ -127,3 +127,12 @@ def test_layout_note_text_wraps_long_text_by_width():
 
     assert len(lines) > 1
     assert all(font.getlength(line) <= 60 for line in lines)
+
+
+# Signs for "new paragraph", as copied from some web pages, must not break the drawing of a card.
+def test_paragraph_signs_can_be_measured():
+    from workspace_shell_dpg.text_layout import layout_lines, text_width
+
+    for sign in "\r\x1c\x1d\x1e\x85\u2029":
+        assert text_width(f"a{sign}b", 12.0) >= text_width("ab", 12.0)
+        assert layout_lines(f"one{sign}two", 100.0, 100.0, 12.0)

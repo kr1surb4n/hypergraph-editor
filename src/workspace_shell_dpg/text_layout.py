@@ -41,10 +41,16 @@ def load_note_font(size: int = 14) -> ImageFont.ImageFont | ImageFont.FreeTypeFo
         return ImageFont.load_default()
 
 
+# Signs that begin a new paragraph. The measuring of Pillow fails on them, so each counts as a space.
+_PARAGRAPHS = dict.fromkeys(map(ord, "\n\r\x1c\x1d\x1e\x85\u2029"), " ")
+
+
 # Return the pixel width of one line of text using whichever measurement the font supports.
 def _text_width(font, text: str) -> float:
     try:
         return float(font.getlength(text))
+    except RuntimeError:
+        return float(font.getlength(text.translate(_PARAGRAPHS)))
     except (AttributeError, OSError, TypeError):
         pass
     try:
