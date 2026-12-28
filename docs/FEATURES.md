@@ -67,7 +67,6 @@
 | ✅ | Notes that live on the canvas, not as files | yes | |
 | ✅ | Edit a note directly on its card | yes | in the list and the table in a small window |
 | ✅ | Rich notes: headings, bold, italic, lists, boxes to tick, quotes, links, code | – | saved as Markdown; no tables or pictures |
-| ⬜ | Type directly on the card | yes | |
 
 ## 5. Groups and boxes
 
