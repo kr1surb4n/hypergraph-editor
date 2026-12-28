@@ -46,6 +46,7 @@ See `docs/history/2026-11-04-skill-workflows-design.md` for detailed skill workf
 Refer to `~/.config/opencode/agents/global-rules.md` for full policy.
 
 - Work logs: `docs/history/work_logs/YYYY-MM-DD_HH-MM_task-slug.md`
+- The summary given to the user after a finished task goes word for word into that task's work log, under `## Summary`, before the last commit (asked by the user, 2026-12-28)
 - State sync: `PROJECT_STATE.md`, `NEXT_STEPS.md`
 - No task complete until log + state files updated + committed
 
