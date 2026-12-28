@@ -138,6 +138,21 @@ Code opens in colour and with line numbers. The button *Plain* or *Code* above t
 - The step (tabs, or so many spaces) is taken from the file. The line below the text shows it.
 - Colours of new words come a moment after you type them. Files up to 1 MB are coloured.
 
+### Nested lists
+
+HTML, YAML and JSON files also open as rows that fold: right-click the card → *Open as nested list*, or press the button *List* above the text. *Text* leads back.
+
+| Do this | What happens |
+|---|---|
+| click a row | chooses it with everything in it |
+| Ctrl+click | adds a row, or leaves it out |
+| Shift+click, Shift+↑ ↓, pulling | chooses up to there |
+| `-` or `+` before a row, double-click, ← → | folds and unfolds |
+| Ctrl+C | copies what is coloured, moved to the left edge |
+| Ctrl+A, Ctrl+F | chooses everything, searches in the rows |
+
+Right-click → *Only this row* leaves out what is in it. The list itself changes nothing yet. When the row around a chosen row is left out, the chosen one moves out by that much.
+
 ## Scripts
 
 ![A script and its output](pictures/9-live-card.png)
