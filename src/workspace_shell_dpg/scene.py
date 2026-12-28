@@ -76,6 +76,10 @@ class SceneCard:
     origin: dict[str, Any] | None = None
     # Remember where the user dragged the card in the graph; for a relation, how far from its natural place.
     graph: tuple[float, float] | None = None
+    # For a group: the values it carries for what is inside.
+    values: dict[str, str] | None = None
+    # For a script: run it again after this many seconds, once somebody has started it.
+    every: float | None = None
     # Carry saved fields this version does not know, so newer data survives.
     extra: dict[str, Any] = field(default_factory=dict)
 

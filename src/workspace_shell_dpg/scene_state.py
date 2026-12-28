@@ -17,6 +17,7 @@ from workspace_shell_dpg.relations import relation_size, shown_words
 from workspace_shell_dpg.scene import STUB_PORTAL_TARGET, Scene, SceneCard
 from workspace_shell_dpg.persistence import SIDECAR_DIR
 from workspace_shell_dpg.sharing import make_groups_sound, merge_members
+from workspace_shell_dpg.values import name_problem
 from workspace_shell_dpg.sources import (
     FILE_ID_PREFIX,
     READ_ONLY,
@@ -541,6 +542,26 @@ class SceneState:
             card.w, card.h = relation_size(shown_words(label))
         return True
 
+    # Give a group its values, all at once.
+    def _set_values(self, payload: dict) -> bool | CommandResult:
+        card, values = self._target(payload, "group"), payload.get("values")
+        if card is None or not isinstance(values, dict):
+            return False
+        problem = next((problem for name in values if (problem := name_problem(str(name)))), None)
+        if problem is not None:
+            return refuse(problem)
+        card.values = {str(name): str(value) for name, value in values.items()} or None
+        return True
+
+    # Say how often a script runs, once somebody has started it.
+    def _set_every(self, payload: dict) -> bool:
+        card = self._target(payload, "file")
+        if card is None:
+            return False
+        every = _number(payload, "every")
+        card.every = every if every is not None and every >= 1 else None
+        return True
+
     # Join cards with a word or a short phrase.
     def _add_relation(self, payload: dict) -> bool | CommandResult:
         ends, label = payload.get("ends"), " ".join(str(payload.get("label") or "").split())
@@ -1001,6 +1022,8 @@ class SceneState:
         "set_note_text": _set_note_text,
         "set_representation": _set_representation,
         "set_label": _set_label,
+        "set_values": _set_values,
+        "set_every": _set_every,
         "add_relation": _add_relation,
         "add_things": _add_things,
         "turn_relation": _turn_relation,

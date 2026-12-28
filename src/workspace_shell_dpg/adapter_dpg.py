@@ -32,6 +32,7 @@ from workspace_shell_dpg.menu import (
     remove_command,
     rename_file_command,
     set_portal_target_command,
+    set_values_command,
     tidy_graph_command,
     to_edge_command,
     trash_file_command,
@@ -44,6 +45,7 @@ from workspace_shell_dpg.relations import short_name
 from workspace_shell_dpg.scene import Scene, SceneCard, portal_target_display_text, portal_target_path
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.sources import READ_ONLY_REASON, may_edit_source
+from workspace_shell_dpg.values import NotValues, read_values, write_values
 from workspace_shell_dpg.windows import Windows
 
 DRAWLIST = "canvas_drawlist"
@@ -270,6 +272,7 @@ class ShellWindow:
                 group=around.label if around is not None else None,
                 chosen_groups=[(card.placement_id, card.label) for card in chosen if card.members is not None],
                 perspective=session.perspective,
+                script=session.script_state(request.card),
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 
@@ -294,6 +297,11 @@ class ShellWindow:
             "ask_move_file": lambda: self.ask_move_file(card),
             "ask_copy_file": lambda: self.ask_copy_file(card),
             "ask_trash_file": lambda: self.ask_trash_file(card),
+            "run_script": lambda: self.session.run_script(card),
+            "stop_script": lambda: self.session.stop_script(card),
+            "ask_repeat": lambda: self.ask_repeat(card),
+            "whole_output": lambda: self.show_output(card),
+            "ask_values": lambda: self.ask_values(card),
             "relate": self.ask_relation,
             "relations": lambda: self.list_relations(card),
             "go_to_card": lambda: self.session.look_at_card(command.payload["placement_id"], *self.canvas_size()),
@@ -435,6 +443,38 @@ class ShellWindow:
         accept = lambda: self.act(lambda: self.session.run(trash_file_command(name)))
         self.dialogs.ask_sure("Move to trash?", lines, "Move to trash", accept)
 
+    # Ask how often a script should run.
+    def ask_repeat(self, card: SceneCard) -> None:
+        self.dialogs.ask_text(
+            f"Run “{card.source_path}” every how many seconds?  (0 ends it)",
+            f"{card.every:g}" if card.every else "",
+            lambda text: self.act(lambda: self.session.repeat_script(card, text)),
+            suggestions=["5", "60", "600"],
+            yes="Run",
+        )
+
+    # List what a script said last, the newest lines when there are very many.
+    def show_output(self, card: SceneCard) -> None:
+        run = self.session.output_of(card)
+        if run is None or not run.lines:
+            self.session.message = "There is no output yet" if run is None or run.running else "It said nothing"
+            return
+        self.dialogs.show_list(f"{card.source_path} · {run.status}", run.lines[-1000:], lambda _number: None)
+
+    # Ask for the values of a group, one per line.
+    def ask_values(self, card: SceneCard) -> None:
+        # Say what is wrong with the typed lines, or None.
+        def problem_with(text: str) -> str | None:
+            try:
+                read_values(text)
+            except NotValues as reason:
+                return str(reason)
+            return None
+
+        accept = lambda text: self.act(lambda: self.session.run(set_values_command(card.placement_id, read_values(text))))
+        title = f"Values in “{card.label}”: name = value on each line"
+        self.dialogs.ask_text(title, write_values(card.values), accept, multiline=True, problem_with=problem_with)
+
     # Ask how the chosen cards belong together. The card chosen first is the subject.
     def ask_relation(self) -> None:
         session = self.session
@@ -543,6 +583,7 @@ class ShellWindow:
             lines.append(f"Copied from: {card.origin.get('canvas')} ({card.origin.get('element')})")
         if card.members is not None:
             lines.append(f"Holds: {len(card.members)} cards")
+            lines += [f"Value: {line}" for line in write_values(card.values).splitlines()]
         self.dialogs.show_text("Inspect", lines)
 
     # ---- every frame ----
@@ -608,6 +649,8 @@ class ShellWindow:
     # Do everything that belongs to one frame.
     def frame(self) -> None:
         self._follow_window_size()
+        if self.session.tick():
+            self.needs_drawing = True
         # A running drag must not have its cards changed under the pointer. Saving can do that too.
         if not self.pointer.busy:
             if self.session.save_if_due():
@@ -681,7 +724,7 @@ def main(cli_arg: str | None = None, perspective: str = "canvas", group: str | N
             window.frame()
             dpg.render_dearpygui_frame()
     finally:
-        session.flush()
+        session.close()
         # A save that failed at the very end is the user's last chance to hear about it.
         if session.message.startswith("Not saved"):
             print(session.message, file=sys.stderr)

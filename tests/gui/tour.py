@@ -8,12 +8,16 @@ from pathlib import Path
 from PIL import Image
 
 from harness import ShellWindow, VirtualScreen
+from workspace_core.commands import Command, CommandScope
 from workspace_shell_dpg.menu import (
     add_link_command,
+    add_note_command,
     add_portal_command,
+    group_command,
     move_command,
     relate_command,
     set_portal_projection_command,
+    set_values_command,
 )
 from workspace_shell_dpg.session import CanvasSession
 
@@ -113,6 +117,22 @@ def main(target: Path) -> None:
                 shell.key(key)
                 shell.wait_for(lambda: shell.sees(f"{name} ·"), "the rows")
                 snap(f"{'7' if key == 'l' else '8'}-{name.lower()}.png")
+            shell.close()
+            # A group with values, a note that uses them and a script that shows what it said.
+            folder = Path(place) / "greenhouse"
+            folder.mkdir()
+            (folder / "weather.sh").write_text('echo "$place: 21 °C, dry"\necho "Water the $plant today"\n')
+            session = CanvasSession(folder)
+            session.run(Command("resize_placement", CommandScope.VIEW_LOCAL, True, payload={"placement_id": "fs:weather.sh", "w": 300, "h": 170}))
+            session.run(add_note_command(400, 50, placement_id="n", w=300, h=130, note_text="Today in the ${place}:\nlook after the ${plant}."))
+            session.run(group_command(["fs:weather.sh", "n"], label="South side", group_id="g"))
+            session.run(set_values_command("g", {"place": "Greenhouse", "plant": "tomatoes"}))
+            session.flush()
+            shell = ShellWindow(screen, folder)
+            shell.choose(120, 100, "Run")
+            shell.wait_for(lambda: shell.saved_card("weather.sh")["representation_id"] == "output", "the output")
+            shell.key("Escape")
+            snap("9-live-card.png")
             shell.close()
     finally:
         screen.close()

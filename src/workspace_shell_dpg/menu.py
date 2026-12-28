@@ -213,6 +213,16 @@ def set_note_text_command(placement_id: str, text: str, linked: bool = False) ->
     return command
 
 
+# Give a group the values it carries for what is inside.
+def set_values_command(placement_id: str, values: dict[str, str]) -> Command:
+    return _view_command("set_values", placement_id=placement_id, values=dict(values))
+
+
+# Say after how many seconds a script runs again; None means that it does not. This starts nothing.
+def repeat_command(placement_id: str, every: float | None) -> Command:
+    return _view_command("set_every", placement_id=placement_id, every=every)
+
+
 # Put a link to something on another canvas at a place on this one.
 def add_link_command(source: Any, canvas: str, element: str, x: float, y: float) -> Command:
     return _view_command(
@@ -546,6 +556,7 @@ def _kind_items(card: Any, placement_id: str) -> list[MenuItem]:
             _entry("collapse", "Unfold" if folded else "Fold up", lambda: collapse_command(placement_id, not folded))
         )
         items.append(_entry("ungroup", "Ungroup", lambda: ungroup_command(placement_id)))
+        items.append(_entry("ask_values", "Values…", lambda: _request("ask_values", placement_id=placement_id)))
     if kind in ("group", "portal"):
         items.append(_entry("rename", "Rename…", lambda: _request("rename", placement_id=placement_id)))
     return items
@@ -609,6 +620,16 @@ def _file_items(card: Any, placement_id: str | None, unlocked: bool) -> tuple[Me
         ask("ask_trash_file", "Move to trash…"),
         ask("lock", "Lock again"),
     )
+
+
+# Build the entries of a script. The state is "ready", "repeating" or "running".
+def _script_items(state: str) -> tuple[MenuItem, ...]:
+    items = [] if state == "running" else [_entry("run", "Run", lambda: _request("run_script"))]
+    if state != "ready":
+        items.append(_entry("stop", "Stop", lambda: _request("stop_script")))
+    items.append(_entry("repeat", "Run every…", lambda: _request("ask_repeat")))
+    items.append(_entry("whole_output", "Whole output…", lambda: _request("whole_output")))
+    return tuple(items)
 
 
 # Build the entries that act on all chosen cards at once.
@@ -752,6 +773,7 @@ def build_context_menu(
     group: str | None = None,
     chosen_groups: list[tuple[str, str]] | None = None,
     perspective: str = "canvas",
+    script: str | None = None,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -802,6 +824,9 @@ def build_context_menu(
     # With several cards chosen, what can be done with all of them comes first.
     if selected and len(selected) > 1:
         sections.append(MenuSection(id="selection", label="Selection", items=_selection_items(selected, chosen_groups or [])))
+    # A script is there to be run, so that comes before its looks.
+    if script is not None:
+        sections.append(MenuSection(id="script", label="Script", items=_script_items(script)))
     # A choice of one look is no choice, so it is left out.
     if len(represent_as.items) > 1:
         sections.append(MenuSection(id="representations", label="Representations", items=(represent_as,)))

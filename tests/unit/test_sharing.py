@@ -23,6 +23,7 @@ from workspace_shell_dpg.menu import (
     rename_file_command,
     set_note_text_command,
     set_portal_target_command,
+    set_values_command,
     ungroup_command,
 )
 from workspace_shell_dpg.persistence import document_of, load_shell_canvas
@@ -319,6 +320,7 @@ def do_something(session, pick, number):
         choices += [
             lambda: join_group_command(pick.choice(groups), some),
             lambda: ungroup_command(pick.choice(groups)),
+            lambda: set_values_command(pick.choice(groups), {pick.choice("abc"): str(number)}),
             lambda: collapse_command(pick.choice(groups), pick.random() < 0.5),
         ]
     kind = pick.random()

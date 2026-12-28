@@ -22,6 +22,7 @@ from workspace_shell_dpg.scene import (
     text_scale,
 )
 from workspace_shell_dpg.session import CanvasSession
+from workspace_shell_dpg.values import filled
 from workspace_shell_dpg.text_layout import layout_lines, line_pitch, shorten, text_width
 
 Color = tuple[int, int, int, int]
@@ -283,6 +284,7 @@ def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, cha
     boxes |= {placed.card.placement_id: seen_box(boxes[placed.card.placement_id], view.zoom) for placed in layout if placed.card.ends}
     # In the graph arrows run behind the cards, or they would cross out their names.
     behind = scene.perspective == "graph"
+    around = scene.groups_around()
     for placed in layout if behind else ():
         if placed.card.ends is not None:
             _draw_arrows(ops, placed, boxes, view)
@@ -296,6 +298,7 @@ def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, cha
         # Skip what cannot be seen before doing any work for it.
         if overlap(view.rect(placed.x, placed.y, placed.w, placed.h), view.clip) is not None:
             name = placed.card.placement_id
+            placed = replace(placed, card=filled(scene, placed.card, around))
             _draw_card(ops, session, placed, view, chain, name in scene.unlocked, scene.perspective == "canvas")
 
 
@@ -444,9 +447,32 @@ def _draw_body(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
         text = "\n".join(properties_lines_for_card(folder, card.source_path, card.kind, mode=mode))
     elif look == "path_name":
         text = card.kind
+    elif look == "output":
+        _draw_output(pen, session, card, folder, area)
+        return
     else:
         text = ""
     pen.block(x + PAD, y, w - 2 * PAD, h - PAD, text, DIM if look == "path_name" else BRIGHT)
+
+
+# Draw what a script said last, below a line that says when that was and how it ended.
+def _draw_output(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path, area: Rect) -> None:
+    x, y, w, h = area
+    run = session.output_at(folder / (card.source_path or ""))
+    if run is None:
+        hint = "Not run yet. Right-click → Run" if card.proxy is None else "Go to the source to run it"
+        pen.block(x + PAD, y, w - 2 * PAD, h - PAD, hint, DIM)
+        return
+    failed = not run.running and run.code != 0
+    repeats = f" · every {card.every:g} s" if card.every else ""
+    pen.words(x + PAD, y, shorten(run.status + repeats, w - 2 * PAD, BODY_SIZE), BODY_SIZE, WARN if failed else DIM)
+    pitch = line_pitch(BODY_SIZE)
+    room = max(1, int((h - PAD - pitch) // pitch))
+    # The reason of an error stands at the end; everything else is read from the start.
+    lines = run.lines[-room:] if failed else run.lines[:room]
+    # A line without end would take long to wrap, and nobody could see it anyway.
+    text = "\n".join(line[:2000] for line in lines)
+    pen.block(x + PAD, y + pitch, w - 2 * PAD, h - PAD - pitch, text)
 
 
 # Draw an image file so that it fills the card below the title.

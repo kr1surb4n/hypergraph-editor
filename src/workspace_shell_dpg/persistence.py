@@ -31,6 +31,7 @@ SUPPORTED_VERSIONS = (1, 2, 3, 4)
 _CARD_FIELDS = {
     "placement_id", "x", "y", "w", "h", "label", "kind", "representation_id", "note_text", "source_path",
     "ephemeral", "hidden", "missing", "file_id", "origin", "members", "collapsed", "target", "mutability", "portal", "z", "ends", "graph",
+    "values", "every",
 }
 
 
@@ -62,6 +63,21 @@ def _graph_place(record: dict) -> tuple[float, float] | None:
     return (float(place[0]), float(place[1])) if usable else None
 
 
+# Read the values of a group. Whether a name may be used is decided where it is used.
+def _values(record: dict) -> dict[str, str] | None:
+    values = record.get("values")
+    if not isinstance(values, dict):
+        return None
+    return {str(name): str(value) for name, value in values.items() if isinstance(value, (str, int, float))} or None
+
+
+# Read after how many seconds a script runs again; a damaged number counts as never.
+def _every(record: dict) -> float | None:
+    every = record.get("every")
+    usable = isinstance(every, (int, float)) and not isinstance(every, bool) and math.isfinite(every) and every >= 1
+    return every if usable else None
+
+
 # Turn one durable scene card into a plain dictionary for the versioned canvas document.
 def _card_to_dict(card: SceneCard) -> dict:
     # Only durable cards arrive here, so ephemeral helpers never get a saved record.
@@ -87,6 +103,10 @@ def _card_to_dict(card: SceneCard) -> dict:
         card_dict["z"] = card.z
     if card.graph is not None:
         card_dict["graph"] = list(card.graph)
+    if card.values:
+        card_dict["values"] = card.values
+    if card.every is not None:
+        card_dict["every"] = card.every
     if card.file_id:
         card_dict["file_id"] = card.file_id
     if card.origin:
@@ -135,6 +155,8 @@ def _card_from_dict(record: dict) -> SceneCard | None:
         members=tuple(str(name) for name in members) if isinstance(members, list) else None,
         collapsed=bool(record.get("collapsed", False)),
         graph=_graph_place(record),
+        values=_values(record),
+        every=_every(record),
         extra=_unknown_fields(record),
     )
 

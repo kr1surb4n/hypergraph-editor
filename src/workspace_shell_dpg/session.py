@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import math
 import os
 import time
 from collections import Counter
@@ -12,12 +13,13 @@ from typing import Callable
 from workspace_core.commands import Command, CommandResult, CommandScope
 from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
+from workspace_core.representations import set_representation_command
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.folder_scene import build_folder_scene
 from workspace_shell_dpg.hif import NotUsable, export_document, read_document, read_text, write_new_file
 from workspace_shell_dpg.hittest import select_many, select_only
-from workspace_shell_dpg.menu import add_link_command, add_note_command, add_things_command, set_note_text_command
+from workspace_shell_dpg.menu import add_link_command, add_note_command, add_things_command, repeat_command, set_note_text_command
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
 from workspace_shell_dpg.persistence import CanvasFile, canvas_from, document_of, read_canvas
 from workspace_shell_dpg.relations import (
@@ -34,10 +36,12 @@ from workspace_shell_dpg.relations import (
 )
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.rows import HEADER_H, ROW_H, ROWS
+from workspace_shell_dpg.runner import Run, Runner, command_of
 from workspace_shell_dpg.scene import Scene, SceneCard
 from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, refresh_links, source_folder, text_to_copy
+from workspace_shell_dpg.values import values_around
 from workspace_shell_dpg.watch import FolderLook, Stamp, canvas_stamp, look_at_folder
 
 # How long the canvas rests after a change before it is saved, in seconds.
@@ -100,6 +104,7 @@ class CanvasSession:
         self.view = (1000.0, 640.0)
         # Asks the window to bring everything on screen, because only the window knows its size.
         self.wants_fit = False
+        self.runner = Runner(clock)
         self._open(Path(folder).resolve())
         self.trail = [Place(self.folder, breadcrumb_label(self.folder))]
 
@@ -108,6 +113,10 @@ class CanvasSession:
         self.folder = folder
         self.generation += 1
         self._looks: dict[Path, Scene] = {}
+        # Programs belong to the canvas that was left. The next one starts nothing by itself, whatever it says.
+        self.runner.stop_all()
+        # The scripts somebody started here that run again, and when.
+        self._repeating: dict[str, float] = {}
         # Look before reading, so a change in between is noticed rather than missed.
         self._start_watching()
         self.preview_cache: dict = {}
@@ -511,6 +520,95 @@ class CanvasSession:
         changed = now.note_text not in (began_with, text)
         if self.run(set_note_text_command(now.placement_id, text, linked=now.proxy is not None)).ok and changed:
             self.message = "This note was changed in another window meanwhile. Yours is shown; Ctrl+Z shows the other version."
+
+    # ---- scripts ----
+
+    # Say whether a card is a script that can be run here.
+    def is_script(self, card: SceneCard) -> bool:
+        path = self._file_behind(card)
+        return path is not None and card.proxy is None and command_of(path) is not None
+
+    # Say whether a script is "ready", "repeating" or "running", or give None for other cards.
+    def script_state(self, card: SceneCard) -> str | None:
+        if not self.is_script(card):
+            return None
+        run = self.output_of(card)
+        if run is not None and run.running:
+            return "running"
+        return "repeating" if card.placement_id in self._repeating else "ready"
+
+    # Give the last run of a script at a path, or None.
+    def output_at(self, path: Path) -> Run | None:
+        return self.runner.runs.get(path)
+
+    # Give the last run of a card's script, or None.
+    def output_of(self, card: SceneCard) -> Run | None:
+        path = self._file_behind(card)
+        return self.output_at(path) if path is not None else None
+
+    # Run a card's script because the user asked for it, and show what it says on the card.
+    def run_script(self, card: SceneCard) -> bool:
+        if not self.is_script(card):
+            self.message = "Only scripts in this folder can be run"
+            return False
+        if not self._start(card):
+            return False
+        self.message = ""
+        if card.representation_id != "output":
+            self.run(set_representation_command(card.placement_id, "output"))
+        return True
+
+    # Start a script with the values that hold at its place.
+    def _start(self, card: SceneCard) -> bool:
+        reason = self.runner.start(self._file_behind(card), values_around(self.scene, card.placement_id))
+        if reason is not None:
+            self.message = reason
+            return False
+        if card.every is not None:
+            self._repeating[card.placement_id] = self.clock() + card.every
+        return True
+
+    # Ask a script to end, and do not run it again.
+    def stop_script(self, card: SceneCard) -> None:
+        self._repeating.pop(card.placement_id, None)
+        self.runner.stop(self._file_behind(card))
+
+    # Run a script every so many seconds, starting now. Nothing or 0 ends that.
+    def repeat_script(self, card: SceneCard, seconds: str) -> bool:
+        try:
+            every = float(str(seconds).strip().replace(",", ".") or 0)
+        except ValueError:
+            every = math.nan
+        if not (every == 0 or 1 <= every < math.inf):
+            self.message = "Type a number of seconds, 1 or more; 0 ends it"
+            return False
+        self._repeating.pop(card.placement_id, None)
+        if not self.run(repeat_command(card.placement_id, every or None)).ok or not every:
+            return not every
+        if self.script_state(card) == "running":
+            # The run that is going on counts as the first one.
+            self._repeating[card.placement_id] = self.clock() + every
+            return True
+        return self.run_script(card)
+
+    # Listen to the scripts and run those again whose time has come. Say whether to draw again.
+    def tick(self) -> bool:
+        news = self.runner.tick()
+        for name, due in list(self._repeating.items()):
+            card = self.scene.find_card(name)
+            if card is None or card.every is None:
+                del self._repeating[name]
+            elif self.clock() >= due and self.script_state(card) != "running":
+                news = True
+                # A script that cannot be started once will not be tried forever.
+                if not self._start(card):
+                    del self._repeating[name]
+        return news
+
+    # Save, and end what was started here, because the window closes.
+    def close(self) -> None:
+        self.flush()
+        self.runner.close()
 
     # ---- links ----
 

@@ -6,6 +6,7 @@ from typing import Any
 
 from workspace_core.representations import RepresentationRegistry, RepresentationSpec
 from workspace_shell_dpg.image_preview import is_image_candidate
+from workspace_shell_dpg.runner import PROGRAMS
 
 
 # Accept any object, used when a representation fits everything at all.
@@ -36,6 +37,13 @@ def _applies_to_image_files(obj: Any) -> bool:
         return False
     # Accept only supported image candidates so Image is not offered for other files.
     return is_image_candidate(getattr(obj, "source_path", None), getattr(obj, "kind", None))
+
+
+# Check that an object is a script. One without a known ending counts once it was run.
+def _applies_to_scripts(obj: Any) -> bool:
+    if getattr(obj, "kind", None) != "file" or not getattr(obj, "source_path", None):
+        return False
+    return obj.source_path.lower().endswith(tuple(PROGRAMS)) or getattr(obj, "representation_id", None) == "output"
 
 
 # The plain card look that any object can fall back to.
@@ -117,6 +125,18 @@ PROPERTIES_RAW_SPEC = RepresentationSpec(
 )
 
 
+# The look that shows what a script said last.
+OUTPUT_SPEC = RepresentationSpec(
+    id="output",
+    label="Latest output",
+    applicable=_applies_to_scripts,
+    priority=10,
+    is_fallback=False,
+    view_kind="output",
+    content_hint="source_path",
+)
+
+
 # Build a fresh registry that holds the representations the demo shell ships with.
 def default_registry() -> RepresentationRegistry:
     registry = RepresentationRegistry()
@@ -128,6 +148,7 @@ def default_registry() -> RepresentationRegistry:
     # Register Properties looks so file-backed cards can show their metadata in the menu.
     registry.register(PROPERTIES_SPEC)
     registry.register(PROPERTIES_RAW_SPEC)
+    registry.register(OUTPUT_SPEC)
     # Notes are drawn as virtual notes unless the user picks another representation.
     registry.set_context_default("note", "virtual_note")
     # File-backed file and folder cards are drawn with their path/name by default.

@@ -14,6 +14,7 @@ MENU = "popup_menu"
 DIALOG = "popup_dialog"
 FILE_PICKER = "popup_file_picker"
 ANSWER = "popup_answer"
+PROBLEM = "popup_problem"
 
 
 # Widths of a menu and of the step its sub-entries are moved in.
@@ -82,7 +83,12 @@ class Dialogs:
             dpg.add_button(label=mark + item.label, enabled=item.enabled, callback=chosen, width=MENU_W - indent, indent=indent)
 
         rows = sum(1 + sum(1 + len(item.items) for item in section.items) for section in menu.sections)
-        with dpg.window(tag=MENU, no_title_bar=True, no_resize=True, no_move=True, autosize=True, pos=self._place(MENU_W + 20, rows * 27 + 16)):
+        # A menu that is higher than the window scrolls.
+        most = max(100, dpg.get_viewport_client_height())
+        place = self._place(MENU_W + 20, rows * 27 + 16)
+        with dpg.window(
+            tag=MENU, no_title_bar=True, no_resize=True, no_move=True, autosize=True, pos=place, max_size=(MENU_W + 40, most)
+        ):
             for section in menu.sections:
                 dpg.add_text(section.label, color=(150, 156, 170))
                 for item in section.items:
@@ -131,6 +137,7 @@ class Dialogs:
         browsed: Callable[[str], str] | None = None,
         suggestions: list[str] | None = None,
         yes: str = "Save",
+        problem_with: Callable[[str], str | None] | None = None,
     ) -> None:
         self.close_dialog()
 
@@ -142,6 +149,11 @@ class Dialogs:
         # Hand over the answer and close.
         def save() -> None:
             text = dpg.get_value(ANSWER)
+            # A mistake is said here, so that nothing has to be typed again.
+            problem = problem_with(text) if problem_with is not None else None
+            if problem is not None:
+                dpg.configure_item(PROBLEM, default_value=problem, show=True)
+                return
             self.close_dialog()
             accept(text)
 
@@ -166,10 +178,11 @@ class Dialogs:
                 height=400,
             )
 
-        width, height = (460, 320) if multiline else (520, 110 + 27 * len(suggestions or ()))
+        width, height = (460, 340) if multiline else (520, 110 + 27 * len(suggestions or ()))
         with dpg.window(tag=DIALOG, label=title, modal=True, no_close=True, no_collapse=True, width=width, height=height, pos=self._place(width, height)):
             options = {"multiline": True, "height": 230} if multiline else {"on_enter": True, "callback": save}
             dpg.add_input_text(tag=ANSWER, default_value=initial, width=-1, **options)
+            dpg.add_text("", tag=PROBLEM, show=False, wrap=width - 20, color=(240, 170, 120))
             with dpg.group(horizontal=True):
                 dpg.add_button(label=yes, callback=save)
                 if browse_from is not None:

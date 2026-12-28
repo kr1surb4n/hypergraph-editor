@@ -10,6 +10,7 @@ from typing import Any
 
 from workspace_shell_dpg.properties import format_human_size
 from workspace_shell_dpg.relations import name_of_end, short_name
+from workspace_shell_dpg.values import filled
 from workspace_shell_dpg.scene import Placed, Scene, SceneCard, portal_target_path
 
 # The perspectives that are made of rows.
@@ -58,13 +59,15 @@ class Cells:
     # Look up once what all rows need.
     def __init__(self, scene: Scene):
         self.scene = scene
-        self.known = scene.index()
         self.around = scene.groups_around()
+        # Notes say what they say at their place, with the values of the groups around them.
+        self.known = {name: filled(scene, card, self.around) for name, card in scene.index().items()}
         shown = scene.not_hidden()
         self.joins = Counter(name for card in shown.values() for name in card.ends or ())
 
     # Give what a card has in a column, or None when it has nothing there.
     def value(self, card: SceneCard, column: str) -> Any:
+        card = self.known.get(card.placement_id, card)
         if column == "name":
             return card.label if card.ends is not None else short_name(card)
         if column == "kind":
