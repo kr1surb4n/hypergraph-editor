@@ -98,7 +98,7 @@ Approved by the user on 2026-12-28. Why and how: `design/2026-12-28-perspectives
 | 40 ✅ 2026-12-28 | change, add and move rows; HTML attributes with suggestions |
 | 41 ✅ 2026-12-28 | do the same with Python, JavaScript and CSS, moving blocks as in Scratch |
 | 42 ✅ 2026-12-28 | let any view show any pieces from any files; a change in one shows in all others and in a web browser. Tested with a small web page |
-| 43 | follow connections between files, such as a class in HTML and its CSS; rename it everywhere at once |
+| 43 ✅ 2026-12-28 | follow connections between files, such as a class in HTML and its CSS; rename it everywhere at once |
 | 44 | see Python classes as UML that follows the code |
 | 45 | change the code by changing the UML |
 | 46 | have documents, tests and fixtures joined to their code |

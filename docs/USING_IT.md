@@ -176,6 +176,10 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 - **Change a piece:** double-click it on the card. Ctrl+S puts it into its file, Ctrl+Z on the canvas takes it back.
 - **Its menu** also shows it in its file, takes it off the card, and asks which place is meant when several fit.
 
+- *Add what belongs to it* brings the rules and scripts of an element, or the elements of a rule.
+
+**Names that files share:** in the text or the list, F12 on a class, an id or a `--variable` shows where it stands; a click goes there. F2 renames it in all files at once: places without a tick stay as they are.
+
 **In the browser:** right-click a page → *Open in browser*. What you save shows there at once. Only this computer can see it, and only while the canvas is open.
 
 ## Scripts

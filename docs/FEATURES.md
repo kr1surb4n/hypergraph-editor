@@ -56,6 +56,7 @@
 | ✅ | Edit text files: select, copy, paste, undo, search; unsaved words survive a crash | – | up to 5 MB |
 | ✅ | See HTML, YAML and JSON as nested lists that fold; copy only the chosen rows, with indentation | – | |
 | ✅ | Change, add, move and take out rows of HTML, YAML and JSON; HTML names, attributes and values are suggested | – | |
+| ✅ | Follow a class, id or variable through HTML, CSS and scripts, and rename it everywhere | F12, F2 | |
 | ✅ | One card with pieces of several files; a change shows everywhere | – | |
 | ✅ | A page in the web browser that follows changes | – | only for this computer |
 | ✅ | Python, JavaScript and CSS as blocks that are moved as in Scratch, with suggestions | – | also inside a page |
