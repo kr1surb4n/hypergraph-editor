@@ -206,3 +206,18 @@ def test_command(tmp_path):
     assert "class Shop" in done.stdout and "\n     9    function go\n" in done.stdout and "line 16" in done.stderr and done.returncode == 0
     refused = run(tmp_path / "none.py")
     assert refused.returncode == 1 and "none.py" in refused.stderr and "Traceback" not in refused.stderr
+
+
+# An element that cannot hold anything does not hold the comment behind it.
+def test_void_elements():
+    assert outline("a.html", "<p><br>\n<!-- c --><b>x</b></p>") == [(0, "element", "p"), (1, "element", "br"), (1, "comment", "c"), (1, "element", "b"), (2, "text", "x")]
+    found = pieces_of(Path("a.html"), '<img src="a">\n<!-- c -->')
+    assert [found.text_of(one) for one in found.roots] == ['<img src="a">', "<!-- c -->"]
+
+
+# A comment in YAML belongs to what it stands under by its room at the left.
+def test_yaml_comments():
+    text = "a:\n  - b: 1\n    c: 2\n    # c too\n  # in the list\n# outside\nd: 3\n"
+    assert [one for one in outline("a.yaml", text) if one[1] == "comment"] == [(2, "comment", "c too"), (1, "comment", "in the list"), (0, "comment", "outside")]
+    found = pieces_of(Path("a.yaml"), text)
+    assert found.text_of(found.roots[0]) == text[: text.index("\n# outside")]

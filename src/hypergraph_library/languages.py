@@ -26,6 +26,8 @@ class Found:
     inside: Any = None
     # The language of the words in this node, when it is another one.
     embedded: tuple[Any, str] | None = None
+    # The part of the node that is the piece, when the rest only stands behind it.
+    only: Any = None
 
 
 # Bring words into one short line.
@@ -87,6 +89,10 @@ def _is_javascript(tag: Any) -> bool:
     return True
 
 
+# These elements hold nothing.
+_VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"}
+
+
 # Find pieces of HTML.
 def _html(node: Any, around: str) -> Found | None:
     kind = node.type
@@ -114,6 +120,8 @@ def _html(node: Any, around: str) -> Found | None:
         return None
     name = _child(tag, "tag_name")
     spans = {"name": _span(name)} if name is not None else {}
+    if name is not None and _text(name).lower() in _VOID:
+        return Found("element", _element_name(tag), spans, only=tag)
     if tag.type == "start_tag":
         spans["inside"] = (tag.end_byte, end.start_byte if end is not None else node.end_byte)
     language = "css" if kind == "style_element" else "javascript" if kind == "script_element" and _is_javascript(tag) else None

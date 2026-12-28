@@ -147,6 +147,8 @@ def pieces_of(path: Path, text: str) -> Pieces:
     data = text.encode("utf-8", errors="replace")
     roots, broken = _parse(language, data, 0)
     _in_letters(data, roots)
+    if language == "yaml":
+        _comments_out(text, roots)
     _count_lines(text, roots)
     return Pieces(path, text, language, roots, sorted(set(broken))[:MOST_BROKEN])
 
@@ -165,8 +167,9 @@ def _parse(language: str, data: bytes, base: int, first_line: int = 1) -> tuple[
         if node.type == "ERROR" or node.is_missing:
             broken.append(first_line + node.start_point[0])
         found = rule(node, around)
+        behind = outer
         if found is not None:
-            piece = _piece(found, node, data, base)
+            piece = _piece(found, node if found.only is None else found.only, data, base)
             # Something that is only missing has no place.
             if piece.end > piece.start:
                 piece.parent = outer
@@ -183,7 +186,8 @@ def _parse(language: str, data: bytes, base: int, first_line: int = 1) -> tuple[
         inside = found.inside if found is not None and found.inside is not None else node
         # Signs are looked at only where something is broken.
         children = inside.children if inside.has_error else inside.named_children
-        waiting += [(child, inside.type, outer) for child in reversed(children)]
+        only = found.only.id if found is not None and found.only is not None else None
+        waiting += [(child, inside.type, outer if only in (None, child.id) else behind) for child in reversed(children)]
     # What is embedded was put in before the attributes, so the order of the file is made again.
     for piece in embedding:
         piece.children.sort(key=lambda one: one.start)
@@ -213,6 +217,31 @@ def _in_letters(data: bytes, roots: list[Piece]) -> None:
     for one in pieces:
         one.start, one.end = letters[one.start], letters[one.end]
         one.spans = {name: (letters[first], letters[last]) for name, (first, last) in one.spans.items()}
+
+
+# Say how many letters stand before a place in its line.
+def _column(text: str, place: int) -> int:
+    return place - text.rfind("\n", 0, place) - 1
+
+
+# Take comments out of the pieces above them when they stand further left. The parser of YAML puts them there.
+def _comments_out(text: str, roots: list[Piece]) -> None:
+    comments = sorted((one for one in _flat(roots) if one.kind == "comment" and one.parent is not None), key=lambda one: one.start)
+    # The last one first, so that the others are the last in their pieces when it is their turn.
+    for comment in reversed(comments):
+        column = _column(text, comment.start)
+        if text[comment.start - column : comment.start].strip():
+            continue
+        while (outer := comment.parent) is not None and outer.children[-1] is comment and column <= _column(text, outer.start):
+            outer.children.pop()
+            outer.end = len(text[outer.start : comment.start].rstrip()) + outer.start
+            outer.spans = {name: (first, min(last, outer.end)) for name, (first, last) in outer.spans.items()}
+            comment.parent = outer.parent
+            beside = outer.parent.children if outer.parent is not None else roots
+            place = len(beside)
+            while beside[place - 1] is not outer:
+                place -= 1
+            beside.insert(place, comment)
 
 
 # Write down in which line each piece begins.
