@@ -13,6 +13,7 @@ import dearpygui.dearpygui as dpg
 from workspace_core.commands import Command
 from workspace_core.representations import ActionDescriptor
 from hypergraph_library import Kind
+from hypergraph_library.model import word_key
 from workspace_shell_dpg.across import End
 from workspace_shell_dpg.dialogs_dpg import Dialogs
 from workspace_shell_dpg.drawing import draw_band, draw_canvas
@@ -60,6 +61,8 @@ from workspace_shell_dpg.flow import is_pipe_word
 from workspace_shell_dpg.kinds import describe
 from workspace_shell_dpg.kind_dialog_dpg import ask_kind
 from workspace_shell_dpg.relations import short_name
+from workspace_shell_dpg.saved_views import SavedView, views_around
+from workspace_shell_dpg.saved_views import describe as describe_view
 from workspace_shell_dpg.scene import Scene, SceneCard, has_arrived, portal_target_display_text, portal_target_path
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.scene_state import ARRIVED_REASON
@@ -68,6 +71,7 @@ from workspace_shell_dpg.text_editor import TextEditor
 from workspace_shell_dpg.text_view import NORMAL_SIZE
 from workspace_shell_dpg.typing_dpg import HiddenField, WindowClipboard, key_name
 from workspace_shell_dpg.values import NotValues, read_values, write_values
+from workspace_shell_dpg.view_dialog_dpg import ask_view
 from workspace_shell_dpg.windows import Windows
 
 DRAWLIST = "canvas_drawlist"
@@ -135,6 +139,7 @@ class ShellWindow:
                     dpg.add_button(
                         label=name.capitalize(), tag=tag, user_data=name, callback=lambda _s, _a, to: self.act(lambda: self.switch_perspective(to))
                     )
+                dpg.add_button(label="Views", callback=lambda: self.act(self.list_views))
                 dpg.add_button(label="Undo", callback=lambda: self.act(session.undo))
                 dpg.add_button(label="Redo", callback=lambda: self.act(session.redo))
                 dpg.add_button(label="Fit", callback=lambda: self.act(self.fit))
@@ -321,6 +326,8 @@ class ShellWindow:
             self.act(self.find_card)
         elif key in _PERSPECTIVE_KEYS and not control:
             self.act(lambda: self.switch_perspective(_PERSPECTIVE_KEYS[key]))
+        elif key == dpg.mvKey_V and not control:
+            self.act(self.list_views)
         elif key in (dpg.mvKey_Up, dpg.mvKey_Down) and session.in_rows:
             self.act(lambda: session.step(1 if key == dpg.mvKey_Down else -1))
         elif key in (_PAGE_UP, _PAGE_DOWN) and len(selected) == 1:
@@ -543,6 +550,7 @@ class ShellWindow:
                 editable=session.can_edit(request.card),
                 gone=session.gone_things(request.card) if request.card.members is not None else None,
                 waiting=session.waiting_name(),
+                views=bool(session.views),
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 
@@ -585,6 +593,8 @@ class ShellWindow:
             "ask_make_folder": lambda: self.ask_make_folder(card),
             "kind": lambda: self.ask_kind(card.arrow or Kind(card.label)),
             "kinds": self.list_kinds,
+            "views": self.list_views,
+            "open_with_view": lambda: self.ask_view_for(card),
             "relate": self.ask_relation,
             "relate_across": lambda: self.ask_across(self.session.ends_of(self.session.scene.selected_ids() or [card.placement_id])),
             "relate_inside": lambda: self.ask_across(self.session.ends_of([], (asked.inside, asked.inside_folder))),
@@ -618,12 +628,49 @@ class ShellWindow:
             if command.name == "add_note":
                 self.edit_note(self.session.scene.card_by_id(command.payload["placement_id"]))
 
-    # Open the folder behind a card in a window of its own.
-    def open_window(self, card: SceneCard) -> None:
+    # List the views. A click uses one; the first entries leave, change or make one.
+    def list_views(self) -> None:
+        session = self.session
+        used = session.own_view
+        entries = []
+        if used is not None:
+            entries.append((f"Everything (leave “{used.name}”)" if used.name else "Everything", session.leave_view))
+            if used.key in session.views:
+                entries.append((f"Change “{used.name}”…", lambda: self.ask_view(session.views[used.key])))
+        entries.append(("New view of what is shown…", self.ask_view))
+        entries += [(describe_view(view, session.folder), lambda view=view: session.use_view(view)) for view in session.views.values()]
+        self.dialogs.show_list("Views", [shown for shown, _do in entries], lambda number: self.act(entries[number][1]))
+
+    # Ask what a view shows, beginning with what the window shows now.
+    def ask_view(self, old: SavedView | None = None) -> None:
+        session = self.session
+        ask_view(
+            self.dialogs,
+            session.view_now(old.name if old is not None else ""),
+            old,
+            session.folder,
+            lambda view, everywhere: self.act(lambda: session.save_view(view, old, everywhere)),
+            lambda view: self.act(lambda: session.try_view(view)),
+            lambda: self.act(lambda: session.remove_view(old)),
+        )
+
+    # Ask with which view the folder behind a card opens in a window of its own.
+    def ask_view_for(self, card: SceneCard) -> None:
+        folder = self.session.folder_for_window(card)
+        if folder is None:
+            return
+        views = list(views_around(folder).values())
+        if not views:
+            self.session.message = "No view can be used there yet. Press V to make one."
+            return
+        self.dialogs.show_list("Open with a view", [describe_view(view, folder) for view in views], lambda number: self.act(lambda: self.open_window(card, views[number])))
+
+    # Open the folder behind a card in a window of its own, with a view when one is given.
+    def open_window(self, card: SceneCard, view: SavedView | None = None) -> None:
         folder = self.session.folder_for_window(card)
         if folder is not None:
             group = card.placement_id if card.kind == "group" else None
-            reason = self.windows.open(folder, group=group)
+            reason = self.windows.open(folder, group=group, view=view.name if view is not None else None)
             name = self.session.shown(card).label if group is not None else folder.name or folder
             # A warning about saving is more important than good news.
             self.session.message = reason or self.session.message or f"“{name}” opens in a new window"
@@ -1118,7 +1165,8 @@ class ShellWindow:
     # Name the window after what it shows, so that several can be told apart.
     def _show_title(self) -> None:
         shown = self.session.perspective
-        how = f" · {shown}" if shown != "canvas" else ""
+        view = self.session.own_view
+        how = f" · {view.name}" if view is not None and view.name else f" · {shown}" if shown != "canvas" else ""
         here = self.session.trail[-1]
         name = here.label if here.group is None else f"{breadcrumb_label(here.folder)} › {here.label}"
         if self.editor is not None and self.note is None:
@@ -1127,6 +1175,14 @@ class ShellWindow:
         if title != self._shown_title:
             self._shown_title = title
             dpg.set_viewport_title(title)
+
+    # Say in front of the usual facts which view is used and how much it leaves out, so that nobody misses a card.
+    def _status_with_view(self) -> str:
+        session, status = self.session, self._status()
+        if session.own_view is None or session.message or session.waiting or self.editor is not None:
+            return status
+        name, left_out = f"View “{session.own_view.name}”" if session.own_view.name else "A view", session.left_out()
+        return f"{name} · {status}" + (f" · {left_out} not in this view" if left_out else "")
 
     # Say the last message, or the usual facts when there is none.
     def _status(self) -> str:
@@ -1206,7 +1262,7 @@ class ShellWindow:
             if self.pointer.band is not None:
                 shapes += draw_band(self.pointer.band, *self.canvas_size())
             self.painter.paint(shapes)
-        status = self._status()
+        status = self._status_with_view()
         if dpg.get_value(STATUS) != status:
             dpg.set_value(STATUS, status)
 
@@ -1224,7 +1280,7 @@ def _run_callbacks(window: ShellWindow) -> None:
 
 
 # Open a folder in a window and stay until it is closed.
-def main(cli_arg: str | None = None, perspective: str = "canvas", group: str | None = None) -> int:
+def main(cli_arg: str | None = None, perspective: str = "canvas", group: str | None = None, view: str | None = None) -> int:
     folder = resolve_folder(cli_arg, os.environ, Path.cwd())
     if not folder.is_dir():
         print(f"Folder not found: {folder}", file=sys.stderr)
@@ -1237,6 +1293,11 @@ def main(cli_arg: str | None = None, perspective: str = "canvas", group: str | N
         session.message = problem
     if group is not None:
         session.enter_group(group)
+    if view is not None:
+        wanted, problem = session.views.get(word_key(view)), session.message
+        if wanted is not None:
+            session.use_view(wanted)
+        session.message = problem or ("" if wanted is not None else f"There is no view “{view}” for this folder. Here is everything.")
 
     dpg.create_context()
     # Callbacks run between frames on this thread, so nothing changes while it is drawn.

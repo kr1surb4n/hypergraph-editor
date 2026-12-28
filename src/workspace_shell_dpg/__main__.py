@@ -1,4 +1,4 @@
-"""Open one folder as an infinite canvas: python -m workspace_shell_dpg [--graph | --list | --table] [--group ID] [FOLDER]"""
+"""Open one folder as an infinite canvas: python -m workspace_shell_dpg [--graph | --list | --table] [--group ID] [--view NAME] [FOLDER]"""
 
 import argparse
 
@@ -14,8 +14,9 @@ def run() -> int:
     shown.add_argument("--list", dest="shown", action="store_const", const="list", help="show the cards as a list")
     shown.add_argument("--table", dest="shown", action="store_const", const="table", help="show the cards as a table")
     parser.add_argument("--group", metavar="ID", help="show only the inside of this group")
+    parser.add_argument("--view", metavar="NAME", help="use this saved view")
     given = parser.parse_args()
-    return main(given.folder, given.shown or "canvas", given.group)
+    return main(given.folder, given.shown or "canvas", given.group, given.view)
 
 
 # Run the canvas shell when this module is executed as a script.

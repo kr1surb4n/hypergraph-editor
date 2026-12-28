@@ -18,7 +18,8 @@ from workspace_shell_dpg.portal_projection import get_portal_projection, portal_
 from workspace_shell_dpg.page import Page, Patch, lay_out
 from workspace_shell_dpg.properties import properties_lines_for_card
 from workspace_shell_dpg.relations import WORD_PAD, WORD_SIZE, relation_size, relation_text, seen_box
-from workspace_shell_dpg.rows import HEADER_H, ROW_H, Cells, order, spans
+from workspace_shell_dpg.rows import HEADER_H, Cells, order, row_height, spans
+from workspace_shell_dpg.saved_views import kind_of
 from workspace_shell_dpg.scene import (
     clip_line,
     GROUP_PAD,
@@ -308,32 +309,45 @@ def draw_canvas(session: CanvasSession, width: float, height: float) -> list:
         placed = next((one for one in session.scene.layout() if one.card.placement_id == editor.card.placement_id), None)
         if placed is not None:
             editor.frame = view.rect(placed.x, placed.y, placed.w, placed.h)
-            _draw_card(ops, session, placed, view, (session.folder,), resizable=False, editor=editor)
+            _draw_card(ops, session, placed, view, (session.folder,), resizable=False, editor=editor, style=own_style(session.scene, placed.card))
     return ops
+
+
+# Give the ground and the frame of a card in the colour that the view has for its kind, or None for the usual ones.
+def own_style(scene: Scene, card: SceneCard) -> tuple[Color, Color] | None:
+    code = dict(scene.view.colors).get(kind_of(card)) if scene.view is not None else None
+    if code is None:
+        return None
+    red, green, blue = bytes.fromhex(code[1:])
+    if card.members is not None and not card.collapsed:
+        # An open group is only a frame.
+        return (red, green, blue, 14), (red, green, blue, 200)
+    return (*(round(30 + (part - 30) * 0.25) for part in (red, green, blue)), 255), (red, green, blue, 255)
 
 
 # Draw the list or the table: the rows that can be seen, and the titles above them.
 def _draw_rows(session: CanvasSession, width: float, height: float) -> list:
     ops: list = []
-    scene, cells, columns = session.scene, Cells(session.scene), spans(session.perspective, width)
+    scene, cells, columns = session.scene, Cells(session.scene), spans(session.perspective, width, session.scene.view)
+    high, size = row_height(scene), BODY_SIZE * (scene.view.letters if scene.view is not None else 1.0)
     # Rows end below the titles, and both have life size.
     pen = _Pen(ops, View(0.0, session.camera.pan_y, 1.0, (0.0, HEADER_H, width, height)))
-    first = max(0, int(-session.camera.pan_y // ROW_H))
-    last = first + int(height // ROW_H) + 2
+    first = max(0, int(-session.camera.pan_y // high))
+    last = first + int(height // high) + 2
     for number, (card, depth) in enumerate(order(scene, cells)[first:last], first):
-        top = HEADER_H + number * ROW_H
+        top = HEADER_H + number * high
         fill = CHOSEN_ROW if card.selected else STRIPE if number % 2 else NOTHING
-        pen.box(0.0, top, width, ROW_H, fill, fill)
+        pen.box(0.0, top, width, high, fill, fill)
         # A small box in the colour of its kind stands before every name.
-        inside, frame = (_word_ground(card), _relation_color(replace(card, selected=False))) if card.ends else STYLES.get(card.kind, STYLES["file"])
+        inside, frame = (_word_ground(card), _relation_color(replace(card, selected=False))) if card.ends else own_style(scene, card) or STYLES.get(card.kind, STYLES["file"])
         frame = UNLOCKED if card.placement_id in scene.unlocked else WARN if card.missing else LINKED if card.proxy else frame
         indent = PAD + depth * INDENT
-        pen.box(indent, top + 8.0, 10.0, 10.0, inside, frame)
+        pen.box(indent, top + (high - 10.0) / 2, 10.0, 10.0, inside, frame)
         for key, _title, left, wide in columns:
             start = left + (indent + 18.0 if key == "name" else PAD)
             color = BRIGHT if key == "name" and not card.missing else DIM
-            text = shorten(cells.text(card, key), max(0.0, left + wide - start - PAD), BODY_SIZE)
-            pen.words(start, top + (ROW_H - line_pitch(BODY_SIZE)) / 2, text, BODY_SIZE, color)
+            text = shorten(cells.text(card, key), max(0.0, left + wide - start - PAD), size)
+            pen.words(start, top + (high - line_pitch(size)) / 2, text, size, color)
     _draw_titles(_Pen(ops, View(0.0, 0.0, 1.0, (0.0, 0.0, width, height))), scene, columns, width)
     return ops
 
@@ -384,7 +398,7 @@ def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, cha
             if session.writing is not None and scene is session.scene and name == session.writing.card.placement_id:
                 continue
             placed = replace(placed, card=filled(scene, placed.card, around))
-            _draw_card(ops, session, placed, view, chain, name in scene.unlocked, scene.perspective == "canvas")
+            _draw_card(ops, session, placed, view, chain, name in scene.unlocked, scene.perspective == "canvas", style=own_style(scene, placed.card))
 
 
 # Choose the colour of a relation: chosen, from a folder above, or an ordinary one.
@@ -577,7 +591,7 @@ def _title(card: SceneCard) -> str:
 # Draw one card: frame, title and whatever its representation shows.
 def _draw_card(
     ops: list, session: CanvasSession, placed: Placed, view: View, chain: tuple[Path, ...], unlocked: bool = False, resizable: bool = True,
-    editor: NoteEditor | None = None,
+    editor: NoteEditor | None = None, style: tuple[Color, Color] | None = None,
 ) -> None:
     card = placed.card
     open_group = card.members is not None and not card.collapsed
@@ -592,6 +606,7 @@ def _draw_card(
     fill, border = STYLES.get("link" if link else card.kind, STYLES["file"])
     if card.kind == "group" and card.collapsed:
         fill, border = FOLDED_GROUP
+    fill, border = style or (fill, border)
     # What comes from elsewhere looks the same, whether a link or a program brought it.
     if card.proxy is not None or has_arrived(card):
         border = LINKED

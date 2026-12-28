@@ -34,6 +34,7 @@ from workspace_shell_dpg.scene import (
     portal_target_path,
 )
 from workspace_shell_dpg.persistence import SIDECAR_DIR
+from workspace_shell_dpg.saved_views import ViewStep, view_problem
 from workspace_shell_dpg.two_files import FOLDED_H, FOLDED_W
 from workspace_shell_dpg.sharing import make_groups_sound, merge_members
 from workspace_shell_dpg.text_files import TextStep
@@ -133,7 +134,7 @@ def _pour(source: SceneCard, target: SceneCard) -> None:
 
 
 # What a step can change outside this canvas.
-Edit = SourceEdit | FileStep | FolderStep | TextStep | EdgeStep | KindStep
+Edit = SourceEdit | FileStep | FolderStep | TextStep | EdgeStep | KindStep | ViewStep
 
 
 @dataclass
@@ -240,7 +241,7 @@ class SceneState:
     def _replay(self, change: SceneChange, side: int) -> CommandResult:
         # Other canvases first: when an original cannot be put back, nothing here changes either.
         for edit in change.edits if side else reversed(change.edits):
-            if isinstance(edit, EdgeStep | KindStep):
+            if isinstance(edit, EdgeStep | KindStep | ViewStep):
                 reason = self._replay_edge(edit, side)
             elif not isinstance(edit, SourceEdit):
                 reason = self._replay_file(edit, side)
@@ -289,8 +290,8 @@ class SceneState:
         write_log(self.folder, step.words() if side else f"undone: {step.words()}")
         return None
 
-    # Take a change in a library, of a relation between canvases or a kind, back (0) or make it again (1).
-    def _replay_edge(self, step: EdgeStep | KindStep, side: int) -> str | None:
+    # Take a change of a relation between canvases, a kind or a view back (0) or make it again (1).
+    def _replay_edge(self, step: EdgeStep | KindStep | ViewStep, side: int) -> str | None:
         try:
             step.do() if side else step.undo()
         except OSError as error:
@@ -750,8 +751,8 @@ class SceneState:
             return refuse(str(error))
         return refuse("This relation is not there any more") if step is None else self._do_edge_step(step)
 
-    # Change the library, and remember the step.
-    def _do_edge_step(self, step: EdgeStep | KindStep) -> CommandResult:
+    # Change what is kept beside the canvas, and remember the step.
+    def _do_edge_step(self, step: EdgeStep | KindStep | ViewStep) -> CommandResult:
         try:
             step.do()
         except OSError as error:
@@ -775,6 +776,12 @@ class SceneState:
         if before is None and kind is None:
             return refuse("This kind of arrow is not there any more")
         return self._do_edge_step(KindStep(home, before, kind))
+
+    # Keep a view under its name, in place of an older one when that is given, or take it away.
+    def _set_view(self, payload: dict) -> CommandResult:
+        view, old = payload.get("view"), payload.get("old")
+        reason = view_problem(view) if view is not None else None if old is not None else "There is no view to take away"
+        return refuse(reason) if reason is not None else self._do_edge_step(ViewStep(Path(payload.get("home") or self.folder), old, view))
 
     # Find how far the word of a new relation must step aside so that it covers nothing.
     def _room_for_word(self, relation: SceneCard) -> tuple[float, float]:
@@ -1357,6 +1364,7 @@ class SceneState:
         "add_relation": _add_relation,
         "relate_across": _relate_across,
         "set_kind": _set_kind,
+        "set_view": _set_view,
         "add_things": _add_things,
         "catch_lines": _catch_lines,
         "make_own": _make_own,

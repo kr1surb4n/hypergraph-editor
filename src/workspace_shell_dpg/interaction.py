@@ -9,7 +9,7 @@ from workspace_shell_dpg.gestures import DragGesture, ResizeGesture
 from workspace_shell_dpg.hittest import hit_test, hit_test_resize_handle, select_many, select_only, toggle_selection
 from workspace_shell_dpg.menu import collapse_command, set_portal_projection_command
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect, zoom_portal_camera_around_point
-from workspace_shell_dpg.rows import HEADER_H, ROW_H, spans
+from workspace_shell_dpg.rows import HEADER_H, row_height, spans
 from workspace_shell_dpg.scene import Scene, SceneCard, is_canvas_link
 from workspace_shell_dpg.scene_state import MIN_CARD_H, MIN_CARD_W
 from workspace_shell_dpg.session import MAX_ZOOM, MIN_ZOOM, CanvasSession
@@ -163,7 +163,7 @@ class CanvasInput:
         # A click on the title of a column sorts the table by it.
         if session.in_rows and y < HEADER_H:
             if session.perspective == "table":
-                session.sort_by(next((key for key, _title, left, wide in spans("table", session.view[0]) if x < left + wide), "name"))
+                session.sort_by(next((key for key, _title, left, wide in spans("table", session.view[0], session.scene.view) if x < left + wide), "name"))
             return None
         # Shift draws a rectangle from anywhere, Ctrl adds with one from an empty place.
         if band or (adding and hit is None):
@@ -330,7 +330,7 @@ class CanvasInput:
     def wheel(self, x: float, y: float, up: bool) -> None:
         session, camera = self.session, self.session.camera
         if session.in_rows:
-            session.scroll(WHEEL_ROWS * ROW_H * (1 if up else -1))
+            session.scroll(WHEEL_ROWS * row_height(session.scene) * (1 if up else -1))
             return
         factor = WHEEL_STEP if up else 1 / WHEEL_STEP
         look = self.look_at(x, y)

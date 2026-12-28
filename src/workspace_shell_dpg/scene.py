@@ -5,10 +5,13 @@ from __future__ import annotations
 from collections.abc import Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from hypergraph_library import Kind, Thing
 from workspace_shell_dpg.graph import arrange
+
+if TYPE_CHECKING:
+    from workspace_shell_dpg.saved_views import SavedView
 
 
 # Space between an open group's frame and its members, and the height of the frame's title.
@@ -227,6 +230,10 @@ class Scene:
     unlocked: set[str] = field(default_factory=set)
     # Say how the cards are shown: on the "canvas", as a "graph", a "list" or a "table". Never saved.
     perspective: str = "canvas"
+    # The view that decides what is shown and how, or None for everything. It belongs to the window and is never saved here.
+    view: SavedView | None = None
+    # The note that is being written stays in sight, whatever its words are by now.
+    writing_on: str | None = None
     # Name the group whose inside is all that is shown, or None for the whole canvas. Never saved.
     focus: str | None = None
     # What the disk says about files, as size and time of the last change. Only the table asks for it.
@@ -238,15 +245,24 @@ class Scene:
     _drag_preview: dict[str, tuple[float, float]] = field(default_factory=dict, init=False, repr=False)
     _resize_preview: dict[str, tuple[float, float]] = field(default_factory=dict, init=False, repr=False)
 
-    # Do something as if another perspective was shown, of the whole canvas or of one group.
+    # Do something as if another perspective was shown, of the whole canvas or of one group. No view leaves anything out.
     @contextmanager
     def seen_as(self, perspective: str, focus: str | None = None) -> Iterator[None]:
-        shown = (self.perspective, self.focus)
-        self.perspective, self.focus = perspective, focus
+        shown = (self.perspective, self.focus, self.view)
+        self.perspective, self.focus, self.view = perspective, focus, None
         try:
             yield
         finally:
-            self.perspective, self.focus = shown
+            self.perspective, self.focus, self.view = shown
+
+    # Name the cards that fit the view, or None when it leaves nothing out.
+    def in_view(self) -> set[str] | None:
+        if self.view is None or not self.view.chooses:
+            return None
+        # Views are built on scenes, so they can only be asked for when they are needed.
+        from workspace_shell_dpg.saved_views import fitting
+
+        return fitting(self, self.view) | ({self.writing_on} if self.writing_on else set())
 
     # Name everything inside the group that is shown, with the relations in it, or None when all is shown.
     def in_focus(self) -> set[str] | None:
@@ -301,10 +317,10 @@ class Scene:
 
     # Find everything that is not hidden: things, also in folded groups, and relations with all their ends.
     def not_hidden(self) -> dict[str, SceneCard]:
-        around, inside = self.groups_around(), self.in_focus()
+        around, inside, fits = self.groups_around(), self.in_focus(), self.in_view()
         shown = {}
         for card in self.cards:
-            if inside is not None and card.placement_id not in inside:
+            if (inside is not None and card.placement_id not in inside) or (fits is not None and card.placement_id not in fits):
                 continue
             outer, steps = card, 0
             # A folded group does not matter here, but what lies in a hidden one is hidden.
@@ -315,7 +331,7 @@ class Scene:
             if outer is None and card.ends is None:
                 shown[card.placement_id] = card
         # A tag has only one of its sides here, so outside the canvas it says nothing.
-        waiting = [card for card in self.everything() if card.ends and not card.hidden and not card.away]
+        waiting = [card for card in self.everything() if card.ends and not card.hidden and not card.away and (fits is None or card.placement_id in fits)]
         # A relation about a relation has to wait until that one is known to be shown.
         while ready := [card for card in waiting if all(name in shown for name in card.ends)]:
             for card in ready:
@@ -448,7 +464,7 @@ class Scene:
 
             return row_layout(self)
         index = self.index()
-        inside = self.in_focus()
+        inside, fits = self.in_focus(), self.in_view()
         # Inside a shown group it does not matter whether that group or one around it is folded or hidden.
         group_of = {name: group for name, group in self.groups_around().items() if group.placement_id != self.focus}
         # Each entry is a level, a place within that level, and the card.
@@ -456,10 +472,13 @@ class Scene:
         for card in self.cards:
             if card.hidden or card.ends is not None or (inside is not None and card.placement_id not in inside):
                 continue
+            if fits is not None and card.placement_id not in fits:
+                continue
             # Walk outwards through the groups; one folded or hidden group hides the card.
             depth, outer, shown, level = 0, group_of.get(card.placement_id), True, card.z
             while outer is not None and depth < 100:
-                if outer.collapsed or outer.hidden:
+                # A folded group that the view leaves out does not keep its cards to itself.
+                if outer.hidden or (outer.collapsed and (fits is None or outer.placement_id in fits)):
                     shown = False
                     break
                 level += outer.z
@@ -474,7 +493,7 @@ class Scene:
                 lowest = min([level, *(visible[name][0] for name in card.members if name in visible)])
                 visible[card.placement_id] = (lowest, place, card)
         # A relation shows only when everything it joins does, just above the highest of its ends.
-        waiting = [card for card in self.everything() if card.ends and not card.hidden]
+        waiting = [card for card in self.everything() if card.ends and not card.hidden and (fits is None or card.placement_id in fits)]
         # One that points at a relation has to wait until that one is placed.
         while waiting:
             ready = [card for card in waiting if all(name in visible for name in card.ends)]

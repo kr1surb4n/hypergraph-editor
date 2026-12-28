@@ -310,6 +310,11 @@ def set_kind_command(kind: Any, home: Any, word: str = "", new: bool = False) ->
     return _view_command("set_kind", kind=kind, home=home, word=word, new=new)
 
 
+# Keep a view, in place of an older one when that is given, or with None take the older one away.
+def set_view_command(view: Any, home: Any, old: Any = None) -> Command:
+    return _view_command("set_view", view=view, home=home, old=old)
+
+
 # Put an empty group beside a card, in which the lines of the card become cards.
 def catch_lines_command(placement_id: str, group_id: str | None = None, relation_id: str | None = None) -> Command:
     return _view_command(
@@ -769,6 +774,7 @@ def _perspective_items(shown: str) -> tuple[MenuItem, ...]:
     return (
         *(_entry(f"show_{name}", f"Show the {name}   {PERSPECTIVES[name]}", lambda to=name: _request("perspective", to=to)) for name in others),
         *(_entry(f"beside_{name}", f"{name.capitalize()} in a new window", lambda to=name: _request("open_beside", to=to)) for name in others),
+        _entry("views", "Views…   V", lambda: _request("views")),
     )
 
 
@@ -931,6 +937,7 @@ def build_context_menu(
     part: tuple[int, int, str] | None = None,
     editable: bool = False,
     waiting: str | None = None,
+    views: bool = False,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -1022,6 +1029,10 @@ def build_context_menu(
     # A choice of one look is no choice, so it is left out.
     if len(represent_as.items) > 1:
         sections.append(MenuSection(id="representations", label="Representations", items=(represent_as,)))
+    # What opens in a window can open with a view, when there are any.
+    place = next((number for number, item in enumerate(action_items) if item.id == "open_window"), None)
+    if views and place is not None:
+        action_items.insert(place + 1, _entry("open_with_view", "Open with a view…", lambda: _request("open_with_view", placement_id=placement_id)))
     sections.append(MenuSection(id="actions", label="Actions", items=tuple(action_items)))
     if file_items:
         sections.append(MenuSection(id="file", label="File on disk", items=file_items))

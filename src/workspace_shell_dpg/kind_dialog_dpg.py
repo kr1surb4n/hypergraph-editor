@@ -11,13 +11,12 @@ from hypergraph_library import Kind
 from hypergraph_library.model import word_key
 from workspace_shell_dpg.dialogs_dpg import ANSWER, BOX, DIALOG, PROBLEM, Dialogs
 from workspace_shell_dpg.drawing import sample_of
+from workspace_shell_dpg.fields_dpg import choices, field, line
 from workspace_shell_dpg.kinds import COLORS, HEADS, LINES, color_of, filter_from, kind_problem, place_name
 from workspace_shell_dpg.painter_dpg import Painter
 
 SAMPLE, COLOR, ROLES, FILTER = "kind_sample", "kind_color", "kind_roles", "kind_filter"
 WIDTH, SAMPLE_H = 660, 84
-# Where the fields begin, to the right of their names.
-FIELD_X = 90
 
 
 # Ask how arrows with one word look. The word of a kind that is there already stays as it is.
@@ -59,31 +58,6 @@ def ask_kind(
         dialogs.close_dialog()
         remove()
 
-    # Offer some words in a row, of which one is chosen. The chosen one has a dot.
-    def choices(title: str, words: tuple[str, ...], key: str) -> None:
-        # Show which one is chosen.
-        def mark() -> None:
-            for word, button in buttons.items():
-                dpg.configure_item(button, label=("• " if word == chosen[key] else "") + word)
-
-        # Choose one of them.
-        def choose(_sender, _data, word: str) -> None:
-            chosen[key] = word
-            mark()
-            follow()
-
-        with dpg.group(horizontal=True, xoffset=FIELD_X):
-            dpg.add_text(title)
-            with dpg.group(horizontal=True):
-                buttons = {word: dpg.add_button(label=word, user_data=word, callback=choose) for word in words}
-        mark()
-
-    # Add a line for typing, with its name before it.
-    def field(title: str, tag: str, value: str, hint: str, **options) -> None:
-        with dpg.group(horizontal=True, xoffset=FIELD_X):
-            dpg.add_text(title)
-            dpg.add_input_text(tag=tag, default_value=value, hint=hint, width=-1, callback=follow, **options)
-
     # Take a colour by its name.
     def take_color(_sender, _data, code: str) -> None:
         dpg.set_value(COLOR, code)
@@ -94,22 +68,19 @@ def ask_kind(
     title = f"Kind of arrow “{kind.word}” ({where})" if known else "New kind of arrow"
     with dpg.window(tag=DIALOG, label=title, modal=True, no_close=True, no_collapse=True, width=WIDTH, height=height, pos=dialogs._place(WIDTH, height)):
         if known:
-            with dpg.group(horizontal=True, xoffset=FIELD_X):
-                dpg.add_text("Word")
+            with line("Word"):
                 dpg.add_text(kind.word)
         else:
-            field("Word", ANSWER, kind.word, "what stands on the arrow, such as: part of")
-        choices("Line", LINES, "line")
-        choices("Head", HEADS, "head")
-        with dpg.group(horizontal=True, xoffset=FIELD_X):
-            dpg.add_text("Colour")
-            with dpg.group(horizontal=True):
-                for name, code in COLORS.items():
-                    button = dpg.add_button(label=name, user_data=code, callback=take_color)
-                    _tint(button, color_of(Kind("", color=code)))
-        field("", COLOR, kind.color, "or your own, such as #68a0f0")
-        field("Roles", ROLES, ", ".join(kind.roles), "of the ends, the first card first, such as: part, whole")
-        field("Filter", FILTER, kind.filter, "a command that everything passes through, such as: | sort")
+            field("Word", ANSWER, kind.word, "what stands on the arrow, such as: part of", follow)
+        choices("Line", {word: word for word in LINES}, chosen, "line", follow)
+        choices("Head", {word: word for word in HEADS}, chosen, "head", follow)
+        with line("Colour"):
+            for name, code in COLORS.items():
+                button = dpg.add_button(label=name, user_data=code, callback=take_color)
+                _tint(button, color_of(Kind("", color=code)))
+        field("", COLOR, kind.color, "or your own, such as #68a0f0", follow)
+        field("Roles", ROLES, ", ".join(kind.roles), "of the ends, the first card first, such as: part, whole", follow)
+        field("Filter", FILTER, kind.filter, "a command that everything passes through, such as: | sort", follow)
         if not known:
             dpg.add_checkbox(label=f"Use it everywhere, not only in “{folder.name or folder}” and below", tag=BOX)
         with dpg.drawlist(width=WIDTH - 20, height=SAMPLE_H, tag=SAMPLE):

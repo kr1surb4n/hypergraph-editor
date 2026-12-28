@@ -25,7 +25,7 @@ from workspace_shell_dpg.hittest import select_many, select_only
 from workspace_shell_dpg.materialize import real_files
 from workspace_shell_dpg.arrivals import Arrivals, Told, lines_of
 from workspace_shell_dpg.kinds import dress, kinds_around, place_name
-from workspace_shell_dpg.menu import add_command_command, add_link_command, add_note_command, add_things_command, relate_across_command, relate_command, repeat_command, set_kind_command, set_note_text_command, set_part_command, write_text_command
+from workspace_shell_dpg.menu import add_command_command, add_link_command, add_note_command, add_things_command, relate_across_command, relate_command, repeat_command, set_kind_command, set_view_command, set_note_text_command, set_part_command, write_text_command
 from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, filter_of, flow_of, is_pipe, is_pipe_word, pipe_words, pipes_of
 from workspace_shell_dpg.meters import Value, values_in
 from workspace_shell_dpg.monitors import Monitor
@@ -44,7 +44,8 @@ from workspace_shell_dpg.relations import (
     statements_in,
 )
 from workspace_shell_dpg.representation_defaults import default_registry
-from workspace_shell_dpg.rows import HEADER_H, ROW_H, ROWS
+from workspace_shell_dpg.rows import HEADER_H, ROWS, columns_of, row_height
+from workspace_shell_dpg.saved_views import SavedView, view_problem, views_around, views_stamps
 from workspace_shell_dpg.runner import MOST_PAST, Job, Run, Runner, command_line, command_of
 from workspace_shell_dpg.scene import ARRIVED, PLUG, RUN_LOOKS, Scene, SceneCard, gone_in, part_wanted
 from workspace_shell_dpg.scene_state import SceneState
@@ -132,12 +133,14 @@ class CanvasSession:
         self.message = ""
         # Grows whenever another canvas is on screen, so running gestures can notice.
         self.generation = 0
-        # Every folder and group keeps its own view, once for each perspective.
-        self._cameras: dict[tuple[Path, str, str | None], Camera] = {}
+        # Every folder and group keeps its own place and zoom, once for each perspective and view.
+        self._cameras: dict[tuple[Path, str, str | None, str | None], Camera] = {}
         # How this window shows its cards: "canvas", "graph", "list" or "table".
         self.perspective = "canvas"
         # The column by which the table is sorted, and whether it is turned round.
         self.sorting = ("name", False)
+        # The view that says what this window shows, or None for everything.
+        self.own_view: SavedView | None = None
         # The size of the drawing area, as the window last told it.
         self.view = (1000.0, 640.0)
         # Asks the window to bring everything on screen, because only the window knows its size.
@@ -177,6 +180,7 @@ class CanvasSession:
         self._above_stamps = self._stamps_above()
         self._above = statements_above(folder)
         self.kinds = kinds_around(folder)
+        self._views_stamps, self.views = views_stamps(folder), views_around(folder)
         self._show_inherited()
         self._joined = self._has_joins()
         if self._file.problem:
@@ -189,11 +193,11 @@ class CanvasSession:
     # Show the cards in the perspective of this window, with the view it had last time.
     def _use_perspective(self) -> None:
         self.scene.perspective = self.perspective
-        self.scene.sorting = self.sorting
+        self.scene.sorting, self.scene.view = self.sorting, self.own_view
         self._read_facts()
-        key = (self.folder, self.perspective, self.scene.focus)
-        # A graph arranges itself, and a group can lie anywhere, so bring them on screen at the first look.
-        self.wants_fit = (self.perspective == "graph" or self.scene.focus is not None) and key not in self._cameras
+        key = (self.folder, self.perspective, self.scene.focus, self.own_view.key if self.own_view is not None else None)
+        # A graph arranges itself, and a group or what a view shows can lie anywhere, so bring them on screen at the first look.
+        self.wants_fit = (self.perspective == "graph" or self.scene.focus is not None or self.own_view is not None) and key not in self._cameras
         self.camera = self._cameras.setdefault(key, Camera())
 
     # Switch to another perspective of the same cards.
@@ -204,6 +208,76 @@ class CanvasSession:
         self._use_perspective()
         self._choose_only_visible()
 
+    # ---- views ----
+
+    # Show what a view says, in the way it says.
+    def use_view(self, view: SavedView) -> None:
+        self.own_view, self.sorting = view, view.sorting
+        self.set_perspective(view.form)
+
+    # Show everything again. The form stays.
+    def leave_view(self) -> None:
+        self.own_view = None
+        self.set_perspective(self.perspective)
+
+    # Describe what this window shows now as a view.
+    def view_now(self, name: str = "") -> SavedView:
+        return replace(self.own_view or SavedView(name), name=name, form=self.perspective, sorting=self.sorting, folder=None)
+
+    # Use a view that has no name yet, and say why when it makes no sense.
+    def try_view(self, view: SavedView) -> bool:
+        self.message = view_problem(replace(view, name=view.name or "x")) or ""
+        if self.message:
+            return False
+        self.use_view(view)
+        return True
+
+    # Keep a view and use it. One that is there already stays in its folder.
+    def save_view(self, view: SavedView, old: SavedView | None = None, everywhere: bool = False) -> bool:
+        home = old.folder if old is not None else Path.home().resolve() if everywhere else self.folder
+        if not self.run(set_view_command(view, home, old)).ok:
+            return False
+        self.use_view(replace(view, folder=home))
+        where = "in every folder" if home == Path.home().resolve() else f"in “{place_name(home)}” and below"
+        self.message = f"The view “{view.name}” can be used {where}. Ctrl+Z takes it back."
+        return True
+
+    # Take a view away. What it showed is not touched.
+    def remove_view(self, view: SavedView) -> bool:
+        used = self.own_view is not None and self.own_view.key == view.key
+        if not self.run(set_view_command(None, view.folder, view)).ok:
+            return False
+        if used:
+            self.leave_view()
+        self.message = f"The view “{view.name}” is gone. Ctrl+Z takes it back."
+        return True
+
+    # Read the saved views again. When the one in use was changed as it is saved, the window follows.
+    def _read_views(self) -> None:
+        before, self.views = self.views, views_around(self.folder)
+        self._views_stamps = views_stamps(self.folder)
+        now = self.own_view
+        if now is not None and now == before.get(now.key) and now != self.views.get(now.key):
+            # One that is gone goes on without its name, so that nothing jumps on the screen.
+            self.own_view = self.scene.view = self.views.get(now.key) or replace(now, name="", folder=None)
+            self._read_facts()
+            self._choose_only_visible()
+
+    # Notice when another window saves a view.
+    def _watch_views(self) -> bool:
+        if views_stamps(self.folder) == self._views_stamps:
+            return False
+        self._read_views()
+        return True
+
+    # Count the things that the view leaves out.
+    def left_out(self) -> int:
+        fits, inside = self.scene.in_view(), self.scene.in_focus()
+        if fits is None:
+            return 0
+        things = [card.placement_id for card in self.scene.cards if card.ends is None and not card.hidden]
+        return sum(name not in fits and (inside is None or name in inside) for name in things)
+
     # ---- rows ----
 
     # Say whether this window shows a list or a table.
@@ -211,9 +285,12 @@ class CanvasSession:
     def in_rows(self) -> bool:
         return self.perspective in ROWS
 
-    # Ask the disk for sizes and dates while the table shows them. Say whether anything is new.
+    # Ask the disk for sizes and dates while rows show them or are sorted by them. Say whether anything is new.
     def _read_facts(self) -> bool:
-        if self.perspective != "table":
+        asked = {key for key, _title, _share in columns_of(self.perspective, self.own_view)} if self.in_rows else set()
+        if self.perspective == "table":
+            asked.add(self.sorting[0])
+        if not asked & {"size", "changed"}:
             return False
         facts = {}
         for card in self.scene.cards:
@@ -241,7 +318,7 @@ class CanvasSession:
     def settle(self, width: float, height: float) -> None:
         self.view = (width, height)
         if self.in_rows:
-            lowest = height - HEADER_H - len(self.scene.layout()) * ROW_H
+            lowest = height - HEADER_H - len(self.scene.layout()) * row_height(self.scene)
             self.camera.pan_y = max(min(0.0, lowest), min(0.0, self.camera.pan_y))
             self.camera.pan_x, self.camera.zoom = 0.0, 1.0
 
@@ -253,6 +330,7 @@ class CanvasSession:
     # Sort the table by a column, or turn it round when it is sorted by that one already.
     def sort_by(self, column: str) -> None:
         self.sorting = self.scene.sorting = (column, self.sorting == (column, False))
+        self._read_facts()
 
     # Choose the row that is this many rows further down.
     def step(self, by: int) -> None:
@@ -277,7 +355,7 @@ class CanvasSession:
         for placed in self.scene.layout():
             if placed.card.placement_id == placement_id:
                 self.camera.pan_y = max(self.camera.pan_y, HEADER_H - placed.y)
-                self.camera.pan_y = min(self.camera.pan_y, max(HEADER_H, self.view[1] - ROW_H) - placed.y)
+                self.camera.pan_y = min(self.camera.pan_y, max(HEADER_H, self.view[1] - placed.h) - placed.y)
                 self.settle(*self.view)
 
     # Find a free place on the canvas below everything, for a card that is made where places are not shown.
@@ -311,7 +389,13 @@ class CanvasSession:
     def run(self, command: Command) -> CommandResult:
         if command.scope == CommandScope.FILESYSTEM:
             return self._change_file(command)
-        return self._after(self.dispatcher.dispatch(command))
+        there = {card.placement_id for card in self.scene.cards} if self.own_view is not None else set()
+        result = self._after(self.dispatcher.dispatch(command))
+        if result.ok and self.own_view is not None:
+            fits = self.scene.in_view()
+            if fits is not None and any(card.placement_id not in there | fits for card in self.scene.cards):
+                self.message = "It is made, but this view does not show it. Press V and choose Everything to see it."
+        return result
 
     # Run a command that changes a real file, save at once, and say what happened.
     def _change_file(self, command: Command) -> CommandResult:
@@ -396,6 +480,7 @@ class CanvasSession:
             # The library that changed may be that of this very canvas.
             self._watch_own_canvas()
             self._read_above()
+            self._read_views()
             self._looks.clear()
 
     # Read again which relations are written in the folders above, and which kinds hold here.
@@ -442,7 +527,7 @@ class CanvasSession:
             return any(news)
         started = time.perf_counter()
         # Each part must run, so no shortcut between them.
-        news += [self._watch_folder(), self._watch_others(), self._watch_above(), self._read_facts()]
+        news += [self._watch_folder(), self._watch_others(), self._watch_above(), self._watch_views(), self._read_facts()]
         self._next_look = self.clock() + max(WATCH_EVERY, WATCH_REST * (time.perf_counter() - started))
         return any(news)
 
@@ -604,6 +689,7 @@ class CanvasSession:
         from workspace_shell_dpg.note_editor import NoteEditor, note_place
 
         select_only(self.scene, card.placement_id)
+        self.scene.writing_on = card.placement_id
         self.writing = NoteEditor(card, self.folder, clip, read_draft(self.folder, note_place(self.folder, card.placement_id)))
         return self.writing
 
@@ -622,7 +708,7 @@ class CanvasSession:
 
     # End the writing and save. Say whether it worked.
     def finish_note(self, editor: NoteEditor) -> bool:
-        self.writing = None
+        self.writing = self.scene.writing_on = None
         return self.save_note(editor)
 
     # Keep a draft of a note now and then.
@@ -1284,6 +1370,10 @@ class CanvasSession:
             self.message = f"It is not in this group. Click “{self.trail[0].label}” at the top for the whole canvas."
             return
         if placement_id not in {placed.card.placement_id for placed in self.scene.layout()}:
+            fits = self.scene.in_view()
+            if fits is not None and placement_id not in fits:
+                self.message = "This view does not show it. Press V and choose Everything."
+                return
             if self.perspective == "graph":
                 self.message = "It is not in the graph: it has no relation here, or something it joins is hidden. C shows the canvas."
                 return
@@ -1505,7 +1595,9 @@ class CanvasSession:
         if not wanted:
             self.message = "Type a name for the new file"
             return False
-        document = export_document(self.folder, self.scene)
+        # A view leaves nothing out of the file.
+        with self.scene.seen_as(self.perspective, self.scene.focus):
+            document = export_document(self.folder, self.scene)
         reason = write_new_file(self.folder / Path(wanted).expanduser(), document)
         if reason is not None:
             self.message = reason

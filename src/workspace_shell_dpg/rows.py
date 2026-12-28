@@ -6,13 +6,16 @@ import re
 import time
 from collections import Counter
 from dataclasses import replace
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from workspace_shell_dpg.note_lines import plain_words
 from workspace_shell_dpg.properties import format_human_size
 from workspace_shell_dpg.relations import name_of_end, short_name
 from workspace_shell_dpg.values import filled
 from workspace_shell_dpg.scene import Placed, Scene, SceneCard, gone_in, portal_target_path
+
+if TYPE_CHECKING:
+    from workspace_shell_dpg.saved_views import SavedView
 
 # The perspectives that are made of rows.
 ROWS = ("list", "table")
@@ -41,13 +44,29 @@ COLUMNS = {
 _KINDS = ("group", "portal", "folder", "file", "command", "note")
 
 
+# Say which columns are shown, as (key, title, share of the width). The name is always the first one.
+def columns_of(perspective: str, view: SavedView | None = None) -> list[tuple[str, str, float]]:
+    chosen = [column for column in COLUMNS["table"] if view is not None and column[0] in view.columns and column[0] != "name"]
+    if not chosen:
+        only_name = view is not None and view.columns == ("name",)
+        return [("name", "Name", 1.0)] if only_name else list(COLUMNS[perspective])
+    # Fewer columns share the whole width.
+    whole = sum(share for _key, _title, share in (COLUMNS["table"][0], *chosen))
+    return [(key, title, share / whole) for key, title, share in (COLUMNS["table"][0], *chosen)]
+
+
 # Say where the columns are for a window of this width, as (key, title, left, width).
-def spans(perspective: str, width: float) -> list[tuple[str, str, float, float]]:
+def spans(perspective: str, width: float, view: SavedView | None = None) -> list[tuple[str, str, float, float]]:
     found, left = [], 0.0
-    for key, title, share in COLUMNS[perspective]:
+    for key, title, share in columns_of(perspective, view):
         found.append((key, title, left, share * width))
         left += share * width
     return found
+
+
+# Say how high a row is. Bigger letters need higher rows.
+def row_height(scene: Scene) -> float:
+    return ROW_H * (scene.view.letters if scene.view is not None else 1.0)
 
 
 # Make numbers inside names count as numbers, and capital letters like small ones.
@@ -164,9 +183,9 @@ def _outline(cards: list[SceneCard], known: dict[str, SceneCard]) -> list[tuple[
 
 # Lay the rows out below the titles.
 def row_layout(scene: Scene) -> list[Placed]:
-    found = []
+    found, high = [], row_height(scene)
     for number, (card, _depth) in enumerate(order(scene)):
         # A group is an ordinary row and not a frame around others.
         shown = replace(card, collapsed=True) if card.members is not None else card
-        found.append(Placed(shown, 0.0, HEADER_H + number * ROW_H, ROW_W, ROW_H))
+        found.append(Placed(shown, 0.0, HEADER_H + number * high, ROW_W, high))
     return found
