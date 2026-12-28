@@ -227,6 +227,19 @@ def test_undo_skips_arrivals(plug):
     assert plug.scene.find_card("mine") is not None and len(cards(plug)) == 2
 
 
+# Redo of a removal also holds for relations and groups that got to know the card since.
+def test_redo_after_new_arrivals(plug):
+    send(plug, "a\tx\tb", "c")
+    a = cards(plug)["a"].placement_id
+    plug.run(remove_command([a]))
+    plug.undo()
+    send(plug, "a\tx\tb", "c", "a\ty\tc", "a\tz\tb\tc")
+    plug.redo()
+    ids = {one.placement_id for one in plug.scene.cards}
+    assert a not in ids and all(ids.issuperset(one.ends or ()) and ids.issuperset(one.members or ()) for one in plug.scene.cards)
+    assert said(plug) == ["b z c"]
+
+
 # A flow without end changes the canvas while it runs, but not for every line.
 def test_an_endless_flow(plug):
     plug.run(set_note_text_command("c", "i=0; while [ $i -lt 60000 ]; do i=$((i+1)); echo n$((i%7)); done; sleep 60"))

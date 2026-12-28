@@ -247,7 +247,11 @@ class SceneState:
         # Files may have come or gone since: newcomers stay, and what left is not missed.
         order = [name for name in change.order[side] if name in wanted]
         order += [name for name in wanted if name not in known]
+        before = {card.placement_id for card in self.scene.cards}
         self._become(wanted, tuple(order))
+        # Relations and groups that came after this step may still name what it takes away.
+        self._leave_groups(before - wanted.keys())
+        self._leave_relations(before)
         make_groups_sound(self.scene)
         # Remembered cards may hold old words of a linked note.
         if self.folder is not None:
