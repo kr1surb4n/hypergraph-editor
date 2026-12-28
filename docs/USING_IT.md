@@ -338,6 +338,19 @@ Press **L** for a list, **T** for a table, **C** for the canvas. These are the s
 - Double-click a group to see only what is in it.
 - Moving, sizes, levels and folding belong to the canvas. A new note gets a free place below your cards there.
 
+## Your own views
+
+A view says what a window shows and how. Press **V**, or *Views* in the bar.
+
+- *New view of what is shown…* begins with what you see now. *Save* keeps it, *Try* only shows it.
+- **Names:** patterns with commas, such as `*.py, plan`. Without `*` or `?` a part of the name is enough. Notes and commands are searched in all their words.
+- **Relations:** the same for the words on them. In the graph only things with such a relation are left.
+- **Columns** and **letters** are for the list and the table.
+- A click on a view in the list uses it, *Everything* leaves it. The line at the bottom says how many things are left out.
+- Nothing on the canvas changes, and other windows do not notice.
+- A new view can be used in every folder. Without the tick it belongs to this folder and the ones below.
+- Right-click a folder → *Open with a view…* for a new window. In a terminal: `--view NAME`.
+
 ## Exchange with other programs
 
 Right-click an empty place → *Export to HIF…* or *Import from HIF…*. [HIF](https://github.com/HIF-org/HIF-standard) is a common format of hypergraph programs.

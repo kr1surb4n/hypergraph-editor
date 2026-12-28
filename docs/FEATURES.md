@@ -116,6 +116,7 @@
 | ✅ | The relations as a graph that arranges itself | – | G |
 | ✅ | A relation that points at another relation | – | |
 | ✅ | Relations from parent folders also show below | code | paler, changed only where written |
+| ✅ | Your own views: form, kinds, names, relations, columns, colours; for any folder | – | V |
 | ✅ | Your own kinds of arrows: line, head, colour, roles, a filter | – | a kind belongs to its word |
 | ✅ | Relations between things on two canvases, also from window to window | – | each canvas shows its half as a tag; no pipes yet |
 | ✅ | Exchange with other hypergraph programs (HIF) | – | edges with one node are left out |
