@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import queue
 import re
 import shlex
 import shutil
@@ -16,6 +17,8 @@ from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import BinaryIO, Callable, ContextManager, Hashable
+
+import hypergraph_library
 
 # Keep at most this many bytes of what a script says; older ones are dropped.
 MOST_OUTPUT = 65536
@@ -90,6 +93,8 @@ class Job:
     source: bytes | Path | None = None
     # Whether all it says is wanted, not only the latest of it.
     collects: bool = False
+    # What the window sends to its readers instead of what it says, to begin with. None means that they get what it says.
+    own_words: bytes | None = None
 
 
 class Inlet:
@@ -160,6 +165,8 @@ class Run:
     # Whether all it says is kept until somebody takes it, and what waits.
     collects: bool = False
     _arrived: bytearray = field(default_factory=bytearray)
+    # What the window sends to the readers instead of what this says. None at the end means that no more will come.
+    _own: queue.SimpleQueue | None = None
     # What was handed to the readers: how many line breaks, and the latest of it.
     _breaks: int = 0
     _passed: bytearray = field(default_factory=bytearray)
@@ -320,9 +327,18 @@ class Run:
             heard = True
         return heard
 
+    # Send whole lines to the readers of a card that says nothing by itself.
+    def say(self, data: bytes) -> None:
+        if self._own is not None and data:
+            self._own.put(data)
+
     # Start to pass on what it says to its readers. Errors stay here.
     def carry_to(self, inlets: list[Inlet], whole_lines: bool) -> None:
-        for work, args in ((self._carry, (inlets, whole_lines)), (self._note_errors, ())):
+        works = [(self._carry, (inlets, whole_lines)), (self._note_errors, ())]
+        if self._own is not None:
+            # What it says ends here, and the readers get the words of the window.
+            works = [(self._carry, ([], False)), (self._carry_own, (inlets,)), (self._note_errors, ())]
+        for work, args in works:
             self._carriers.append(threading.Thread(target=work, args=args, daemon=True))
             self._carriers[-1].start()
 
@@ -330,6 +346,15 @@ class Run:
     @property
     def carrying(self) -> bool:
         return any(thread.is_alive() for thread in self._carriers)
+
+    # Pass on what the window sends, until what feeds this card has ended. Runs in a thread of its own.
+    def _carry_own(self, inlets: list[Inlet]) -> None:
+        while (piece := self._own.get()) is not None:
+            for inlet in inlets:
+                inlet.give(piece)
+            self._pass(piece)
+        for inlet in inlets:
+            inlet.one_ended()
 
     # Pass on everything until it ends or nobody reads any more. Runs in a thread of its own.
     def _carry(self, inlets: list[Inlet], whole_lines: bool) -> None:
@@ -341,6 +366,8 @@ class Run:
                 # When the window is slower than the sender, the sender waits, or the memory would fill up.
                 while len(self._arrived) > MOST_WAITING and self.stopping is None:
                     time.sleep(0.005)
+                if self._own is not None:
+                    continue
                 if whole_lines:
                     # Keep an unfinished line back, but not one that never ends.
                     ready, line_break, rest = (rest + piece).rpartition(b"\n")
@@ -353,6 +380,8 @@ class Run:
                     break
                 self._pass(piece)
             # Closing our end tells a sender without readers to stop, as in Unix.
+        if self._own is not None:
+            self._own.put(None)
         for inlet in inlets:
             if rest and not self.cut:
                 inlet.give(rest)
@@ -387,10 +416,16 @@ def _open_source(source: bytes | Path | None) -> ContextManager[BinaryIO | None]
     return handle
 
 
+# Let every program find the command "hypergraph", after everything that was installed.
+def _library_command() -> dict[str, str]:
+    place = Path(hypergraph_library.__file__).parent / "bin"
+    return {"PATH": f"{os.environ.get('PATH') or os.defpath}{os.pathsep}{place}", "HYPERGRAPH_PYTHON": sys.executable}
+
+
 # Start one program. One that sends says its errors apart, so that they are not passed on.
 def _start(job: Job, fed: bool, sends: bool) -> Run:
     # Python says things at once instead of collecting them first.
-    environment = {**os.environ, "PYTHONUNBUFFERED": "1", **job.values}
+    environment = {**os.environ, "PYTHONUNBUFFERED": "1", **_library_command(), **job.values}
     with _open_source(None if fed else job.source) as source:
         process = subprocess.Popen(
             _at_once(job.command),
@@ -408,7 +443,11 @@ def _start(job: Job, fed: bool, sends: bool) -> Run:
     # A program that does not listen must not hold up the window.
     if process.stdin is not None and not fed:
         os.set_blocking(process.stdin.fileno(), False)
-    return Run(process, time.strftime("%H:%M:%S"), fed=fed, collects=job.collects)
+    run = Run(process, time.strftime("%H:%M:%S"), fed=fed, collects=job.collects)
+    if sends and job.own_words is not None:
+        run._own = queue.SimpleQueue()
+        run.say(job.own_words)
+    return run
 
 
 class Runner:

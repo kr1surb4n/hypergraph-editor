@@ -63,7 +63,7 @@ from workspace_shell_dpg.kind_dialog_dpg import ask_kind
 from workspace_shell_dpg.relations import short_name
 from workspace_shell_dpg.saved_views import SavedView, views_around
 from workspace_shell_dpg.saved_views import describe as describe_view
-from workspace_shell_dpg.scene import Scene, SceneCard, has_arrived, portal_target_display_text, portal_target_path
+from workspace_shell_dpg.scene import Scene, SceneCard, portal_target_display_text, portal_target_path
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.scene_state import ARRIVED_REASON
 from workspace_shell_dpg.sources import READ_ONLY_REASON, may_edit_source
@@ -515,7 +515,7 @@ class ShellWindow:
             self.ask_name(request.card)
         elif request.kind == "card_menu" and request.card.ends is not None:
             ends = [(name, short_name(session.scene.card_by_id(name))) for name in request.card.ends]
-            menu = build_relation_menu(request.card, ends, session.script_state(request.card), session.connected_count(request.card))
+            menu = build_relation_menu(request.card, ends, session.script_state(request.card), session.connected_count(request.card), session.is_fixed(request.card))
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card))
         elif request.kind == "canvas_menu":
             hidden = [
@@ -551,6 +551,7 @@ class ShellWindow:
                 gone=session.gone_things(request.card) if request.card.members is not None else None,
                 waiting=session.waiting_name(),
                 views=bool(session.views),
+                fixed=session.is_fixed(request.card),
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 
@@ -582,6 +583,7 @@ class ShellWindow:
             "ask_trash_file": lambda: self.ask_trash_file(card),
             "run_script": lambda: self.session.run_script(card),
             "ask_command": lambda: self.ask_command(None, (command.payload["x"], command.payload["y"])),
+            "show_library": lambda: self.show_library(card),
             "ask_monitor": lambda: self.ask_monitor((command.payload["x"], command.payload["y"])),
             "edit_command": lambda: self.ask_command(card),
             "send_line": lambda: self.ask_line(card),
@@ -696,7 +698,7 @@ class ShellWindow:
         if card.proxy is not None and not may_edit_source(card):
             self.session.message = READ_ONLY_REASON
             return
-        if has_arrived(card):
+        if self.session.is_fixed(card):
             self.session.message = ARRIVED_REASON
             return
 
@@ -908,6 +910,13 @@ class ShellWindow:
             problem_with=lambda text: None if text.strip() else "Type a command, for example: df -h",
         )
 
+    # Show the relations of the folder behind a card, beside that card.
+    def show_library(self, card: SceneCard) -> None:
+        folder = self.session.folder_for_window(card)
+        if folder is not None:
+            left, top, wide, _high = self.session.scene.bounds(card.placement_id)
+            self.session.show_library(folder, (left + wide + 40.0, top))
+
     # Ask which monitor to put on the canvas. It runs at once.
     def ask_monitor(self, place: tuple[float, float]) -> None:
 
@@ -1114,7 +1123,7 @@ class ShellWindow:
         if card.written_in is not None and card.across is None:
             self.session.message = f"This relation was written in “{Path(card.written_in).name}”. Go there to change it."
             return
-        if has_arrived(card):
+        if self.session.is_fixed(card):
             self.session.message = ARRIVED_REASON
             return
         self.dialogs.ask_text(

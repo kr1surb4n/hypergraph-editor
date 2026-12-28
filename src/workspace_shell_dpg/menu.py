@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shlex
 import uuid
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -16,6 +17,7 @@ from workspace_core.representations import (
     set_representation_command,
 )
 from workspace_shell_dpg.portal_projection import is_portal_projection_open
+from workspace_shell_dpg.sending import changes_in
 from workspace_shell_dpg.scene import ARRIVED, CANVAS_LINK, METER_LOOKS, PLUG, has_arrived, is_canvas_link
 from workspace_shell_dpg.sources import READ_ONLY, READ_WRITE, may_edit_source
 
@@ -330,6 +332,21 @@ def make_own_command(placement_ids: list[str]) -> Command:
     return _view_command("make_own", placement_ids=list(placement_ids))
 
 
+# Give up the changes that a program did not take over.
+def forget_changes_command(group_id: str) -> Command:
+    return _view_command("forget_changes", placement_id=group_id)
+
+
+# Show the relations of a folder here, live and open for changes. The path is seen from the folder of this canvas.
+def show_library_command(path: str, name: str, x: float, y: float) -> Command:
+    # A name that begins with a dash would be taken for an option.
+    words = shlex.quote(f"./{path}" if path.startswith("-") else path)
+    watch = add_command_command(0, 0, f"hypergraph watch {words}").payload | {"label": f"Relations of {name}"}
+    change = add_command_command(0, 0, f"hypergraph change {words}").payload | {"label": f"Changes to {name}"}
+    group = {"group_id": f"group:{uuid.uuid4().hex}", "relation_id": f"relation:{uuid.uuid4().hex}"}
+    return _view_command("show_library", x=float(x), y=float(y), label=name, watch=watch, change=change, group=group, back=f"relation:{uuid.uuid4().hex}")
+
+
 # Build the entry that takes away what programs do not speak of any more, when there is any.
 def _gone_items(gone: list[str] | None) -> list[MenuItem]:
     return [_entry("remove_gone", f"Remove what is gone ({len(gone)})", lambda: remove_command(gone))] if gone else []
@@ -630,6 +647,11 @@ def _new_window_item(placement_id: str) -> MenuItem:
     return _entry("open_window", "Open in new window", lambda: _request("open_window", placement_id=placement_id))
 
 
+# Build the entry that shows what the library of a folder says.
+def _show_library_item(placement_id: str) -> MenuItem:
+    return _entry("show_library", "Show its relations here, live", lambda: _request("show_library", placement_id=placement_id))
+
+
 # Build the entries that fit the kind of the target card.
 def _kind_items(card: Any, placement_id: str) -> list[MenuItem]:
     kind = getattr(card, "kind", None)
@@ -638,6 +660,7 @@ def _kind_items(card: Any, placement_id: str) -> list[MenuItem]:
         items.append(_entry("enter_card", "Enter", lambda: _request("enter_card", placement_id=placement_id)))
         items.append(_new_window_item(placement_id))
         items.append(_entry("open_as_portal", "Open as portal", lambda: _portal_beside_command(card)))
+        items.append(_show_library_item(placement_id))
     if kind == "group":
         items.append(_entry("enter_card", "Enter", lambda: _request("enter_card", placement_id=placement_id)))
         items.append(_new_window_item(placement_id))
@@ -856,7 +879,7 @@ def _representation_action_items(spec: RepresentationSpec, target: Any) -> tuple
 
 # Build the menu of a relation. The ends are given as (id, name), because the relation knows only their ids.
 # For a pipe the state of its flow is given too, and how many cards are in it.
-def build_relation_menu(card: Any, ends: list[tuple[str, str]], flow: str | None = None, connected: int = 1) -> MenuModel:
+def build_relation_menu(card: Any, ends: list[tuple[str, str]], flow: str | None = None, connected: int = 1, fixed: bool = True) -> MenuModel:
     name = card.placement_id
 
     # Build the entry that follows the relation to one of its ends.
@@ -890,12 +913,13 @@ def build_relation_menu(card: Any, ends: list[tuple[str, str]], flow: str | None
             _entry("go_to_home", f"Go to {home}, where it was written", lambda: _request("go_to_home", placement_id=name))
         )
     else:
-        # What a program said cannot be changed before it is taken over.
+        # What a program said cannot be changed before it is taken over, unless the program hears of it.
         words = [
             _entry("rename", "Change the words…", lambda: _request("rename", placement_id=name)),
             _entry("turn", "Turn around", lambda: turn_relation_command(name)),
         ]
-        items += [_entry("make_own", "Make it my own", lambda: make_own_command([name]))] if has_arrived(card) else words
+        items += [_entry("make_own", "Make it my own", lambda: make_own_command([name]))] if has_arrived(card) else []
+        items += words if not has_arrived(card) or not fixed else []
         items += [
             _entry("hide", "Hide", lambda: hide_command([name])),
             _entry("remove", "Remove from canvas", lambda: remove_command([name])),
@@ -911,7 +935,7 @@ def build_relation_menu(card: Any, ends: list[tuple[str, str]], flow: str | None
 # Menu entries that belong to the canvas and do not work in the graph.
 _CANVAS_ENTRIES = {
     "level", "group", "ungroup", "collapse", "leave_group", "join_group", "real_copy",
-    "open_as_portal", "open_portal_projection", "close_portal_projection", "ask_make_folder", "catch_lines",
+    "open_as_portal", "open_portal_projection", "close_portal_projection", "ask_make_folder", "catch_lines", "show_library",
 }
 
 # The same for a list and a table, where groups can be made and taken apart.
@@ -938,6 +962,7 @@ def build_context_menu(
     editable: bool = False,
     waiting: str | None = None,
     views: bool = False,
+    fixed: bool | None = None,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -969,12 +994,13 @@ def build_context_menu(
     # Notes get an editor entry so an existing note can be reopened without an add flow.
     if placement_id is not None and _is_note_target(target):
         card = _target_object(target)
-        writable = (getattr(card, "proxy", None) is None or may_edit_source(card)) and not getattr(card, "extra", {}).get(ARRIVED)
+        writable = (getattr(card, "proxy", None) is None or may_edit_source(card)) and not (getattr(card, "extra", {}).get(ARRIVED) if fixed is None else fixed)
         action_items.append(_edit_note_item(placement_id, enabled=writable))
     # Portals get entries to enter, toggle projection, and choose or clear their destination.
     if placement_id is not None and _is_portal_target(target):
         action_items.append(_enter_portal_item(placement_id))
         action_items.append(_new_window_item(placement_id))
+        action_items.append(_show_library_item(placement_id))
         link = is_canvas_link(_target_object(target))
         # A link only leads somewhere; to look inside it has to be a portal again.
         if not link:
@@ -990,6 +1016,9 @@ def build_context_menu(
         if extra.get(ARRIVED) or extra.get(PLUG):
             words = "Make it my own" if extra.get(ARRIVED) else "Make all cards my own"
             action_items.append(_entry("make_own", words, lambda: make_own_command([placement_id])))
+        waits = len(changes_in(card)) if getattr(card, "members", None) is not None else 0
+        if waits:
+            action_items.append(_entry("forget_changes", f"Forget my changes ({waits})", lambda: forget_changes_command(placement_id)))
         action_items += _gone_items(gone)
         if getattr(card, "leads_to", None) is not None and not card.missing:
             action_items.append(_entry("follow_link", "Go to where it leads", lambda: _request("follow_link", placement_id=placement_id)))

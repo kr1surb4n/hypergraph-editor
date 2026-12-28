@@ -35,6 +35,7 @@ from workspace_shell_dpg.scene import (
 )
 from workspace_shell_dpg.persistence import SIDECAR_DIR
 from workspace_shell_dpg.saved_views import ViewStep, view_problem
+from workspace_shell_dpg.sending import arrived_id, changes_in, common_way, is_fixed, put_contents, remember
 from workspace_shell_dpg.two_files import FOLDED_H, FOLDED_W
 from workspace_shell_dpg.sharing import make_groups_sound, merge_members
 from workspace_shell_dpg.text_files import TextStep
@@ -65,7 +66,7 @@ PLUG_GAP = 140.0
 # What makes no sense in the graph: levels, sizes, groups, and new cards that would not be seen there.
 CANVAS_ONLY = {
     "resize_placement", "change_level", "group_placements", "leave_group", "join_group", "set_collapsed", "ungroup",
-    "set_portal_projection", "add_note", "add_portal", "add_link", "make_folder", "catch_lines",
+    "set_portal_projection", "add_note", "add_portal", "add_link", "make_folder", "catch_lines", "show_library",
 }
 
 # What makes no sense in a list or a table.
@@ -73,7 +74,7 @@ NOT_IN_ROWS = {"move_placement", "resize_placement", "size_letters", "change_lev
 
 
 # Why the words of some cards cannot be changed here.
-ARRIVED_REASON = "These words come from a program. Choose “Make it my own” first; then the program leaves this card alone."
+ARRIVED_REASON = "These words come from a program. Choose “Make it my own” first; then the program leaves this card alone. Or draw a pipe from its group to a command that takes changes."
 
 
 # Refuse a command with a reason a person can read.
@@ -545,7 +546,7 @@ class SceneState:
         note_text = "" if payload.get("note_text") is None else str(payload["note_text"])
         if card.proxy is not None:
             return self._edit_original(card, note_text)
-        if has_arrived(card):
+        if is_fixed(self.scene, card):
             return refuse(ARRIVED_REASON)
         card.note_text = note_text
         return True
@@ -616,7 +617,7 @@ class SceneState:
             return False
         if not label:
             return refuse("A name cannot be empty")
-        if has_arrived(card):
+        if is_fixed(self.scene, card):
             return refuse(ARRIVED_REASON)
         card.label = label
         if card.ends is not None:
@@ -717,6 +718,11 @@ class SceneState:
             representation_id="relation",
             ends=tuple(card.placement_id for card in cards),
         )
+        # Between cards of one program it is for that program too, when that can hear of it.
+        way = common_way(self.scene, cards, label)
+        if way is not None:
+            name = relation.placement_id
+            relation.placement_id, relation.extra = arrived_id(way, "edge", name), {ARRIVED: {"from": way, "name": name}}
         self.scene.cards.append(relation)
         relation.x, relation.y = self._room_for_word(relation)
         return True
@@ -807,7 +813,7 @@ class SceneState:
         card = self._target(payload, "relation")
         if card is None:
             return False
-        if has_arrived(card):
+        if is_fixed(self.scene, card):
             return refuse(ARRIVED_REASON)
         card.ends = (*card.ends[1:], card.ends[0])
         card.extra = without_directions(card.extra)
@@ -836,6 +842,35 @@ class SceneState:
         )
         ends = [card.placement_id, payload["group_id"]]
         return self._add_relation({"placement_id": payload["relation_id"], "ends": ends, "label": PIPE}) is True
+
+    # Give up what the user changed on the cards of a program and what the program did not take over.
+    def _forget_changes(self, payload: dict) -> bool | CommandResult:
+        group = self._target(payload, "group")
+        if group is None:
+            return False
+        changes = changes_in(group)
+        if not changes:
+            return refuse("Nothing waits here")
+        known = self.scene.index()
+        self._take_off({name for name, said in changes.items() if said is None})
+        for name, said in changes.items():
+            if said is not None and name in known:
+                put_contents(known[name], said)
+        remember(group, {})
+        return True
+
+    # Put a picture of the library of a folder here: a command that says it, a group for the cards, and one that takes changes.
+    def _show_library(self, payload: dict) -> bool | CommandResult:
+        # Small commands leave room for what matters.
+        watch_w, watch_h = 200.0, 100.0
+        x, y = self.scene.free_spot(payload["x"], payload["y"], watch_w + PLUG_GAP + PLUG_W, 2 * watch_h + 40.0)
+        watch, group, change = (payload[key] for key in ("watch", "group", "change"))
+        self._add_note({**watch, "x": x, "y": y, "w": watch_w, "h": watch_h})
+        self._add_note({**change, "x": x, "y": y + watch_h + 40.0, "w": watch_w, "h": watch_h})
+        if not self._catch_lines({"placement_id": watch["placement_id"], **group}):
+            return False
+        self.scene.card_by_id(group["group_id"]).label = payload["label"]
+        return self._add_relation({"placement_id": payload["back"], "ends": [group["group_id"], change["placement_id"]], "label": PIPE})
 
     # Take cards over from the program that made them. For a group this means all that is in it.
     def _make_own(self, payload: dict) -> bool | CommandResult:
@@ -1368,6 +1403,8 @@ class SceneState:
         "add_things": _add_things,
         "catch_lines": _catch_lines,
         "make_own": _make_own,
+        "forget_changes": _forget_changes,
+        "show_library": _show_library,
         "turn_relation": _turn_relation,
         "set_portal_target": _set_portal_target,
         "set_portal_projection": _set_portal_projection,

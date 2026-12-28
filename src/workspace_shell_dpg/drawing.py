@@ -43,6 +43,7 @@ from workspace_shell_dpg.runner import MOST_PAST, Run
 from workspace_shell_dpg.views import DRAWN
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.values import filled
+from workspace_shell_dpg.sending import changes_in
 from workspace_shell_dpg.text_layout import layout_lines, line_pitch, shorten, text_width
 
 if TYPE_CHECKING:
@@ -584,7 +585,9 @@ def _title(card: SceneCard) -> str:
         target = portal_target_path(card) or "no target"
         return f"→ {target}" if name == target else f"{name} → {target}"
     if card.kind == "group":
-        return f"{name} ({len(card.members or ())})"
+        waits = len(changes_in(card))
+        waiting = f" · {waits} {'change waits' if waits == 1 else 'changes wait'}" if waits else ""
+        return f"{name} ({len(card.members or ())}){waiting}"
     return name
 
 

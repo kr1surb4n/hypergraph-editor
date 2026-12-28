@@ -8,24 +8,21 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from hypergraph_library.lines import LONGEST, records_of
 from workspace_shell_dpg.hif import (
     KEPT,
     MOST_THINGS,
     Found,
-    check_record,
     export_document,
     note_from,
     place_below,
-    refuse_constant,
     relation_from,
 )
 from workspace_shell_dpg.runner import readable
 from workspace_shell_dpg.scene import ARRIVED, Scene, SceneCard, gone_in, has_arrived
+from workspace_shell_dpg.sending import Contents, arrived_id, changes_in, contents, remember
 
 __all__ = ["Arrivals", "Told", "gone_in", "has_arrived", "lines_of", "MOST_THINGS"]
-
-# A line longer than this is not understood.
-LONGEST = 1_000_000
 
 # Relations about relations about relations… deeper than this are left out.
 DEEPEST = 20
@@ -42,6 +39,8 @@ class Told:
     relations: int = 0
     gone: int = 0
     left_out: int = 0
+    # Changes of the user that somebody else has overtaken.
+    overtaken: int = 0
 
 
 @dataclass
@@ -56,6 +55,12 @@ class Arrivals:
     damaged: int = 0
     too_many: set = field(default_factory=set)
     _rest: bytes = b""
+    # Whether the program just said that this was everything.
+    _all_said: bool = False
+    # What the user changed and the program did not say yet, while lines are taken in, and what of it went out already.
+    _changes: dict[str, Contents | None] = field(default_factory=dict)
+    _sent: dict[str, Contents | None] = field(default_factory=dict)
+    _overtaken: int = 0
     # Relations that others join, so that a node with this name means the relation.
     _as_things: set = field(default_factory=set)
     # What was spoken of since the last look, and what was said to be gone.
@@ -68,7 +73,7 @@ class Arrivals:
     # Say whether anything was said since the last look.
     @property
     def waiting(self) -> bool:
-        return any((*self._news, *self._gone))
+        return self._all_said or any((*self._news, *self._gone))
 
     # Take in what a program said. The last line may still be unfinished.
     def feed(self, data: bytes, last: bool = False) -> None:
@@ -85,55 +90,18 @@ class Arrivals:
 
     # Read one line, or count it when it says nothing that can be understood.
     def _read(self, line: str) -> None:
-        # Half of a letter that needs two parts could not be saved.
-        line = line.encode("utf-8", errors="replace").decode()
-        if len(line) > LONGEST:
+        takers = {"nodes": self._thing, "edges": self._relation, "incidences": self._join}
+        try:
+            # Half of a letter that needs two parts could not be saved.
+            records = records_of(line.encode("utf-8", errors="replace").decode())
+        except (ValueError, RecursionError):
             self.damaged += 1
-        elif not line.startswith("{"):
-            self._read_plain(line)
-        else:
-            try:
-                document = json.loads(line, parse_constant=refuse_constant)
-                # The same for letters that were written as codes.
-                json.dumps(document, ensure_ascii=False).encode()
-                self._read_records(document)
-            except (ValueError, RecursionError):
-                self.damaged += 1
-
-    # Read a line without any marks: a thing, or a relation when there are at least three parts between tabs.
-    def _read_plain(self, line: str) -> None:
-        parts = [" ".join(part.split()) for part in line.split("\t")]
-        parts = [part for part in parts if part]
-        if len(parts) < 3:
-            self._thing({"node": " ".join(parts)})
             return
-        subject, word, *others = parts
-        name = "\t".join(parts)
-        self._relation({"edge": name, "attrs": {"name": word}})
-        for place, one in enumerate(dict.fromkeys((subject, *others))):
-            self._join({"edge": name, "node": one, "direction": "head" if place else "tail"})
-
-    # Read one record, or a whole document in one line.
-    def _read_records(self, record: dict[str, Any]) -> None:
-        if isinstance(record.get("incidences"), list):
-            groups = [record.get(section, []) for section in ("nodes", "edges", "incidences")]
-            if not all(isinstance(group, list) and all(isinstance(one, dict) for one in group) for group in groups):
-                raise ValueError("a damaged document")
-            found = [one for group in groups for one in group]
-        else:
-            found = [record]
-        reads = []
-        # Check all of them first, so that half a document is never taken in.
-        for one in found:
-            section, read = (
-                ("incidences", self._join) if "edge" in one and "node" in one
-                else ("nodes", self._thing) if "node" in one
-                else ("edges", self._relation)
-            )
-            check_record(section, one, "this line")
-            reads.append((read, one))
-        for read, one in reads:
-            read(one)
+        for section, one in records:
+            # Whatever follows "that was all" may be only the beginning of something new.
+            self._all_said = section == "all"
+            if not self._all_said:
+                takers[section](one)
 
     # Say whether there is room for something, and make its place.
     def _room(self, known: dict, name: str | int) -> bool:
@@ -184,7 +152,9 @@ class Arrivals:
             self._left.setdefault(edge, set()).add(node)
             self._news[1].add(edge)
         elif self._room(self.edges, edge) and self._room(self.nodes, node):
-            self.joins.setdefault(edge, {})[node] = record
+            # What is said last stands last, so that a repeated relation has the new order.
+            self.joins.setdefault(edge, {}).pop(node, None)
+            self.joins[edge][node] = record
             self._left.get(edge, set()).discard(node)
             self._news[0].add(node)
             self._news[1].add(edge)
@@ -195,7 +165,7 @@ class Arrivals:
 
     # Give the id of the card for a name. The same number can name a thing and a relation, and 1 is not "1".
     def _id(self, kind: str, name: str | int) -> str:
-        return f"{self.plug}:{kind}:{json.dumps(name, ensure_ascii=False)}"
+        return arrived_id(self.plug, kind, name)
 
     # Give the id of what a node stands for.
     def _node_id(self, name: str | int) -> str:
@@ -207,8 +177,12 @@ class Arrivals:
         return card
 
     # Bring the canvas up to date. At a good end, what was not spoken of is marked as gone.
-    def pour_into(self, scene: Scene, complete: bool = False) -> Told:
+    # What the user changed is kept until the program says the same. Without a way back ("sent" is None) nothing is kept.
+    def pour_into(self, scene: Scene, complete: bool = False, sent: dict[str, Contents | None] | None = None) -> Told:
         known = {card.placement_id: card for card in scene.cards}
+        waiting = changes_in(known.get(self.plug))
+        self._changes, self._sent, self._overtaken = dict(waiting) if sent is not None else {}, sent or {}, 0
+        complete = complete or self._all_said
         spoken_things, spoken_relations = self._news
         if complete:
             spoken_relations = spoken_relations | self.edges.keys()
@@ -220,6 +194,8 @@ class Arrivals:
                 continue
             fresh = self._mark(note_from(self._id("node", name), name, self.nodes[name] or {"node": name}, False), name)
             card = known.get(fresh.placement_id)
+            if self.nodes[name] is not None and not self._settle(fresh.placement_id, contents(fresh), card, complete):
+                continue
             if card is None:
                 notes.append(fresh)
             else:
@@ -233,14 +209,36 @@ class Arrivals:
             group = known.get(self.plug)
             if group is not None and group.members is not None and found.notes:
                 group.members = (*group.members, *(card.placement_id for card in found.notes))
-        self._news, self._gone = (set(), set()), (set(), set())
+        self._news, self._gone, self._all_said = (set(), set()), (set(), set()), False
+        settled = self._changes != waiting
+        if settled:
+            remember(scene.card_by_id(self.plug), self._changes)
         return Told(
-            changed=changed or relations_changed or gone or bool(found.notes or found.relations),
+            changed=changed or relations_changed or gone or settled or bool(found.notes or found.relations),
             things=len(self.nodes.keys() - self._as_things),
             relations=len(self.edges) - left_out,
             gone=sum(self._is_mine(card) and gone_in(card) for card in scene.cards),
             left_out=left_out,
+            overtaken=self._overtaken,
         )
+
+    # Say whether the word of the program counts for something, and not a change of the user that is still on its way.
+    def _settle(self, card_id: str, said: Contents, card: SceneCard | None, complete: bool) -> bool:
+        if card_id not in self._changes:
+            return True
+        before = self._changes[card_id]
+        if card is not None and said == contents(card):
+            # The program took the change over.
+            del self._changes[card_id]
+            return True
+        if card_id in self._sent and said != before and complete:
+            # After our change went out somebody else made another one.
+            del self._changes[card_id]
+            self._overtaken += 1
+            return True
+        if card_id not in self._sent and complete:
+            self._changes[card_id] = said
+        return False
 
     # List names in the order in which the program said them first.
     @staticmethod
@@ -275,7 +273,11 @@ class Arrivals:
         for name in self._in_order(self.edges, spoken):
             card_id = self._id("edge", name)
             joins, old = self.joins.get(name, {}), known.get(card_id)
+            if self.edges[name] is None and card_id in self._changes:
+                continue
             card = self._mark(relation_from(card_id, name, self.edges[name] or {"edge": name}, list(joins.values()), self._node_id), name)
+            if not self._settle(card_id, contents(card), old, complete):
+                continue
             if old is not None and old.ends is not None:
                 if self.edges[name] is None:
                     # Only its ends were spoken of, so its word stays.
@@ -307,16 +309,23 @@ class Arrivals:
                     found.relations.append(card)
             ready |= now.keys()
         shown = known.keys() | {card.placement_id for card in found.relations}
-        return sum(self._id("edge", name) not in shown for name in self.edges), changed
+        # What the user removed is not missed.
+        return sum(self._id("edge", name) not in shown and self._id("edge", name) not in self._changes for name in self.edges), changed
 
     # Mark what is gone. Say whether there was anything new.
     def _mark_gone(self, known: dict[str, SceneCard], complete: bool) -> bool:
-        gone = {self._id("node", name) for name in self._gone[0]} | {self._id("edge", name) for name in self._gone[1]}
+        gone = said = {self._id("node", name) for name in self._gone[0]} | {self._id("edge", name) for name in self._gone[1]}
         if complete:
             here = {self._id("node", name) for name in self.nodes.keys() - self._as_things}
             # A relation with fewer than two ends is none any more.
             here |= {self._id("edge", name) for name in self.edges if len(self.joins.get(name, ())) > 1}
-            gone |= {name for name, card in known.items() if self._is_mine(card)} - here
+            gone = said | ({name for name, card in known.items() if self._is_mine(card)} | self._changes.keys()) - here
+        for name in gone & self._changes.keys():
+            # What the user just made cannot be known yet, unless the program says by name that it is gone.
+            if name in known and self._changes[name] is None and name not in said:
+                gone = gone - {name}
+            else:
+                del self._changes[name]
         changed = False
         for name in gone & known.keys():
             card = known[name]

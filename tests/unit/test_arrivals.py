@@ -342,7 +342,7 @@ def test_a_portal_that_does_not_work(session, add_portal, path, words):
     assert not session.run_script(session.scene.card_by_id("c")) and words in session.message
 
 
-# A group sends what it holds, and another group understands it. In the middle of a flow it passes lines on.
+# A group sends what it holds, and another group understands it. In the middle of a flow it keeps what arrives and sends only what the user changes.
 def test_a_group_as_a_sender(plug):
     send(plug, {"node": 7, "attrs": {"name": "Seven", "text": "words", "color": "red"}}, {"edge": 7, "attrs": {"name": "x"}},
          {"edge": 7, "node": 7, "direction": "tail"}, {"edge": 7, "node": "b", "direction": "head"})
@@ -356,7 +356,7 @@ def test_a_group_as_a_sender(plug):
     assert {"edge": 7, "node": 7, "direction": "tail"} in lines
     plug.run(relate_command(["c", "g"], "|"))
     send(plug, "through")
-    assert (plug.folder / "got").read_text() == "through\n" and "through" in cards(plug)
+    assert (plug.folder / "got").read_text() == "" and "through" in cards(plug)
 
 
 # Leaving the canvas or removing the group ends the flow without trouble.

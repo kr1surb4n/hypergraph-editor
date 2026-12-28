@@ -18,6 +18,7 @@ mouse, keys ── adapter_dpg ── interaction ── command ── session 
 | `drawing.py`, `text_layout.py` | what to draw, as plain data |
 | `menu.py` | menus and command builders |
 | `persistence.py`, `folder_scene.py` | the save files, and matching them with the folder |
+| `sending.py` | what the user changed on cards of a program, and the lines that say it |
 | `saved_views.py`, `view_dialog_dpg.py` | your own views: what fits them, where they are kept (`.canvas/views.json`), and the dialog |
 | `fields_dpg.py` | the parts that both dialogs are made of |
 | `kinds.py`, `kind_dialog_dpg.py` | kinds of arrows: which hold here, how they are changed, and the dialog for it |

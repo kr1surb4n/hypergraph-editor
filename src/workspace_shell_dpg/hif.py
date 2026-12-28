@@ -10,6 +10,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
 
+from hypergraph_library.lines import NAMES, check_record, refuse_constant
 from workspace_shell_dpg.graph import arrange
 from workspace_shell_dpg.persistence import SIDECAR_DIR
 from workspace_shell_dpg.relations import name_of_end, relation_size, short_name, shown_words
@@ -134,11 +135,6 @@ class Found:
     mentioned: int = 0
 
 
-# Refuse NaN and infinity, which are no weights.
-def refuse_constant(name: str) -> float:
-    raise ValueError(f"{name} is not a number")
-
-
 # Read the text of a file into a document of the format, or say what is wrong with it.
 def read_text(path: Path) -> dict[str, Any]:
     try:
@@ -157,35 +153,16 @@ def read_text(path: Path) -> dict[str, Any]:
     return document
 
 
-# The names that a record of each section must have.
-_NAMES = {"nodes": ("node",), "edges": ("edge",), "incidences": ("edge", "node")}
-
-
 # Check everything that is used later, so that a damaged file changes nothing.
 def _check(document: Any) -> None:
     if not isinstance(document, dict) or not isinstance(document.get("incidences"), list):
         raise ValueError("it has no list of incidences")
-    for section in _NAMES:
+    for section in NAMES:
         records = document.get(section, [])
         if not isinstance(records, list):
             raise ValueError(f"its {section} are no list")
         for number, record in enumerate(records, 1):
             check_record(section, record, f"number {number} of its {section}")
-
-
-# Check one record. The words say where it stands.
-def check_record(section: str, record: Any, where: str) -> None:
-    if not isinstance(record, dict):
-        raise ValueError(f"{where} is damaged")
-    if any(isinstance(record.get(name), bool) or not isinstance(record.get(name), (str, int)) for name in _NAMES[section]):
-        raise ValueError(f"{where} has no usable name")
-    weight = record.get("weight", 1)
-    if isinstance(weight, bool) or not isinstance(weight, (int, float)) or not math.isfinite(weight):
-        raise ValueError(f"{where} has a weight that is no number")
-    if not isinstance(record.get("attrs", {}), dict):
-        raise ValueError(f"{where} has damaged attributes")
-    if section == "incidences" and record.get("direction") not in (None, "head", "tail"):
-        raise ValueError(f"{where} has an unknown direction")
 
 
 # Find the name a person would use for something in a file.

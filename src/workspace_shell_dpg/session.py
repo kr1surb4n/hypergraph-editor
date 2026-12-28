@@ -25,7 +25,7 @@ from workspace_shell_dpg.hittest import select_many, select_only
 from workspace_shell_dpg.materialize import real_files
 from workspace_shell_dpg.arrivals import Arrivals, Told, lines_of
 from workspace_shell_dpg.kinds import dress, kinds_around, place_name
-from workspace_shell_dpg.menu import add_command_command, add_link_command, add_note_command, add_things_command, relate_across_command, relate_command, repeat_command, set_kind_command, set_view_command, set_note_text_command, set_part_command, write_text_command
+from workspace_shell_dpg.menu import add_command_command, add_link_command, add_note_command, add_things_command, relate_across_command, relate_command, repeat_command, set_kind_command, set_view_command, set_note_text_command, show_library_command, set_part_command, write_text_command
 from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, filter_of, flow_of, is_pipe, is_pipe_word, pipe_words, pipes_of
 from workspace_shell_dpg.meters import Value, values_in
 from workspace_shell_dpg.monitors import Monitor
@@ -49,6 +49,7 @@ from workspace_shell_dpg.saved_views import SavedView, view_problem, views_aroun
 from workspace_shell_dpg.runner import MOST_PAST, Job, Run, Runner, command_line, command_of
 from workspace_shell_dpg.scene import ARRIVED, PLUG, RUN_LOOKS, Scene, SceneCard, gone_in, part_wanted
 from workspace_shell_dpg.scene_state import SceneState
+from workspace_shell_dpg.sending import is_fixed, lines_out, look, note_changes
 from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, refresh_links, source_folder, text_to_copy
 from workspace_shell_dpg.text_files import NotText, TextFile, digest, looks_like_text, open_text, read_draft, remove_draft, text_step, write_draft
@@ -120,6 +121,8 @@ class _Plug:
     run: Run
     arrivals: Arrivals
     canvas: CanvasSession
+    # What of the user's changes went out already, or None when there is no way out.
+    sent: dict | None = None
     # When the canvas may be changed again.
     next_look: float = 0.0
 
@@ -390,7 +393,7 @@ class CanvasSession:
         if command.scope == CommandScope.FILESYSTEM:
             return self._change_file(command)
         there = {card.placement_id for card in self.scene.cards} if self.own_view is not None else set()
-        result = self._after(self.dispatcher.dispatch(command))
+        result = self._after(self._step(lambda: self.dispatcher.dispatch(command)))
         if result.ok and self.own_view is not None:
             fits = self.scene.in_view()
             if fits is not None and any(card.placement_id not in there | fits for card in self.scene.cards):
@@ -430,13 +433,21 @@ class CanvasSession:
             self.scene.unlocked.discard(card.placement_id)
             self.message = f"“{card.label}” is locked"
 
+    # Take a step, and note what it changed on cards whose program wants to hear of it.
+    def _step(self, take: Callable[[], CommandResult]) -> CommandResult:
+        before = look(self.scene)
+        result = take()
+        if result.ok:
+            note_changes(before, self.scene, {name: plug.sent for name, plug in self._plugs.items() if plug.sent is not None})
+        return result
+
     # Take back the last step.
     def undo(self) -> CommandResult:
-        return self._after_replay(self.dispatcher.undo())
+        return self._after_replay(self._step(self.dispatcher.undo))
 
     # Bring back the last undone step.
     def redo(self) -> CommandResult:
-        return self._after_replay(self.dispatcher.redo())
+        return self._after_replay(self._step(self.dispatcher.redo))
 
     # An old step may remember a card whose file is gone by now, so compare with the disk.
     def _after_replay(self, result: CommandResult) -> CommandResult:
@@ -841,6 +852,19 @@ class CanvasSession:
         self.run_script(card)
         return card
 
+    # Show the relations of a folder here and keep them up to date; what is changed on them goes back. Say whether that worked.
+    def show_library(self, folder: Path, place: tuple[float, float]) -> bool:
+        path = os.path.relpath(folder, self.folder)
+        command = show_library_command(path, folder.name or str(folder), *place)
+        if not self.run(command).ok:
+            return False
+        # As with a monitor, whoever asks for it wants to see something.
+        return self.run_script(self.scene.card_by_id(command.payload["watch"]["placement_id"]))
+
+    # Say whether the words of a card belong to a program that does not hear of changes.
+    def is_fixed(self, card: SceneCard) -> bool:
+        return is_fixed(self.scene, card)
+
     # Give a title and the latest lines of what a card said or what passed through a pipe, or None when it never ran.
     def what_was_said(self, card: SceneCard) -> tuple[str, list[str]] | None:
         run = self.passing(card, self.folder) if is_pipe(card) else self.output_of(card)
@@ -924,6 +948,9 @@ class CanvasSession:
         if len({job.key for job in jobs}) < len(jobs):
             self.message = "The same file takes part twice. Remove one of its cards from the pipes."
             return ()
+        # A group that is fed sends what the user changed in it, not what arrives.
+        sent: dict[str, dict] = {name: {} for name in fed if cards[name].kind == "group" and flow.readers.get(name)}
+        jobs = [replace(job, own_words=lines_out(self.scene, cards[name], sent[name])) if name in sent else job for name, job in zip(cards, jobs)]
         keys = {name: job.key for name, job in zip(cards, jobs)}
         readers = {keys[name]: tuple(keys[one] for one in others) for name, others in flow.readers.items()}
         reason = self.runner.start(jobs, readers, again, repeats=bool(repeats))
@@ -933,6 +960,7 @@ class CanvasSession:
         for name in fed:
             if cards[name].kind in ("group", "portal"):
                 self._plugs[name] = self._open_plug(cards[name])
+                self._plugs[name].sent = sent.get(name)
         if repeats:
             self._repeat_later(repeats[0])
         return flow.names
@@ -1005,6 +1033,9 @@ class CanvasSession:
         for name, plug in list(self._plugs.items()):
             mates, ended = plug.run.mates, not plug.run.flowing
             plug.arrivals.feed(plug.run.take_arrived(), last=ended)
+            group = self.scene.find_card(name)
+            if plug.sent is not None and group is not None and not ended:
+                plug.run.say(lines_out(self.scene, group, plug.sent))
             if not ended and (not plug.arrivals.waiting or self.clock() < plug.next_look):
                 continue
             if ended:
@@ -1015,7 +1046,7 @@ class CanvasSession:
             began = time.perf_counter()
             # Only a program that ended well has said everything.
             complete = ended and not any(run.failed or run.stopping is not None for run in mates)
-            told = plug.arrivals.pour_into(plug.canvas.scene, complete)
+            told = plug.arrivals.pour_into(plug.canvas.scene, complete, plug.sent)
             if card.members is not None and not card.extra.get(PLUG):
                 card.extra = {**card.extra, PLUG: True}
             if told.changed:
@@ -1028,6 +1059,9 @@ class CanvasSession:
                 news = True
             if ended and (told.changed or not plug.run.repeats):
                 self.message = self._told_of(card, plug, told)
+                news = True
+            if told.overtaken:
+                self.message = f"“{short_name(card)}”: somebody else changed the same ({told.overtaken}). Their words count now."
                 news = True
             # A big canvas takes longer, and the window must stay quick.
             took = time.perf_counter() - began

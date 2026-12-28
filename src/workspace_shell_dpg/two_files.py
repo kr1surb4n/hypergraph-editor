@@ -10,6 +10,7 @@ from hypergraph_library import Edge, Thing
 from hypergraph_library.model import GROUP, RELATION
 from workspace_shell_dpg.across import FAR
 from workspace_shell_dpg.names import relation_size, shown_words
+from workspace_shell_dpg.scene import ARRIVED, PLUG
 
 # The version of a document that holds everything, and of a canvas file that has a library beside it.
 WHOLE, APART = 4, 5
@@ -36,13 +37,14 @@ def take_apart(document: dict[str, Any], usable: Callable[[Any], bool]) -> tuple
     document = {key: value for key, value in document.items() if key != "far"}
     for record in document["groups"]:
         name, members = record["placement_id"], tuple(record.get("members") or ())
-        edges.append(Edge(name, GROUP, record["label"], members, record.get("values")))
+        # What only shows the lines of a program is no word of this folder.
+        edges.append(Edge(name, GROUP, record["label"], members, record.get("values"), copy=bool(record.get(PLUG))))
         looks.append({key: value for key, value in record.items() if key not in _GROUP_FACTS})
     for record in document["relations"]:
         if not usable(record):
             unused.append(record)
             continue
-        edges.append(Edge(record["placement_id"], RELATION, str(record.get("label") or ""), tuple(record["ends"])))
+        edges.append(Edge(record["placement_id"], RELATION, str(record.get("label") or ""), tuple(record["ends"]), copy=bool(record.get(ARRIVED))))
         # The size of a word follows from the word.
         looks.append({key: value for key, value in record.items() if key not in (*_RELATION_FACTS, "w", "h")})
     if not edges:
