@@ -109,7 +109,24 @@ def _change(folder: Path) -> int:
     return code
 
 
-# Describe the four commands.
+# List the pieces of a file: the line, and what stands there, those inside others moved in.
+def _say_pieces(path: Path) -> int:
+    # Only this command needs the parsers.
+    from hypergraph_library.pieces import NoPieces, open_pieces
+
+    try:
+        found = open_pieces(path)
+    except NoPieces as error:
+        _complain(error)
+        return 1
+    for piece in found.all():
+        _say(f"{piece.line:6}  {'  ' * piece.depth}{piece.kind} {piece.name}".rstrip() + "\n")
+    for line in found.broken:
+        _complain(f"line {line} of “{path.name}” is not understood")
+    return 0
+
+
+# Describe the commands.
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="hypergraph", description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -127,6 +144,8 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument("--above", action="store_true", help="also those from the folders above")
         if name == "find":
             command.add_argument("--words", action="store_true", help="sentences for people instead of lines")
+    command = commands.add_parser("pieces", help="list the pieces of a file", description="list the pieces of a file, each with its line")
+    command.add_argument("file", type=Path)
     return parser
 
 
@@ -135,6 +154,8 @@ def run() -> int:
     given = _parser().parse_args()
     # Whoever stops reading ends this without a word, as with other commands.
     signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    if given.command == "pieces":
+        return _say_pieces(given.file)
     given.folder = given.folder.resolve()
     if not given.folder.is_dir():
         _complain(f"there is no folder “{given.folder}”")

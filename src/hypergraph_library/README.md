@@ -1,6 +1,6 @@
 # hypergraph_library
 
-Keeps what is joined with what: relations and groups of things. It knows no editor and needs no other package.
+Keeps what is joined with what: relations and groups of things. It knows no editor and needs no other package; only taking files apart needs tree-sitter.
 
 Everything about a folder is in its `.canvas/hypergraph.json`, with one line for each relation, group and thing.
 
@@ -30,6 +30,7 @@ print(library.find(thing="fs:app.py", above=True)[0].sentence())  # app.py — i
 | `hypergraph get [FOLDER]` | says all relations and groups as lines |
 | `hypergraph find [FOLDER] [--about THING] [--word WORD] [--above] [--words]` | says relations as lines, or with `--words` as sentences |
 | `hypergraph watch …` | the same as `find`, and then every change |
+| `hypergraph pieces FILE` | lists the pieces of a file, each with its line |
 | `hypergraph change [FOLDER]` | reads such lines and writes them down: what comes together in one step, or not at all |
 
 A line is a record of HIF, or plain words with tabs between: `app.py⇥implements⇥plan.md`. With `"gone": true` a record takes something away;
@@ -44,6 +45,27 @@ In the editor every script finds the command. Elsewhere it is `src/hypergraph_li
 | `library.py` | the four doors |
 | `lines.py`, `changing.py` | says what is kept as lines, and takes lines in |
 | `__main__.py`, `bin/hypergraph` | the four doors as commands |
+| `texts.py` | reads text without losing anything, writes it in one step, remembers the smallest change |
+| `pieces.py`, `languages.py` | takes a file apart: elements, rules, functions, pairs, paragraphs |
+| `marks.py` | remembers a piece and finds it again after the file was edited |
+| `patches.py` | changes parts of several files, all or none, and takes it back |
+
+## Pieces of files
+
+```python
+from hypergraph_library.marks import find_again, mark_of
+from hypergraph_library.patches import Patch, edit_of
+from hypergraph_library.pieces import open_pieces
+
+page, style = open_pieces("page.html"), open_pieces("page.css")
+rule = next(one for one in style.all() if one.name == ".big")
+edit = edit_of([style], [Patch(style.path, *rule.spans["name"], ".huge")])
+edit.do()    # writes all files or none
+edit.undo()  # the same back
+
+mark = mark_of(style, rule)                          # what has to be remembered
+find_again(open_pieces("page.css"), mark)  # [piece]; [] when gone, several when nobody can tell
+```
 
 The id of a file is `fs:` and its path in the folder. A damaged file raises `Damaged` and is never written over;
 `keep_aside()` moves it out of the way. Fields and kinds that this version does not know stay in the file.
