@@ -13,6 +13,7 @@
 | Pipes between scripts, commands, notes and files, with filters | `test_pipes.py`, `test_filters.py`, `test_pipes_window.py` |
 | Seeing what passes, repeating flows, stopping everything | `test_passing.py`, `test_pipes_window.py` |
 | Seeing what is in a file | `test_seeing_files.py`, `test_documents.py`, `test_files_window.py` |
+| Editing text files | `test_editing_text.py`, `test_editing_window.py` |
 | Lines become cards | `test_arrivals.py`, `test_arrivals_window.py` |
 | Meters and monitors | `test_meters.py`, `test_meters_window.py` |
 | Unix links | `test_unix_links.py`, `test_unix_links_window.py` |

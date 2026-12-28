@@ -18,7 +18,7 @@ Arranging cards never changes your files. A real file changes only when you unlo
 | Shift+drag | select everything a rectangle touches (Ctrl+drag from an empty place adds to the selection) |
 | Right-click | menu |
 | Click a canvas link | go to that canvas; the trail at the top leads back |
-| Double-click | enter a folder or portal, edit a note or a command, answer a running program, fold or unfold a group, change the word of a relation |
+| Double-click | enter a folder or portal, edit a text file, a note or a command, answer a running program, fold or unfold a group, change the word of a relation |
 
 ## Keys
 
@@ -78,6 +78,27 @@ Right-click → *Represent as…* shows a file as its name, a preview, a picture
 **Letters.** A bigger card shows more of its contents, in the same letters. To change them, select one or more things and press **Ctrl +** or **Ctrl −**; **Ctrl 0** is the normal size. The right-click menu has the same under *Letters*. On cards that only show a name, and on groups, this sizes the name. On an open portal it sizes everything inside.
 
 **Levels.** Everything starts on level 0; between equals, the newer card lies on top. Move cards with the keys above, the *Up one* and *Down one* buttons, or the menu. The line at the bottom shows the level of the selected card. A group moves up and down with everything in it.
+
+## Editing text files
+
+1. Double-click a text file, or right-click → *Edit text*. The text takes the place of the canvas.
+2. Change it. Press **Ctrl+S** to save.
+3. Press **Esc** to go back to the canvas.
+
+| Keys | What they do |
+|---|---|
+| arrows, Home, End, PgUp, PgDn | move; with Ctrl by words, or to the beginning and end |
+| the same with Shift, dragging, double-click, Ctrl+A | select |
+| Ctrl+C / Ctrl+X / Ctrl+V | copy / cut / paste |
+| Ctrl+Z / Ctrl+Y | undo / redo, word by word |
+| Ctrl+F, then Enter / Shift+Enter | search, then next / previous; F3 works too. A capital letter in the search makes capitals count |
+| Ctrl + / Ctrl − / Ctrl 0 | bigger letters / smaller letters / the normal size |
+
+- **Nothing gets lost.** Closing with unsaved words asks first. When the window closes or crashes, the words wait until you open the file again.
+- **Ctrl+Z on the canvas** takes back the last save.
+- **Another program changed the file?** You see the new text. If you have unsaved words, Ctrl+S asks before it writes over the other text.
+- Text files up to 5 MB can be edited. The card needs no unlocking for that.
+- Unsaved words are kept in the hidden folder `.canvas/drafts`, and only as long as they are unsaved.
 
 ## Scripts
 

@@ -53,7 +53,8 @@
 | ✅ | Preview of PDF, video, sound, office documents, SQLite; turning their pages | – | not the old doc, xls, ppt; no playing |
 | ✅ | Choose the look per card with a right-click | – | |
 | 🟡 | Add a new look without changing the core | – | works in code; no plug-in folder, no settings per look |
-| ⬜ | Edit text files and code | – | |
+| ✅ | Edit text files: select, copy, paste, undo, search; unsaved words survive a crash | – | up to 5 MB |
+| ⬜ | Edit code in colour, with line numbers | – | step 31 |
 | ⬜ | Edit file properties and picture data (EXIF) | – | |
 | ⬜ | Show raw bytes (hex) | – | |
 | ✅ | Live card: a script that shows its latest output | – | once, or every so many seconds |
