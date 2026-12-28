@@ -1,0 +1,27 @@
+# Makes a package of the library alone, without the editor: ./tasks.sh library
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "hypergraph-library"
+version = "0.1.0"
+description = "Join things with words, in a folder: relations between any number of things, in readable files"
+readme = "README.md"
+requires-python = ">=3.11"
+
+[project.optional-dependencies]
+# Taking files apart: HTML, CSS, JavaScript, Python, YAML and JSON.
+pieces = ["tree-sitter>=0.25", "tree-sitter-html>=0.23", "tree-sitter-css>=0.25", "tree-sitter-javascript>=0.25",
+    "tree-sitter-python>=0.25", "tree-sitter-yaml>=0.7", "tree-sitter-json>=0.24"]
+# What stands out among the relations, in plain words.
+analysis = ["hypernetx>=2.4", "xgi>=1.1"]
+
+[project.scripts]
+hypergraph = "hypergraph_library.__main__:run"
+
+[tool.setuptools]
+packages = ["hypergraph_library"]
+
+[tool.setuptools.package-data]
+hypergraph_library = ["bin/hypergraph"]

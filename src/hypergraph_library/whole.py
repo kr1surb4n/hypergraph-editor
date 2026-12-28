@@ -60,6 +60,8 @@ class Whole:
         edges, things = edges | self.edges, things | self.things
         # Only what something joins is looked at.
         used = {end for edge in edges.values() for end in edge.ends}
+        # An end that has no name yet is called by its id, unless it is a relation itself.
+        things |= {end: Named(_name_from(end), "thing") for end in used if end not in things and end not in edges}
         return Whole({name: thing for name, thing in things.items() if name in used}, edges, self.damaged + below.damaged)
 
     # Say what something is called. A relation can be an end too, and is called by its word.

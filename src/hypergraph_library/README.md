@@ -4,6 +4,22 @@ Keeps what is joined with what: relations and groups of things. It knows no edit
 
 Everything about a folder is in its `.canvas/hypergraph.json`, with one line for each relation, group and thing. A big library can be kept in `.canvas/hypergraph.db` instead, a database with the same records.
 
+The easy way, with names instead of ids:
+
+```python
+from hypergraph_library import Hypergraph
+
+graph = Hypergraph("my-project")
+graph.join("app.py", "implements", "plan.md")
+graph.join("Anna", "gives", "book", "Tom")     # any number of things
+for relation in graph.find(about="Tom"):
+    print(relation)                            # Anna — gives → book, Tom
+```
+
+It also has `take_out`, `forget`, `group`, `change` (all or nothing) and `watch`. From other languages the same goes through `hypergraph talk FOLDER`, one line of JSON at a time. In the project there are a tutorial, `docs/tutorials/build-your-own-application.md`, and the folder `examples`.
+
+Underneath are the four doors, with ids:
+
 ```python
 from hypergraph_library import Edge, Library, Thing
 
@@ -30,6 +46,7 @@ print(library.find(thing="fs:app.py", above=True)[0].sentence())  # app.py — i
 | `hypergraph get [FOLDER]` | says all relations and groups as lines |
 | `hypergraph find [FOLDER] [--about THING] [--word WORD] [--above] [--words]` | says relations as lines, or with `--words` as sentences |
 | `hypergraph watch …` | the same as `find`, and then every change |
+| `hypergraph talk [FOLDER]` | talks with a program in any language: one line of JSON for a question, one for the answer |
 | `hypergraph store database [FOLDER]`, `hypergraph store text [FOLDER]` | keeps the library in a database, or as readable text; the old file stays under another name |
 | `hypergraph analyse [FOLDER] [--here]` | says in plain words what stands out, for the folder and those below; needs `pip install hypernetx xgi` |
 | `hypergraph pieces FILE` | lists the pieces of a file, each with its line |
@@ -53,6 +70,8 @@ In the editor every script finds the command. Elsewhere it is `src/hypergraph_li
 | `choosing.py` | gives the words of only the chosen pieces, with indentation and commas |
 | `blocks.py`, `code_words.py` | where rows of code may stand and what they need; suggestions for them |
 | `arranging.py` | changes, adds, moves and takes out pieces; refuses what would break the file |
+| `easy.py` | the library in everyday words: `Hypergraph` and `Relation` |
+| `talking.py` | the same for every other language, over a pipe |
 | `space.py` | gives everything in a hypergraph a place in space |
 | `database.py` | keeps a big library in an SQLite file, and reads only what is near |
 | `whole.py` | brings the libraries of a folder and all below it together |

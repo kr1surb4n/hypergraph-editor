@@ -31,6 +31,20 @@ run_tests() {
     "$VENV/bin/pytest" -q "$@"
 }
 
+# Make a package of the library alone, without the editor, in dist/.
+build_library() {
+    setup_venv
+    local work
+    work="$(mktemp -d)"
+    # It is put together outside of the project, so that nothing is left over here.
+    cp "$HERE/library/pyproject.toml" "$HERE/src/hypergraph_library/README.md" "$work/"
+    cp -r "$HERE/src/hypergraph_library" "$work/"
+    find "$work" \( -name __pycache__ -o -name .canvas \) -prune -exec rm -r {} +
+    "$VENV/bin/pip" -q wheel --no-deps --wheel-dir "$HERE/dist" "$work"
+    rm -r "$work"
+    ls "$HERE/dist"/hypergraph_library-*.whl
+}
+
 # Run the window tests in eighteen independent groups side by side, each on its own screen.
 run_gui_tests() {
     setup_venv
@@ -67,9 +81,10 @@ case "${1:-}" in
     test)         run_all_tests ;;
     test-unit)    run_tests -m "not gui" ;;
     test-gui)     run_gui_tests ;;
+    library)      build_library ;;
     # Take fresh pictures of the real window for the documents.
     tour)         setup_venv; exec "$VENV/bin/python" "$HERE/tests/gui/tour.py" "$HERE/docs/pictures" ;;
     # The old code is not installed, so its own pytest settings find it.
     test-archive) setup_venv; cd "$OLD"; "$VENV/bin/pytest" -q tests ;;
-    *) echo "usage: $0 {venv|run [FOLDER]|test|test-unit|test-gui|test-archive|tour}" >&2; exit 2 ;;
+    *) echo "usage: $0 {venv|run [FOLDER]|test|test-unit|test-gui|test-archive|tour|library}" >&2; exit 2 ;;
 esac

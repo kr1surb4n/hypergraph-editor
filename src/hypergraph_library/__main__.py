@@ -15,6 +15,7 @@ from hypergraph_library.changing import Changes
 from hypergraph_library.library import Library, folders_above
 from hypergraph_library.lines import ALL, as_lines, differences, records_in
 from hypergraph_library.model import Damaged, NotPossible, word_key
+from hypergraph_library.talking import talk
 
 # How often to look for changes, in milliseconds.
 LOOK_EVERY = 500
@@ -161,6 +162,9 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument("--above", action="store_true", help="also those from the folders above")
         if name == "find":
             command.add_argument("--words", action="store_true", help="sentences for people instead of lines")
+    words = "talk with a program in any language: one line of JSON for a question, one for the answer"
+    command = commands.add_parser("talk", help=words, description=words)
+    command.add_argument("folder", nargs="?", default=".", type=Path, help="this folder when left out")
     words = "say in plain words what stands out among the relations of a folder and those below (needs HyperNetX and XGI)"
     command = commands.add_parser("analyse", help=words, description=words)
     command.add_argument("folder", nargs="?", default=".", type=Path, help="this folder when left out")
@@ -186,6 +190,9 @@ def run() -> int:
         _complain(f"there is no folder “{given.folder}”")
         return 1
     try:
+        if given.command == "talk":
+            talk(given.folder)
+            return 0
         if given.command == "store":
             library = Library(given.folder)
             kept, count = library.keep_in(given.kind), len(library.edges())
