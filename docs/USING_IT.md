@@ -176,6 +176,17 @@ Every file and folder is **locked**. To change one:
 - Every change is listed in `.canvas/file_changes.log`.
 - Links to the file on **other** canvases do not follow a new name or place; they say "Source not found".
 
+## Unix links
+
+A Unix link in the folder has a card like the file or folder it leads to. The line with `→` says where that is.
+
+- **Double-click** a link to a folder to enter it, a link to a file to see the original on its own canvas. *Go to where it leads* in the menu does that for both.
+- **Make one:** right-click a file or folder → *Make Unix link…*, then type a name or choose a folder. Or right-click an empty place → *Add Unix link…* and type what it should lead to. Ctrl+Z takes it back.
+- **Cannot be reached** means that nothing is there, or that you may not look. The link stays and works again when the file returns.
+- Renaming, moving or trashing a link needs *Unlock for changes* and never touches what it leads to.
+- When you rename a file, Unix links to it are not corrected.
+- A link written relative to its folder, such as `../notes`, cannot be moved to another folder, because it would lead elsewhere from there. Make a new one there.
+
 ## Groups
 
 ![A group](pictures/4-group.png)

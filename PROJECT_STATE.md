@@ -10,6 +10,7 @@
 | Six ways to show a card; text stays inside | `test_drawing.py` |
 | Safe saving: damaged, foreign and unwritable save files; renamed and vanished files | `test_safe_saving.py`, `test_session.py` |
 | Portals: enter, come back, look inside, nested, loops stopped | `test_session.py`, `test_portal_window.py` |
+| Unix links | `test_unix_links.py`, `test_unix_links_window.py` |
 | Links to other canvases | `test_canvas_links.py`, `test_canvas_links_window.py` |
 | Links, read-only until allowed, real copies | `test_links.py`, `test_links_window.py` |
 | Titles follow the height, letters sized with keys; names stay readable when zoomed out | `test_drawing.py`, `test_letters.py`, `test_letters_window.py` |
@@ -37,6 +38,7 @@ What is still missing: `docs/FEATURES.md`.
 - A file that is renamed and edited within the same half second counts as gone and new.
 - Between cards that touch, there is no room for the arrow; only the word shows. Move the cards apart.
 - Relations are read from the folders above up to the home folder.
+- Unix links are not corrected when the file they lead to is renamed; they say "Cannot be reached".
 - The trash works only for files on the same disk as the home folder; others are refused.
 - When one window removes a note it just made with Ctrl+Z, changes another window made to that note go with it.
 - When a group becomes a folder, links on other canvases to what was in it say "Source not found".

@@ -57,7 +57,7 @@ Approved by the user on 2026-12-28. Why and how: `design/2026-12-28-perspectives
 | 19 ✅ 2026-12-28 | use *Browse* in every question window |
 | 20 ✅ 2026-12-28 | size titles and contents separately |
 | 21 ✅ 2026-12-28 | click a link to another canvas; open it in a new window with right-click |
-| 22 | see Unix links and where they lead, follow them, make new ones |
+| 22 ✅ 2026-12-28 | see Unix links and where they lead, follow them, make new ones |
 
 ## Stage B: programming by drawing (editor)
 
