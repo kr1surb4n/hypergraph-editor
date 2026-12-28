@@ -28,8 +28,8 @@ from hypergraph_library.python_classes import PythonClasses
 from hypergraph_library.python_names import PythonName, PythonNames
 from hypergraph_library.shared_names import Name, SharedNames, Use, names_in
 from hypergraph_library.store import DATABASE_NAME, SIDECAR_DIR
-from hypergraph_library.whole import folder_and_id
-from workspace_shell_dpg.analysing import Analysing, whole_from
+from hypergraph_library.whole import Whole, folder_and_id
+from workspace_shell_dpg.analysing import Asking, whole_from
 from workspace_shell_dpg.across import End, begin_waiting, end_waiting, read_waiting, tell
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.canvas_state import ShellCanvasData
@@ -196,9 +196,12 @@ class CanvasSession:
         self._followed: dict[Path, int] = {}
         self._class_changes: PythonChanges | None = None
         # What stands out among the relations: the question that is worked on, the last answer, and the folder it is about.
-        self._analysing: Analysing | None = None
+        self._analysing: Asking | None = None
         self.findings: list[dict[str, Any]] | None = None
         self.findings_of: Path | None = None
+        # The same for the places in space.
+        self._placing: Asking | None = None
+        self.places_of: Path | None = None
         # What belongs to the code of each folder, and up to which version the arrows know it.
         self._joined_code: dict[Path, Joined] = {}
         self._followed_joins: dict[Path, int] = {}
@@ -1495,6 +1498,7 @@ class CanvasSession:
         self._end_pages()
         if self._analysing is not None:
             self._analysing.stop()
+        self.stop_places()
         self.runner.close()
         self.shelf.close()
 
@@ -1974,11 +1978,8 @@ class CanvasSession:
     def analyse(self) -> bool:
         if self._analysing is not None:
             return self._refuse("The analysis is working already").ok
-        whole = whole_from(self.folder, self.scene)
-        if not any(edge.ends for edge in whole.edges.values()):
-            return self._refuse("No relations yet. Choose two or more cards and press R.").ok
-        self._analysing, self.findings = Analysing(self.folder, whole), None
-        self.message = f"Looking at {_count(len(whole.edges), 'relation')}…"
+        self._analysing, self.findings = Asking("analysis", self.folder, whole_from(self.folder, self.scene)), None
+        self.message = "Looking at all relations…"
         return True
 
     # Take the answer of the analysis when it is there. Say whether it came.
@@ -1986,7 +1987,7 @@ class CanvasSession:
         found = self._analysing.answer() if self._analysing is not None else None
         if found is None:
             return False
-        folder, damaged, self._analysing = self._analysing.folder, self._analysing.damaged, None
+        folder, damaged, self._analysing = self._analysing.folder, found.get("damaged", []), None
         if "problem" in found:
             self.message = found["problem"]
             return True
@@ -1994,13 +1995,35 @@ class CanvasSession:
         self.message = f"{_count(len(self.findings), 'finding')}" + (f" · {_count(len(damaged), 'library').replace('librarys', 'libraries')} could not be read" if damaged else "")
         return True
 
-    # Choose the things that a finding speaks of, and bring them into sight. When all are elsewhere, go there.
-    def show_finding(self, finding: dict[str, Any], width: float, height: float) -> None:
+    # Begin to work out where everything lies in space. Known places are where it begins.
+    def ask_places(self, before: Mapping[str, tuple[float, ...]]) -> None:
+        self.stop_places()
+        self._placing, self.places_of = Asking("space", self.folder, whole_from(self.folder, self.scene), before=dict(before)), self.folder
+
+    # Nobody wants the places any more.
+    def stop_places(self) -> None:
+        if self._placing is not None:
+            self._placing.stop()
+            self._placing = None
+
+    # Give the hypergraph with its places, and how much was left out, once it is there.
+    def take_places(self) -> tuple[Whole, dict[str, tuple[float, ...]], int] | None:
+        found = self._placing.answer() if self._placing is not None else None
+        if found is None:
+            return None
+        self._placing = None
+        if "problem" in found:
+            self.message = found["problem"]
+            return None
+        return Whole.from_record(found["whole"]), found["places"], found["left_out"]
+
+    # Choose the things that a finding speaks of, and bring them into sight. When all are elsewhere, go there. Ids are seen from one folder.
+    def show_finding(self, finding: dict[str, Any], width: float, height: float, of: Path | None = None) -> None:
         ids = [*finding["things"], *(finding["relations"] if not finding["things"] else [])]
         if not ids:
             self.message = finding["words"]
             return
-        places = [((self.findings_of or self.folder) / way, element) for way, element in map(folder_and_id, ids)]
+        places = [((of or self.findings_of or self.folder) / way, element) for way, element in map(folder_and_id, ids)]
         folders = [folder.resolve() for folder, _element in places]
         # Most of them decide where to look, but this canvas comes first when any of them is here.
         there = self.folder if self.folder in folders else Counter(folders).most_common(1)[0][0]

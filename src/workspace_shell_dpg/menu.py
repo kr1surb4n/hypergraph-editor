@@ -819,6 +819,8 @@ def _perspective_items(shown: str) -> tuple[MenuItem, ...]:
     return (
         *(_entry(f"show_{name}", f"Show the {name}   {PERSPECTIVES[name]}", lambda to=name: _request("perspective", to=to)) for name in others),
         *(_entry(f"beside_{name}", f"{name.capitalize()} in a new window", lambda to=name: _request("open_beside", to=to)) for name in others),
+        _entry("show_3d", "Fly through everything in 3D   3", lambda: _request("perspective", to="3d")),
+        _entry("beside_3d", "3D in a new window", lambda: _request("open_beside", to="3d")),
         _entry("views", "Views…   V", lambda: _request("views")),
     )
 

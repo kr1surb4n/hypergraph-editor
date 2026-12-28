@@ -1,4 +1,4 @@
-"""Open one folder as an infinite canvas: python -m workspace_shell_dpg [--graph | --list | --table] [--group ID] [--view NAME] [FOLDER]"""
+"""Open one folder as an infinite canvas: python -m workspace_shell_dpg [--graph | --list | --table | --3d] [--group ID] [--view NAME] [FOLDER]"""
 
 import argparse
 
@@ -13,6 +13,7 @@ def run() -> int:
     shown.add_argument("--graph", dest="shown", action="store_const", const="graph", help="show the relations as a graph")
     shown.add_argument("--list", dest="shown", action="store_const", const="list", help="show the cards as a list")
     shown.add_argument("--table", dest="shown", action="store_const", const="table", help="show the cards as a table")
+    shown.add_argument("--3d", dest="shown", action="store_const", const="3d", help="fly through everything here and in the folders below")
     parser.add_argument("--group", metavar="ID", help="show only the inside of this group")
     parser.add_argument("--view", metavar="NAME", help="use this saved view")
     given = parser.parse_args()

@@ -26,6 +26,7 @@ from workspace_shell_dpg.across import End
 from workspace_shell_dpg.dialogs_dpg import Dialogs
 from workspace_shell_dpg.drawing import draw_band, draw_canvas
 from workspace_shell_dpg.entry import resolve_folder
+from workspace_shell_dpg.flight_dpg import FLIGHT_BAR, FlightControl
 from workspace_shell_dpg.folder_scene import build_folder_scene
 from workspace_shell_dpg.files import bad_name
 from workspace_shell_dpg.hittest import select_only
@@ -121,7 +122,7 @@ _LETTER_KEYS = {
 }
 # DearPyGUI 2.3.1 has wrong numbers for these two keys (mvKey_Prior and mvKey_Next), so here are the ones it really sends.
 _PAGE_UP, _PAGE_DOWN = 517, 518
-_PERSPECTIVE_KEYS = {dpg.mvKey_C: "canvas", dpg.mvKey_G: "graph", dpg.mvKey_L: "list", dpg.mvKey_T: "table"}
+_PERSPECTIVE_KEYS = {dpg.mvKey_C: "canvas", dpg.mvKey_G: "graph", dpg.mvKey_L: "list", dpg.mvKey_T: "table", dpg.mvKey_3: "3d"}
 
 
 # Build the startup scene from the opened folder, merging its read-only listing with saved view state.
@@ -155,6 +156,8 @@ class ShellWindow:
         self._as_code: dict[Path, bool] = {}
         # Which files were seen as a nested list last time.
         self._as_list: set[Path] = set()
+        # Flying through everything in 3D, also in place of the canvas.
+        self.flying = FlightControl(self)
         with dpg.window(tag=WINDOW, no_scrollbar=True, no_scroll_with_mouse=True):
             with dpg.group(horizontal=True, tag=CANVAS_BAR):
                 dpg.add_button(label="Open", callback=lambda: self.act(self.ask_folder))
@@ -162,6 +165,7 @@ class ShellWindow:
                     dpg.add_button(
                         label=name.capitalize(), tag=tag, user_data=name, callback=lambda _s, _a, to: self.act(lambda: self.switch_perspective(to))
                     )
+                dpg.add_button(label="3D", callback=lambda: self.act(self.flying.switch))
                 dpg.add_button(label="Views", callback=lambda: self.act(self.list_views))
                 dpg.add_button(label="Undo", callback=lambda: self.act(session.undo))
                 dpg.add_button(label="Redo", callback=lambda: self.act(session.redo))
@@ -177,6 +181,7 @@ class ShellWindow:
             with dpg.group(horizontal=True, tag=TEXT_BAR, show=False):
                 for label, name in (("Save", "save"), ("Undo", "undo"), ("Redo", "redo"), ("Find", "find"), ("Code", "code"), ("List", "list"), ("Close", "close")):
                     dpg.add_button(label=label, tag=f"text_{name}", user_data=name, callback=lambda _s, _a, what: self.act(lambda: self.do_in_text(what)))
+            self.flying.build()
             with dpg.group(horizontal=True, tag=NOTE_BAR, show=False):
                 for label, name in NOTE_BUTTONS.items():
                     dpg.add_button(label=label, tag=f"note_{name}", user_data=name, callback=lambda _s, _a, what: self.act(lambda: self.do_in_text(what)))
@@ -212,8 +217,16 @@ class ShellWindow:
     def fit(self) -> None:
         self.session.fit(*self.canvas_size())
 
+    # Show the buttons that belong to what is in place of the canvas, or those of the canvas.
+    def show_bar(self, bar: str | None) -> None:
+        for name in (CANVAS_BAR, FLIGHT_BAR):
+            dpg.configure_item(name, show=name == (bar or CANVAS_BAR))
+
     # Go to another perspective, or back to the canvas when it is shown already.
     def switch_perspective(self, to: str) -> None:
+        if to == "3d":
+            self.flying.switch()
+            return
         # A running drag ends first, or its preview would stay behind.
         self.pointer.cancel()
         self.session.set_perspective("canvas" if self.session.perspective == to else to)
@@ -261,6 +274,9 @@ class ShellWindow:
         if not self._on_canvas():
             return
         self.dialogs.close_menu()
+        if self.flying.flight is not None:
+            self.flying.press(button)
+            return
         if self.note is not None and not self.note.covers(*self._at()):
             # A click beside the card ends the writing and counts for the canvas too. The middle button only moves the view.
             if button != dpg.mvMouseButton_Middle:
@@ -274,6 +290,9 @@ class ShellWindow:
 
     # A button went up. This counts everywhere, so a drag can end outside the canvas.
     def on_release(self, _sender, button) -> None:
+        if self.flying.flight is not None:
+            self.act(self.flying.release)
+            return
         if self.editor is not None:
             self.act(self.editor.release)
         if self.editor is not None and self.note is None:
@@ -282,11 +301,18 @@ class ShellWindow:
 
     # The pointer moved.
     def on_move(self) -> None:
+        if self.flying.flight is not None:
+            self.flying.move()
+            return
         if (self.editor is None or (self.note is not None and self.pointer.busy)) and self.pointer.move(*self._at()):
             self.needs_drawing = True
 
     # The left button was pressed twice quickly.
     def on_double_click(self) -> None:
+        if self.flying.flight is not None:
+            if self._on_canvas():
+                self.act(self.flying.double_click)
+            return
         if self._on_canvas() and self.editor is not None:
             self.act(lambda: self.editor.double_click(*self._in_editor()))
         elif self._on_canvas():
@@ -294,6 +320,10 @@ class ShellWindow:
 
     # The wheel was turned.
     def on_wheel(self, _sender, amount) -> None:
+        if self.flying.flight is not None:
+            if self._on_canvas():
+                self.act(lambda: self.flying.flight.wheel(amount > 0))
+            return
         if self._on_canvas() and self.editor is not None and (self.note is None or self.note.covers(*self._at())):
             self.act(lambda: self.editor.wheel(up=amount > 0))
         elif self._on_canvas():
@@ -308,9 +338,14 @@ class ShellWindow:
             self.act(lambda: self.key_in_text(key))
             return
         if key == dpg.mvKey_Escape:
+            busy = self.dialogs.open or self.dialogs.menu_open
             self.dialogs.close_menu()
             self.dialogs.close_dialog()
             if self.editor is not None:
+                return
+            if self.flying.flight is not None:
+                if not busy:
+                    self.act(lambda: self.flying.key(key, False))
                 return
             if session.waiting:
                 session.stop_waiting()
@@ -323,6 +358,9 @@ class ShellWindow:
             return
         control = dpg.is_key_down(dpg.mvKey_LControl) or dpg.is_key_down(dpg.mvKey_RControl)
         shift = dpg.is_key_down(dpg.mvKey_LShift) or dpg.is_key_down(dpg.mvKey_RShift)
+        if self.flying.flight is not None:
+            self.act(lambda: self.flying.key(key, control))
+            return
         selected = session.scene.selected_ids()
         if control and key == dpg.mvKey_Z:
             self.act(session.redo if shift else session.undo)
@@ -980,7 +1018,9 @@ class ShellWindow:
         # The new window reads the disk.
         session.message = ""
         session.flush()
-        session.message = self.windows.open(session.folder, other, session.scene.focus) or session.message or f"The {other} opens in a new window"
+        # Flying always shows everything, not one group.
+        focus = session.scene.focus if other != "3d" else None
+        session.message = self.windows.open(session.folder, other, focus) or session.message or f"The {other if other != '3d' else '3D picture'} opens in a new window"
 
     # Link the thing that was pointed at inside a portal, beside that portal.
     def use_here(self, portal: SceneCard, asked: Request) -> None:
@@ -1497,6 +1537,8 @@ class ShellWindow:
         name = here.label if here.group is None else f"{breadcrumb_label(here.folder)} › {here.label}"
         if self.editor is not None and self.note is None:
             name, how = self.editor.file.title, ""
+        if self.flying.flight is not None:
+            how = " · 3D"
         title = f"{name}{how} — {TITLE}"
         if title != self._shown_title:
             self._shown_title = title
@@ -1504,7 +1546,10 @@ class ShellWindow:
 
     # Say in front of the usual facts which view is used and how much it leaves out, so that nobody misses a card.
     def _status_with_view(self) -> str:
-        session, status = self.session, self._status()
+        session = self.session
+        if self.flying.flight is not None:
+            return session.message or self.flying.flight.status()
+        status = self._status()
         if session.own_view is None or session.message or session.waiting or self.editor is not None:
             return status
         name, left_out = f"View “{session.own_view.name}”" if session.own_view.name else "A view", session.left_out()
@@ -1561,12 +1606,14 @@ class ShellWindow:
         self._follow_window_size()
         if self.editor is not None:
             self._text_frame()
+        if self.flying.flight is not None:
+            self.flying.frame()
         if self.session.tick():
             self.needs_drawing = True
             # The answer shows itself, unless somebody is busy with something else by now.
             if self._waits_for_findings and self.session.findings is not None:
                 self._waits_for_findings = False
-                if self.editor is None and not self.dialogs.open and not self.dialogs.menu_open:
+                if self.editor is None and self.flying.flight is None and not self.dialogs.open and not self.dialogs.menu_open:
                     self.list_findings()
         # A running drag must not have its cards changed under the pointer. Saving can do that too.
         if not self.pointer.busy:
@@ -1589,7 +1636,9 @@ class ShellWindow:
         if self.needs_drawing:
             self.needs_drawing = False
             self.session.settle(*self.canvas_size())
-            if self.editor is not None and self.note is None:
+            if self.flying.flight is not None:
+                shapes = self.flying.flight.draw(*self.canvas_size())
+            elif self.editor is not None and self.note is None:
                 self.editor.settle(*self.canvas_size())
                 shapes = self.editor.draw()
             else:
@@ -1621,7 +1670,8 @@ def main(cli_arg: str | None = None, perspective: str = "canvas", group: str | N
         print(f"Folder not found: {folder}", file=sys.stderr)
         return 1
     session = CanvasSession(folder)
-    if perspective != session.perspective:
+    flying = perspective == "3d"
+    if perspective != session.perspective and not flying:
         # Switching clears the line at the bottom, but a problem with the saved canvas must stay visible.
         problem = session.message
         session.set_perspective(perspective)
@@ -1639,6 +1689,8 @@ def main(cli_arg: str | None = None, perspective: str = "canvas", group: str | N
     dpg.configure_app(manual_callback_management=True)
     dpg.create_viewport(title=TITLE, width=1024, height=768)
     window = ShellWindow(session)
+    if flying:
+        window.act(window.flying.switch)
     dpg.setup_dearpygui()
     dpg.show_viewport()
     dpg.set_primary_window(WINDOW, True)

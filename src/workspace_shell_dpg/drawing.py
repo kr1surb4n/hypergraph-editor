@@ -199,6 +199,16 @@ class Line:
 
 
 @dataclass(frozen=True)
+class Ball:
+    # A thing seen from far: its middle, half its width, and a ring when it is chosen.
+    x: float
+    y: float
+    size: float
+    fill: Color
+    ring: Color | None = None
+
+
+@dataclass(frozen=True)
 class Head:
     # The point of an arrow: its tip and the two corners behind it.
     x1: float
