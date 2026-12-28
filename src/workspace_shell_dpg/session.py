@@ -27,6 +27,8 @@ from hypergraph_library.python_changes import PythonChanges
 from hypergraph_library.python_classes import PythonClasses
 from hypergraph_library.python_names import PythonName, PythonNames
 from hypergraph_library.shared_names import Name, SharedNames, Use, names_in
+from hypergraph_library.whole import folder_and_id
+from workspace_shell_dpg.analysing import Analysing, whole_from
 from workspace_shell_dpg.across import End, begin_waiting, end_waiting, read_waiting, tell
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.canvas_state import ShellCanvasData
@@ -192,6 +194,10 @@ class CanvasSession:
         # Up to which version of the code the diagrams were brought.
         self._followed: dict[Path, int] = {}
         self._class_changes: PythonChanges | None = None
+        # What stands out among the relations: the question that is worked on, the last answer, and the folder it is about.
+        self._analysing: Analysing | None = None
+        self.findings: list[dict[str, Any]] | None = None
+        self.findings_of: Path | None = None
         # What belongs to the code of each folder, and up to which version the arrows know it.
         self._joined_code: dict[Path, Joined] = {}
         self._followed_joins: dict[Path, int] = {}
@@ -1460,6 +1466,7 @@ class CanvasSession:
     # Listen to the scripts and run those again whose time has come. Say whether to draw again.
     def tick(self) -> bool:
         news = self.runner.tick()
+        news = self._take_findings() or news
         news = self._take_arrivals() or news
         # Previews that had to wait come with the next picture.
         news = self.shelf.take_news() or news
@@ -1485,6 +1492,8 @@ class CanvasSession:
     def close(self) -> None:
         self.flush()
         self._end_pages()
+        if self._analysing is not None:
+            self._analysing.stop()
         self.runner.close()
         self.shelf.close()
 
@@ -1938,6 +1947,67 @@ class CanvasSession:
         counts = Counter(name for card in joins for name in card.ends if name in known)
         named = [(-count, name_of_end(name, known), name) for name, count in counts.items()]
         return [(f"{shown} — {-less} relation{'s' if less != -1 else ''}", name) for less, shown, name in sorted(named)]
+
+    # Begin to find out what stands out among the relations of this canvas and the folders below. Say whether it began.
+    def analyse(self) -> bool:
+        if self._analysing is not None:
+            return self._refuse("The analysis is working already").ok
+        whole = whole_from(self.folder, self.scene)
+        if not any(edge.ends for edge in whole.edges.values()):
+            return self._refuse("No relations yet. Choose two or more cards and press R.").ok
+        self._analysing, self.findings = Analysing(self.folder, whole), None
+        self.message = f"Looking at {_count(len(whole.edges), 'relation')}…"
+        return True
+
+    # Take the answer of the analysis when it is there. Say whether it came.
+    def _take_findings(self) -> bool:
+        found = self._analysing.answer() if self._analysing is not None else None
+        if found is None:
+            return False
+        folder, damaged, self._analysing = self._analysing.folder, self._analysing.damaged, None
+        if "problem" in found:
+            self.message = found["problem"]
+            return True
+        self.findings, self.findings_of = found["findings"], folder
+        self.message = f"{_count(len(self.findings), 'finding')}" + (f" · {_count(len(damaged), 'library').replace('librarys', 'libraries')} could not be read" if damaged else "")
+        return True
+
+    # Choose the things that a finding speaks of, and bring them into sight. When all are elsewhere, go there.
+    def show_finding(self, finding: dict[str, Any], width: float, height: float) -> None:
+        ids = [*finding["things"], *(finding["relations"] if not finding["things"] else [])]
+        if not ids:
+            self.message = finding["words"]
+            return
+        places = [((self.findings_of or self.folder) / way, element) for way, element in map(folder_and_id, ids)]
+        folders = [folder.resolve() for folder, _element in places]
+        # Most of them decide where to look, but this canvas comes first when any of them is here.
+        there = self.folder if self.folder in folders else Counter(folders).most_common(1)[0][0]
+        if there != self.folder and not self.enter(there):
+            return
+        names = [element for folder, (_way, element) in zip(folders, places) if folder == there]
+        self.look_at_cards(names, width, height)
+        if len(names) < len(ids):
+            self.message = f"{len(ids) - len(names)} more {'is' if len(ids) - len(names) == 1 else 'are'} in other folders"
+
+    # Choose several cards and bring them all into sight.
+    def look_at_cards(self, names: list[str], width: float, height: float) -> None:
+        shown = {placed.card.placement_id for placed in self.scene.layout()}
+        names = [name for name in names if name in shown]
+        if not names:
+            self.message = "None of them is visible here: they are hidden, folded away or gone"
+            return
+        # One of them decides the place in rows, and there they can only be chosen.
+        self.look_at_card(names[0], width, height)
+        select_many(self.scene, names)
+        if self.in_rows or len(names) == 1:
+            return
+        boxes = [self.scene.bounds(name) for name in names]
+        left, top = min(box[0] for box in boxes), min(box[1] for box in boxes)
+        wide, high = max(box[0] + box[2] for box in boxes) - left, max(box[1] + box[3] for box in boxes) - top
+        zoom = min(1.0, (width - 80.0) / max(wide, 1.0), (height - 80.0) / max(high, 1.0))
+        self.camera.zoom = max(MIN_ZOOM / 10, zoom)
+        self.camera.pan_x = (width - wide * self.camera.zoom) / 2 - left * self.camera.zoom
+        self.camera.pan_y = (height - high * self.camera.zoom) / 2 - top * self.camera.zoom
 
     # Collect words for a new relation: the ones used here first, then the common ones.
     def words_to_offer(self, chosen: list[str] | None = None, most: int = 6) -> list[str]:

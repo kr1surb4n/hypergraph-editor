@@ -14,6 +14,8 @@ dependencies = ["Pillow>=10", "dearpygui==2.3.1", "Pygments>=2.17", "resvg-py>=0
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
+# What stands out among the relations, in plain words. The editor runs without it.
+analysis = ["hypernetx>=2.4", "xgi>=1.1"]
 
 [project.scripts]
 hypergraph-workspace = "workspace_shell_dpg.__main__:run"

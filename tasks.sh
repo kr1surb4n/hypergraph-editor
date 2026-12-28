@@ -20,7 +20,7 @@ OLD="$HERE/archive/first-attempt/hypergraph-easy-library"
 setup_venv() {
     if [ ! -x "$VENV/bin/pytest" ]; then
         python3 -m venv "$VENV"
-        "$VENV/bin/pip" -q install -e "$HERE[dev]"
+        "$VENV/bin/pip" -q install -e "$HERE[dev,analysis]"
     fi
 }
 

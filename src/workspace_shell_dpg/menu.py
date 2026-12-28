@@ -830,6 +830,7 @@ def build_canvas_menu(
     perspective: str = "canvas",
     running: int = 0,
     gone: list[str] | None = None,
+    found: bool = False,
 ) -> MenuModel:
     # The menu only carries the click position; the note id is generated when the action runs.
     def build_note_command(**_kwargs: Any) -> Command:
@@ -856,6 +857,9 @@ def build_canvas_menu(
     more.append(_entry("reload", "Reload folder", lambda: _request("reload")))
     more.append(_entry("fit", "Fit everything", lambda: _request("fit")))
     more.append(_entry("most_connected", "Most connected…", lambda: _request("most_connected")))
+    more.append(_entry("analyse", "Analyse the relations…", lambda: _request("analyse")))
+    if found:
+        more.append(_entry("findings", "What the analysis found…", lambda: _request("findings")))
     more.append(_entry("kinds", "Kinds of arrows…", lambda: _request("kinds")))
     more.append(_entry("ask_export", "Export to HIF…", lambda: _request("ask_export")))
     more.append(_entry("ask_import", "Import from HIF…", lambda: _request("ask_import")))

@@ -28,6 +28,7 @@ mouse, keys ── adapter_dpg ── interaction ── command ── session 
 | `views.py`, `markdown.py`, `page.py` | what a file is, read into a page of words, tables or bytes, and laid out for a card |
 | `documents.py`, `databases.py`, `media.py` | office documents, SQLite, and PDF, video and sound with the help of other programs |
 | `piece_cards.py` (with `hypergraph_library/gathered.py`) | cards that show pieces of any files, and editing one of them |
+| `analysing.py` | asks another process what stands out among the relations |
 | `joined_cards.py` | cards with the tests and documents of some code, and their arrows |
 | `class_cards.py` | class diagrams: the cards, how they follow the code, and the arrows between them |
 | `rename_dialog_dpg.py` | asks for a new name for something that files share, and in which places |

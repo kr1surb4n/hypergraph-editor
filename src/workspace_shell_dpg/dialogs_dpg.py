@@ -228,7 +228,7 @@ class Dialogs:
 
     # Show a list that gets shorter while typing. A click on an entry reports its number.
     # Enter takes the first entry left. The words to search in can be more than what is shown.
-    def show_list(self, title: str, entries: list[str], choose: Callable[[int], None], words: list[str] | None = None) -> None:
+    def show_list(self, title: str, entries: list[str], choose: Callable[[int], None], words: list[str] | None = None, wide: bool = False) -> None:
         self.close_dialog()
         searched = [text.lower() for text in words or entries]
         fitting = list(range(len(entries)))
@@ -252,7 +252,9 @@ class Dialogs:
             if fitting:
                 chosen(None, None, fitting[0])
 
-        width, height = 620, min(520, 110 + 27 * len(entries))
+        # An entry may go over several lines.
+        lines = sum(1 + entry.count("\n") for entry in entries)
+        width, height = 780 if wide else 620, min(520, 110 + 27 * len(entries) + 17 * (lines - len(entries)))
         with dpg.window(tag=DIALOG, label=title, no_collapse=True, width=width, height=height, pos=self._place(width, height), on_close=self.close_dialog):
             dpg.add_input_text(tag=ANSWER, hint="Type to search", width=-1, callback=narrow)
             with dpg.child_window(height=-30, border=False):

@@ -5,6 +5,7 @@ from __future__ import annotations
 import os
 import signal
 import sys
+import textwrap
 import traceback
 from collections.abc import Callable
 from pathlib import Path
@@ -32,6 +33,7 @@ from workspace_shell_dpg.interaction import CanvasInput, Request
 from workspace_shell_dpg.menu import (
     add_canvas_link_command,
     add_command_command,
+    add_note_command,
     build_canvas_menu,
     build_context_menu,
     build_relation_menu,
@@ -134,6 +136,8 @@ MOST_USES = 8
 class ShellWindow:
     # Build the window for one session.
     def __init__(self, session: CanvasSession):
+        # Whether the list of findings opens by itself when it comes.
+        self._waits_for_findings = False
         # What is done after so many more frames.
         self._soon: list[tuple[int, Callable[[], None]]] = []
         self.session = session
@@ -794,7 +798,7 @@ class ShellWindow:
             ]
             # Rows do not show places, so new cards go where there is room.
             place = session.room_below() if session.in_rows else request.place
-            menu = build_canvas_menu(*place, hidden_ids=hidden, perspective=session.perspective, running=session.running_count(), gone=session.gone_things())
+            menu = build_canvas_menu(*place, hidden_ids=hidden, perspective=session.perspective, running=session.running_count(), gone=session.gone_things(), found=bool(session.findings))
             self.dialogs.show_menu(menu, lambda action: self.choose(action, None))
         elif request.kind == "card_menu":
             selected = session.scene.selected_ids()
@@ -900,6 +904,8 @@ class ShellWindow:
             "tidy": self.tidy,
             "perspective": lambda: self.switch_perspective(command.payload["to"]),
             "most_connected": self.list_most_connected,
+            "analyse": self.analyse,
+            "findings": self.list_findings,
             "ask_export": self.ask_export,
             "ask_import": self.ask_import,
         }
@@ -1383,6 +1389,26 @@ class ShellWindow:
             lambda number: self.act(lambda: session.jump_to(entries[number][1], *self.canvas_size())),
         )
 
+    # Begin the analysis. Its answer opens as a list when it comes.
+    def analyse(self) -> None:
+        self._waits_for_findings = self.session.analyse()
+
+    # List what the analysis found. A click leads to the things, and the last entry keeps the words on the canvas.
+    def list_findings(self) -> None:
+        session, findings = self.session, self.session.findings or []
+
+        # Show the things of a sentence, or keep all sentences.
+        def chosen(number: int) -> None:
+            if number < len(findings):
+                session.show_finding(findings[number], *self.canvas_size())
+            else:
+                x, y = session.room_below()
+                session.run(add_note_command(x, y, w=520.0, h=60.0 + 40.0 * len(findings), label="What the analysis found", note_text="".join(f"- {one['words']}\n" for one in findings)))
+
+        # Long sentences go on in the next line.
+        entries = [textwrap.fill(one["words"], 95) for one in findings] + ["Keep it as a note"]
+        self.dialogs.show_list("What stands out", entries, lambda number: self.act(lambda: chosen(number)), wide=True)
+
     # Ask for the name of the file to export to.
     def ask_export(self) -> None:
         self.dialogs.ask_text(
@@ -1536,6 +1562,11 @@ class ShellWindow:
             self._text_frame()
         if self.session.tick():
             self.needs_drawing = True
+            # The answer shows itself, unless somebody is busy with something else by now.
+            if self._waits_for_findings and self.session.findings is not None:
+                self._waits_for_findings = False
+                if self.editor is None and not self.dialogs.open and not self.dialogs.menu_open:
+                    self.list_findings()
         # A running drag must not have its cards changed under the pointer. Saving can do that too.
         if not self.pointer.busy:
             if self.session.save_if_due():
