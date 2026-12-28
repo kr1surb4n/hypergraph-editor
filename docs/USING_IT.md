@@ -168,6 +168,12 @@ Select two or more cards, press Ctrl+G. Drag the frame to move them together. Do
 - **Put one in:** select the group and the card, right-click → *Put into “…”*.
 - **Give it values:** right-click its frame → *Values…*, then one `name = value` per line. Notes inside show the value where they say `${name}`, and scripts inside get it as `$name`. In groups inside groups, the innermost one decides.
 - **See only the group:** right-click its frame → *Enter*, or *Open in new window*. New cards you make there join the group. Go back with the trail at the top.
+- **Make it a real folder:** right-click its frame → *Turn into a folder…* and type a name.
+  - The folder is made inside this one. Files move into it, and the arrangement, inner groups and relations go along.
+  - Every real file in the group must be unlocked first, each one. If one is locked, nothing happens and it is named.
+  - Notes become text files, unless you untick the box. Notes that use `${name}` stay notes.
+  - Relations to things outside stay here, with links to what moved. Where that is not possible, nothing happens and the relation is named.
+  - Ctrl+Z puts everything back and the folder in the trash, as long as nothing in the folder was changed.
 
 ## Saving
 

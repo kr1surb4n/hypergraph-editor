@@ -76,7 +76,7 @@
 | 🟡 | A group with a canvas of its own that you can enter | – | you can enter it; its cards still lie on the folder's canvas |
 | ✅ | A group that carries values (`${name}`) for what is inside | – | in notes and scripts; in names and portal targets with step 18 |
 | ⬜ | A group with inputs and outputs | – | |
-| ⬜ | Turn a group into a real folder | – | step 14 |
+| ✅ | Turn a group into a real folder | right-click a frame → Turn into a folder… | only unlocked files; notes become text files; Ctrl+Z |
 
 ## 6. Portals, moving around, links
 

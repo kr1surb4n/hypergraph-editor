@@ -24,6 +24,7 @@
 | Groups; taking cards out and putting them in | `test_scene_layout.py`, `test_group_members.py`, `test_canvas_window.py` |
 | Choosing with a rectangle; finding a card; opening a folder | `test_canvas_input.py`, `test_finding.py`, `test_find_and_open_window.py` |
 | Real files: locked, unlocked per card, never overwritten, undo | `test_real_files.py`, `test_real_files_window.py` |
+| A group becomes a real folder: all or nothing, undo | `test_make_folder.py`, `test_make_folder_window.py` |
 | Changes on disk show by themselves; undo survives them | `test_watching.py`, `test_watching_window.py` |
 | Everything else leaves user files untouched | `test_house_rules.py` |
 
@@ -36,6 +37,8 @@ What is still missing: `docs/FEATURES.md`.
 - Relations are read from the folders above up to the home folder.
 - The trash works only for files on the same disk as the home folder; others are refused.
 - When one window removes a note it just made with Ctrl+Z, changes another window made to that note go with it.
+- When a group becomes a folder, links on other canvases to what was in it say "Source not found".
+- Ctrl+Z on a new folder is refused as soon as anything in it was changed, also when only a card was moved there.
 - When the window is killed or crashes, a script it was running goes on.
 - In a very tangled graph arrows run behind cards that they do not belong to.
 - Two HIF files with the same file name and the same numbers count as one file.
