@@ -21,7 +21,7 @@ from workspace_shell_dpg.hif import NotUsable, export_document, read_document, r
 from workspace_shell_dpg.hittest import select_many, select_only
 from workspace_shell_dpg.materialize import real_files
 from workspace_shell_dpg.menu import add_link_command, add_note_command, add_things_command, repeat_command, set_note_text_command
-from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, flow_of, pipes_of
+from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, filter_of, flow_of, is_pipe, pipes_of
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
 from workspace_shell_dpg.persistence import CanvasFile, canvas_from, document_of, read_canvas
 from workspace_shell_dpg.relations import (
@@ -541,26 +541,37 @@ class CanvasSession:
         path = self._file_behind(card)
         return path is not None and card.proxy is None and command_of(path) is not None
 
-    # Say whether a script is "ready", "repeating" or "running", or give None for other cards.
+    # Give the card whose flow is meant: for a pipe the one that sends, otherwise the card itself.
+    def _in_flow(self, card: SceneCard) -> SceneCard:
+        sender = self.scene.find_card(card.ends[0]) if is_pipe(card) else None
+        return sender or card
+
+    # Say whether a script or a flow is "ready", "repeating" or "running", or give None for a card that is in none.
     def script_state(self, card: SceneCard) -> str | None:
-        if not self.is_script(card):
-            return None
+        card = self._in_flow(card)
         run = self.output_of(card)
         # Cards that were started together are stopped together, so all of them count as running.
         if run is not None and run.flowing:
             return "running"
-        names, _pipes = connected(pipes_of(self.scene), card.placement_id)
+        names, pipes = connected(pipes_of(self.scene), card.placement_id)
+        if not pipes and not self.is_script(card):
+            return None
         return "repeating" if names & self._repeating.keys() else "ready"
 
     # Count the cards that run together with a card, itself included.
     def connected_count(self, card: SceneCard) -> int:
-        return len(connected(pipes_of(self.scene), card.placement_id)[0])
+        return len(connected(pipes_of(self.scene), self._in_flow(card).placement_id)[0])
 
     # Name what a card runs. A command with other words is another command, so it never shows the old output.
     def _run_key(self, card: SceneCard, folder: Path | None = None) -> Hashable:
         folder = folder or self.folder
         if card.kind == "command":
             return (folder, card.placement_id, card.note_text)
+        # The same for a filter. The words of a note may change, because they are not run.
+        if card.ends is not None:
+            return (folder, card.placement_id, card.label.strip())
+        if card.kind == "note":
+            return (folder, card.placement_id)
         # Seen through a portal, the path is counted from the folder behind it.
         return folder / (card.source_path or "") if folder != self.folder else self._file_behind(card)
 
@@ -571,6 +582,14 @@ class CanvasSession:
     # Give the last run of a card's script, or None.
     def output_of(self, card: SceneCard) -> Run | None:
         return self.output_at(card, self.folder)
+
+    # Give what arrived last at a note that is the screen of a pipe, or None for other notes.
+    def screen_of(self, card: SceneCard, folder: Path) -> Run | None:
+        run = self.output_at(card, folder)
+        if run is None or not run.fed:
+            return None
+        scene = self.scene if folder == self.folder else self.canvas_of(folder)
+        return run if any(card.placement_id in pipe.ends[1:] for pipe in pipes_of(scene)) else None
 
     # Say whether a line can be sent to what a card runs.
     def hears(self, card: SceneCard) -> bool:
@@ -594,24 +613,27 @@ class CanvasSession:
     def shown(self, card: SceneCard) -> SceneCard:
         return filled(self.scene, card)
 
-    # Run a card's script because the user asked for it, and show what it says on the card.
+    # Run a card's script and all that is connected because the user asked for it, and show what they say on the cards.
     def run_script(self, card: SceneCard) -> bool:
-        if not self.is_script(card):
+        if self.script_state(card) is None:
             self.message = "Only scripts and commands on this canvas can be run"
             return False
+        card = self._in_flow(card)
         names = self._start(card)
         if not names:
             return False
-        for name in names:
-            if self.scene.card_by_id(name).representation_id != "output":
-                self.run(set_representation_command(name, "output"))
-        self.message = f"Started {len(names)} connected cards" if len(names) > 1 else ""
+        # Notes, files and arrows keep their looks.
+        cards = [one for one in map(self.scene.card_by_id, names) if one.ends is None]
+        for one in cards:
+            if one.representation_id != "output" and self.is_script(one):
+                self.run(set_representation_command(one.placement_id, "output"))
+        self.message = f"Started {len(cards)} connected cards" if len(cards) > 1 else ""
         return True
 
     # Start a card and everything connected to it by pipes. Give the names of all, or none when it did not work.
     def _start(self, card: SceneCard) -> tuple[str, ...]:
         try:
-            flow = flow_of(self.scene, card.placement_id, self.is_script)
+            flow = flow_of(self.scene, card.placement_id, self._problem_in_flow)
         except NotAFlow as error:
             self.message = str(error)
             return ()
@@ -621,6 +643,9 @@ class CanvasSession:
         jobs = [self._job(one, takes_input=not repeats) for one in cards.values()]
         if None in jobs:
             self.message = f"“{short_name(list(cards.values())[jobs.index(None)])}” is not a script any more"
+            return ()
+        if len({job.key for job in jobs}) < len(jobs):
+            self.message = "The same file takes part twice. Remove one of its cards from the pipes."
             return ()
         keys = {name: job.key for name, job in zip(cards, jobs)}
         readers = {keys[name]: tuple(keys[one] for one in others) for name, others in flow.readers.items()}
@@ -632,15 +657,40 @@ class CanvasSession:
             self._repeat_later(repeats[0])
         return flow.names
 
+    # Say why a card cannot take part in a flow, or None when it can.
+    def _problem_in_flow(self, card: SceneCard, fed: bool) -> str | None:
+        name = f"“{short_name(card)}”"
+        if card.kind == "note" or self.is_script(card):
+            return None
+        path = self._file_behind(card)
+        if card.kind != "file" or path is None:
+            return f"{name} cannot be part of a pipe. Scripts, commands, notes and files can."
+        if not path.is_file():
+            return f"{name} is not there or cannot be read"
+        if command_of(path) is not None:
+            return f"{name} is a script of another folder. Go to its source to run it."
+        return f"{name} cannot read from a pipe. To write a file, use a command such as: tee {card.source_path}" if fed else None
+
     # Say how a card runs, with the values that hold at its place, or None when it is no script any more.
     def _job(self, card: SceneCard, takes_input: bool) -> Job | None:
+        key, name = self._run_key(card), short_name(card)
+        # A filter stands behind its sender, so it has the same values.
+        values = values_around(self.scene, card.ends[0] if card.ends is not None else card.placement_id)
+        if card.ends is not None:
+            return Job(key, name, command_line(filter_of(card)), self.folder, values)
+        if card.kind == "command":
+            # A script works in its own folder, a command in the folder of the canvas.
+            return Job(key, name, command_line(card.note_text), self.folder, values, takes_input)
+        if card.kind == "note":
+            # A note passes on what arrives. When nothing can arrive it sends its own words, whose last line has an end too.
+            words = self.shown(card).note_text or ""
+            words += "\n" if words and not words.endswith("\n") else ""
+            return Job(key, name, ["cat"], self.folder, values, source=words.encode("utf-8", errors="replace"))
         path = self._file_behind(card)
-        # A script works in its own folder, a command in the folder of the canvas.
-        command = command_line(card.note_text) if card.kind == "command" else command_of(path)
-        folder = self.folder if card.kind == "command" else path.parent
-        if command is None:
-            return None
-        return Job(self._run_key(card), short_name(card), command, folder, values_around(self.scene, card.placement_id), takes_input)
+        if not self.is_script(card):
+            return Job(key, name, ["cat"], self.folder, values, source=path)
+        command = command_of(path)
+        return Job(key, name, command, path.parent, values, takes_input) if command is not None else None
 
     # Describe what runs together with a card: which programs, and who sends to whom.
     def _flow_mark(self, card: SceneCard) -> Hashable:
@@ -661,6 +711,7 @@ class CanvasSession:
 
     # Ask a script and everything connected to it to end, and do not run it again.
     def stop_script(self, card: SceneCard) -> None:
+        card = self._in_flow(card)
         self._forget_repeating(card)
         self.runner.stop(self._run_key(card))
 
@@ -854,10 +905,11 @@ class CanvasSession:
     # Collect words for a new relation: the ones used here first, then the common ones.
     def words_to_offer(self, chosen: list[str] | None = None, most: int = 6) -> list[str]:
         used = [card.label for card in reversed(self.scene.everything()) if card.ends is not None]
-        # Only what can run can be connected by a pipe.
-        cards = [self.scene.find_card(name) for name in chosen or ()]
-        pipes = bool(cards) and all(card is not None and self.is_script(card) for card in cards)
-        words = [PIPE] * pipes + [word for word in (*used, *COMMON_WORDS) if word != PIPE]
+        # A pipe is offered where one is possible and something in it runs. Two notes are more often related by words.
+        cards = [card for card in map(self.scene.find_card, chosen or ()) if card is not None]
+        possible = all(self._problem_in_flow(card, fed=place > 0) is None for place, card in enumerate(cards))
+        pipes = possible and any(self.is_script(card) for card in cards)
+        words = [PIPE] * pipes + [word for word in (*used, *COMMON_WORDS) if pipes or not word.strip().startswith(PIPE)]
         return list(dict.fromkeys(words))[:most]
 
     # Go to the folder in which a relation from above was written.

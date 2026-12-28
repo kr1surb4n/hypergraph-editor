@@ -9,11 +9,13 @@ import shutil
 import signal
 import subprocess
 import sys
+import tempfile
 import threading
 import time
+from contextlib import nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Hashable
+from typing import BinaryIO, Callable, ContextManager, Hashable
 
 # Keep at most this many bytes of what a script says; older ones are dropped.
 MOST_OUTPUT = 65536
@@ -71,6 +73,8 @@ class Job:
     folder: Path
     values: dict[str, str]
     takes_input: bool = False
+    # What it reads when no other program feeds it: words, or a file.
+    source: bytes | Path | None = None
 
 
 class Inlet:
@@ -122,6 +126,8 @@ class Run:
     # Whether other cards feed it, and whether it was ended because nobody read on.
     fed: bool = False
     cut: bool = False
+    # Whether it said an error message, which only a sender says apart.
+    complained: bool = False
     # The threads that carry on what it says, and whether they heard anything new.
     _carriers: list[threading.Thread] = field(default_factory=list)
     _news: bool = False
@@ -262,6 +268,7 @@ class Run:
     def _note_errors(self) -> None:
         with self.process.stderr as source:
             while piece := os.read(source.fileno(), 65536):
+                self.complained = True
                 self._note(piece)
 
     # Send a signal to the script and everything it started.
@@ -272,20 +279,33 @@ class Run:
             pass
 
 
+# Open what a program should read: a file, or words in a file without a name. Nothing opens as None.
+def _open_source(source: bytes | Path | None) -> ContextManager[BinaryIO | None]:
+    if source is None:
+        return nullcontext()
+    if isinstance(source, Path):
+        return open(source, "rb")
+    handle = tempfile.TemporaryFile()
+    handle.write(source)
+    handle.seek(0)
+    return handle
+
+
 # Start one program. One that sends says its errors apart, so that they are not passed on.
 def _start(job: Job, fed: bool, sends: bool) -> Run:
     # Python says things at once instead of collecting them first.
     environment = {**os.environ, "PYTHONUNBUFFERED": "1", **job.values}
-    process = subprocess.Popen(
-        job.command,
-        cwd=job.folder,
-        env=environment,
-        stdin=subprocess.PIPE if fed or job.takes_input else subprocess.DEVNULL,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE if sends else subprocess.STDOUT,
-        # A session of its own, so that everything it starts can be ended with it.
-        start_new_session=True,
-    )
+    with _open_source(None if fed else job.source) as source:
+        process = subprocess.Popen(
+            job.command,
+            cwd=job.folder,
+            env=environment,
+            stdin=source or (subprocess.PIPE if fed or job.takes_input else subprocess.DEVNULL),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE if sends else subprocess.STDOUT,
+            # A session of its own, so that everything it starts can be ended with it.
+            start_new_session=True,
+        )
     # The window looks in now and then and must not wait. The threads that carry things on do wait.
     if not sends:
         os.set_blocking(process.stdout.fileno(), False)

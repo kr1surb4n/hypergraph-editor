@@ -686,7 +686,7 @@ def _file_items(card: Any, placement_id: str | None, unlocked: bool) -> tuple[Me
 
 
 # Build the entries of a script or a command. The state is "ready", "repeating" or "running".
-def _script_items(state: str, hears: bool, typed: bool, connected: int = 1) -> tuple[MenuItem, ...]:
+def _script_items(state: str, hears: bool, typed: bool, connected: int = 1, scripted: bool = True) -> tuple[MenuItem, ...]:
     # Say how many start and stop together.
     all_of_them = f" {connected} connected cards" if connected > 1 else ""
     items = [] if state == "running" else [_entry("run", f"Run{all_of_them}", lambda: _request("run_script"))]
@@ -697,7 +697,9 @@ def _script_items(state: str, hears: bool, typed: bool, connected: int = 1) -> t
         items.append(_entry("stop", f"Stop{all_of_them}", lambda: _request("stop_script")))
     if typed:
         items.append(_entry("edit_command", "Edit command…", lambda: _request("edit_command")))
-    items.append(_entry("repeat", "Run every…", lambda: _request("ask_repeat")))
+    # Only what is a program itself can keep the time for a flow.
+    if scripted:
+        items.append(_entry("repeat", "Run every…", lambda: _request("ask_repeat")))
     items.append(_entry("whole_output", "Whole output…", lambda: _request("whole_output")))
     return tuple(items)
 
@@ -801,7 +803,8 @@ def _representation_action_items(spec: RepresentationSpec, target: Any) -> tuple
 
 
 # Build the menu of a relation. The ends are given as (id, name), because the relation knows only their ids.
-def build_relation_menu(card: Any, ends: list[tuple[str, str]]) -> MenuModel:
+# For a pipe the state of its flow is given too, and how many cards are in it.
+def build_relation_menu(card: Any, ends: list[tuple[str, str]], flow: str | None = None, connected: int = 1) -> MenuModel:
     name = card.placement_id
 
     # Build the entry that follows the relation to one of its ends.
@@ -822,7 +825,11 @@ def build_relation_menu(card: Any, ends: list[tuple[str, str]]) -> MenuModel:
             _entry("hide", "Hide", lambda: hide_command([name])),
             _entry("remove", "Remove from canvas", lambda: remove_command([name])),
         ]
-    return MenuModel(target_id=name, sections=(MenuSection(id="relation", label=f"Relation: {card.label}", items=tuple(items)),))
+    relation = MenuSection(id="relation", label=f"Relation: {card.label}", items=tuple(items))
+    if flow is None:
+        return MenuModel(target_id=name, sections=(relation,))
+    pipe = MenuSection(id="script", label="Pipe", items=_script_items(flow, False, False, connected, scripted=False))
+    return MenuModel(target_id=name, sections=(pipe, relation))
 
 
 # Menu entries that belong to the canvas and do not work in the graph.
@@ -849,6 +856,7 @@ def build_context_menu(
     script: str | None = None,
     hears: bool = False,
     connected: int = 1,
+    scripted: bool = True,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -912,8 +920,9 @@ def build_context_menu(
     # A script is there to be run, so that comes before its looks.
     if script is not None:
         typed = getattr(_target_object(target), "kind", None) == "command"
-        items = _script_items(script, hears, typed, connected)
-        sections.append(MenuSection(id="script", label="Command" if typed else "Script", items=items))
+        items = _script_items(script, hears, typed, connected, scripted)
+        label = "Pipe" if not scripted else "Command" if typed else "Script"
+        sections.append(MenuSection(id="script", label=label, items=items))
     # A choice of one look is no choice, so it is left out.
     if len(represent_as.items) > 1:
         sections.append(MenuSection(id="representations", label="Representations", items=(represent_as,)))

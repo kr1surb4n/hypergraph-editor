@@ -20,7 +20,7 @@ class NotAFlow(ValueError):
 
 @dataclass(frozen=True)
 class Flow:
-    # The cards that run together, senders before their readers, and who sends to whom.
+    # What runs together, senders before their readers, and who sends to whom. An arrow with a filter runs like a card.
     names: tuple[str, ...]
     readers: dict[str, tuple[str, ...]]
 
@@ -29,6 +29,11 @@ class Flow:
 def is_pipe(card: SceneCard) -> bool:
     words = card.label.strip()
     return card.ends is not None and words.startswith(PIPE) and not words.startswith(PIPE * 2)
+
+
+# Give the command that stands on a pipe as a filter, or nothing for a plain one.
+def filter_of(pipe: SceneCard) -> str:
+    return pipe.label.strip().removeprefix(PIPE).strip()
 
 
 # List the pipes that are shown on a canvas, also those written in the folders above.
@@ -48,24 +53,32 @@ def connected(pipes: Iterable[SceneCard], name: str) -> tuple[set[str], list[Sce
 
 
 # Work out the flow a card belongs to. A card without pipes is a flow of its own.
-def flow_of(scene: Scene, name: str, can_run: Callable[[SceneCard], bool]) -> Flow:
+# The given function says why a card cannot take part, told whether others send to it.
+def flow_of(scene: Scene, name: str, problem: Callable[[SceneCard, bool], str | None]) -> Flow:
     found, pipes = connected(pipes_of(scene), name)
-    known = {card.placement_id: card for card in scene.everything()}
-    for pipe in pipes:
-        if pipe.label.strip() != PIPE:
-            raise NotAFlow(f"The arrow “{pipe.label.strip()}” has a filter, and these do not work yet. Put the filter on a card in between.")
+    known = scene.index()
+    fed = {end for pipe in pipes for end in pipe.ends[1:]}
     for one in sorted(found):
-        if one not in known or not can_run(known[one]):
-            title = short_name(known[one]) if one in known else one
-            raise NotAFlow(f"“{title}” cannot be part of a pipe yet. Only scripts and commands of this canvas can.")
+        reason = problem(known[one], one in fed) if one in known else f"“{one}” is not here"
+        if reason is not None:
+            raise NotAFlow(reason)
     readers: dict[str, list[str]] = defaultdict(list)
+    done: set[tuple[str, str, str]] = set()
     for pipe in pipes:
-        sender, *others = pipe.ends
-        # A second arrow between the same cards adds nothing.
-        readers[sender] += [one for one in others if one not in readers[sender]]
+        (sender, *others), words = pipe.ends, filter_of(pipe)
+        # A second arrow of the same kind between the same cards adds nothing.
+        others = [one for one in others if (sender, words, one) not in done]
+        done.update((sender, words, one) for one in others)
+        if words and others:
+            readers[sender].append(pipe.placement_id)
+            readers[pipe.placement_id] = others
+        else:
+            readers[sender] += others
+    found |= readers.keys()
     order = _in_order(found, readers)
     circle = _circle(found - set(order), readers)
     if circle:
+        circle = [one for one in circle if known[one].ends is None]
         names = " → ".join(f"“{short_name(known[one])}”" for one in (*circle, circle[0]))
         raise NotAFlow(f"These cards send in a circle: {names}. Remove one arrow.")
     return Flow(tuple(order), {sender: tuple(others) for sender, others in readers.items()})

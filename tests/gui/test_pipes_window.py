@@ -26,3 +26,21 @@ def test_draw_and_run(shell, world):
     shell.wait_for(lambda: (shell.saved() or {}).get("relations"), "the pipe")
     shell.choose(560, 380, "Run 2 connected cards")
     shell.wait_for(lambda: (world / "got").exists() and (world / "got").read_text() == "HELLO\n", "what came through the pipe")
+
+
+# Send a file through a filter, started from the menu of the arrow.
+def test_a_file_through_a_filter(shell, world):
+    add(shell, 660, 260, "cat > got", 1)
+    # The middle of alpha.txt, then the middle of the command.
+    shell.click(130, 90)
+    shell._xdo("keydown", "ctrl")
+    shell.click(810, 325)
+    shell._xdo("keyup", "ctrl")
+    shell.key("r")
+    shell.wait_for_editor()
+    shell.type("| tr a-z A-Z")
+    shell.key("Return")
+    shell.wait_for(lambda: (shell.saved() or {}).get("relations"), "the pipe")
+    # The word stands in the middle between them, beside the other cards.
+    shell.choose(475, 195, "Run 2 connected cards")
+    shell.wait_for(lambda: (world / "got").exists() and (world / "got").read_text() == "ALPHA TEXT\n", "what came through the filter")

@@ -311,7 +311,7 @@ def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, cha
         if placed.card.ends is not None:
             if not behind:
                 _draw_arrows(ops, placed, boxes, view)
-            _draw_word(ops, placed, view)
+            _draw_word(ops, placed, view, _filter_failed(session, placed.card, chain[-1]))
             continue
         # Skip what cannot be seen before doing any work for it.
         if overlap(view.rect(placed.x, placed.y, placed.w, placed.h), view.clip) is not None:
@@ -347,9 +347,15 @@ def _draw_arrows(ops: list, placed: Placed, boxes: dict[str, Rect], view: View) 
             ops.append(_head(x1, y1, x2, y2, HEAD_LENGTH * max(0.6, min(1.6, view.zoom)), color))
 
 
+# Say whether the filter on a pipe ended badly and said why. Without words it may only have found nothing.
+def _filter_failed(session: CanvasSession, card: SceneCard, folder: Path) -> bool:
+    run = session.output_at(card, folder) if is_pipe(card) else None
+    return run is not None and run.failed and run.complained
+
+
 # Draw the word of a relation. It covers the place where the lines meet.
-def _draw_word(ops: list, placed: Placed, view: View) -> None:
-    card, color = placed.card, _relation_color(placed.card)
+def _draw_word(ops: list, placed: Placed, view: View, failed: bool = False) -> None:
+    card, color = placed.card, WARN if failed and not placed.card.selected else _relation_color(placed.card)
     above = card.written_in is not None
     fill = PALE_WORD_BOX if above else WORD_BOX
     x, y, w, h = seen_box((placed.x, placed.y, placed.w, placed.h), view.zoom)
@@ -420,7 +426,7 @@ def _draw_card(
     inner_w = w - 2 * PAD
     if card.kind == "note" and card.representation_id == "virtual_note" and card.proxy is None:
         # A note is all words; it needs no title.
-        pen.block(x + PAD, y + PAD, inner_w, h - 2 * PAD, card.note_text or "Empty note", BRIGHT if card.note_text else DIM)
+        _draw_note(pen, session, card, chain[-1], (x + PAD, y + PAD, inner_w, h - 2 * PAD))
     else:
         # In portals and groups something fixed lies below the name, so the name has only that much room.
         whole = placed.h / of_name
@@ -441,7 +447,7 @@ def _draw_card(
                 lost = f"Cannot be reached: {card.leads_to}"
             pen.block(x + PAD, y + title_h, inner_w, h - title_h - PAD, lost, WARN)
         elif card.kind == "note" and card.representation_id == "virtual_note":
-            pen.block(x + PAD, y + title_h, inner_w, h - title_h - PAD, card.note_text or "Empty note")
+            _draw_note(pen, session, card, chain[-1], (x + PAD, y + title_h, inner_w, h - title_h - PAD))
         elif card.kind != "group":
             _draw_body(pen, session, card, chain[-1], (x, y + title_h, w, h - title_h))
 
@@ -450,6 +456,27 @@ def _draw_card(
         size = fit_corner(RESIZE_SQUARE_PX, placed.w * view.zoom, placed.h * view.zoom) / view.zoom
         gap = 2 / view.zoom
         _Pen(ops, view).box(placed.x + placed.w - gap - size, placed.y + placed.h - gap - size, size, size, SELECTED, SELECTED)
+
+
+# Draw the words of a note, and below them what arrives when it is the screen of a pipe.
+def _draw_note(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path, area: Rect) -> None:
+    x, y, w, h = area
+    run, pitch = session.screen_of(card, folder), line_pitch(BODY_SIZE)
+    if run is None:
+        pen.block(x, y, w, h, card.note_text or "Empty note", BRIGHT if card.note_text else DIM)
+        return
+    # Its own words get at most half of the room.
+    if card.note_text:
+        pen.block(x, y, w, h / 2, card.note_text)
+        used = len(layout_lines(card.note_text, w, h / 2, BODY_SIZE)) * pitch
+        y, h = y + used, h - used
+    pen.words(x, y, shorten(f"→ {run.status}", w, BODY_SIZE), BODY_SIZE, DIM)
+    room = max(1, int((h - pitch) // pitch))
+    # Like a terminal it shows the end. Lines without end are cut before they are wrapped.
+    text = "\n".join(line[:2000] for line in run.lines[-room:])
+    for line in layout_lines(text, w, 1e9, BODY_SIZE)[-room:] if text else ():
+        y += pitch
+        pen.words(x, y, line, BODY_SIZE, BRIGHT)
 
 
 # Draw a card's name and give the height it takes. Far away it shrinks less than the card, to stay readable.

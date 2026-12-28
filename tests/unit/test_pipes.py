@@ -7,7 +7,6 @@ import pytest
 from workspace_shell_dpg.drawing import PIPE_COLOR, Line, draw_canvas
 from workspace_shell_dpg.menu import (
     add_command_command,
-    add_note_command,
     build_context_menu,
     label_command,
     relate_command,
@@ -226,7 +225,7 @@ def test_stop_repeating(flow):
     session.repeat_script(session.scene.card_by_id("b"), "5")
     session.stop_script(session.scene.card_by_id("a"))
     assert session.script_state(session.scene.card_by_id("b")) != "repeating"
-    until(session, lambda: not last(session, "b").running)
+    until(session, lambda: not last(session, "a").running and not last(session, "b").running)
     assert session.script_state(session.scene.card_by_id("b")) == "ready"
 
 
@@ -241,22 +240,15 @@ def test_circles(flow):
     assert "first" not in session.message and not session.runner.runs
 
 
-# What cannot take part yet is named.
-def test_what_cannot_take_part(session):
+# What cannot take part is named, with a way out where there is one.
+def test_what_cannot_take_part(session, add_portal):
     session.run(add_command_command(0, 0, "cat", placement_id="a"))
-    session.run(add_note_command(0, 0, placement_id="n", note_text="my words"))
-    session.run(relate_command(["n", "a"], "|"))
-    assert not session.run_script(session.scene.card_by_id("a"))
-    assert "my words" in session.message and not session.runner.runs
-
-
-# A filter is not taken for an ordinary word.
-def test_a_filter_is_refused(flow):
-    session = flow("ab", a="echo x", b="cat")
-    arrow = next(card.placement_id for card in session.scene.cards if card.ends)
-    session.run(label_command(arrow, "| grep x"))
-    assert not session.run_script(session.scene.card_by_id("a"))
-    assert "filter" in session.message and not session.runner.runs
+    add_portal(session, "sub")
+    for ends, words in ((["p1", "a"], "Portal"), (["a", "fs:a.txt"], "tee"), (["fs:sub", "a"], "sub")):
+        session.run(relate_command(ends, "|"))
+        assert not session.run_script(session.scene.card_by_id("a"))
+        assert words in session.message and not session.runner.runs
+        session.undo()
 
 
 # When one card cannot be started, the others do not stay running.

@@ -281,7 +281,8 @@ class ShellWindow:
             self.ask_name(request.card)
         elif request.kind == "card_menu" and request.card.ends is not None:
             ends = [(name, short_name(session.scene.card_by_id(name))) for name in request.card.ends]
-            self.dialogs.show_menu(build_relation_menu(request.card, ends), lambda action: self.choose(action, request.card))
+            menu = build_relation_menu(request.card, ends, session.script_state(request.card), session.connected_count(request.card))
+            self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card))
         elif request.kind == "canvas_menu":
             hidden = [
                 card.placement_id
@@ -310,6 +311,7 @@ class ShellWindow:
                 script=session.script_state(request.card),
                 hears=session.hears(request.card),
                 connected=session.connected_count(request.card),
+                scripted=session.is_script(request.card),
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 
