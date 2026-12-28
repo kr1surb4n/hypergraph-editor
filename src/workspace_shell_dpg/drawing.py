@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import math
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Iterable, Iterator
 
+from hypergraph_library import Kind
 from workspace_shell_dpg.flow import is_pipe
+from workspace_shell_dpg.kinds import color_of
 from workspace_shell_dpg.image_preview import image_fallback_lines
 from workspace_shell_dpg.hittest import RESIZE_SQUARE_PX, fit_corner
 from workspace_shell_dpg.navigation import resolve_portal_target_folder
@@ -75,6 +78,10 @@ WORD_BOX: Color = (66, 40, 47, 255)
 PALE_ARROW: Color = (232, 128, 140, 120)
 PALE_WORD_BOX: Color = (46, 38, 43, 255)
 HEAD_LENGTH = 11.0
+# How long the marks and the gaps of a broken line are.
+DASHES = {"dashed": (9.0, 6.0), "dotted": (2.5, 5.0)}
+# The ground of the canvas, inside a hollow arrow head.
+GROUND: Color = (37, 37, 38, 255)
 UNLOCKED: Color = (255, 128, 48, 255)
 LINKED: Color = (186, 146, 230, 255)
 # Pipes, here and from a folder above.
@@ -90,6 +97,11 @@ EMPTY_PLUG = "Nothing has arrived yet. Right-click → Run. Each line of the pro
 # Behind what is told about a pipe, and how wide that may get.
 TOLD_BOX: Color = (37, 37, 38, 220)
 MOST_TOLD = 220.0
+# How wide the role of an end may get, and how small its letters.
+MOST_ROLE = 110.0
+SMALLEST_ROLE = 6.0
+# An arrow that nobody said anything about.
+USUAL = Kind("")
 SELECTED: Color = (255, 216, 110, 255)
 BAND: Color = (255, 216, 110, 28)
 BRIGHT: Color = (238, 238, 240, 255)
@@ -184,6 +196,8 @@ class Head:
     x3: float
     y3: float
     color: Color
+    # What is inside, when that is not the same colour.
+    fill: Color | None = None
 
 
 @dataclass(frozen=True)
@@ -311,7 +325,7 @@ def _draw_rows(session: CanvasSession, width: float, height: float) -> list:
         fill = CHOSEN_ROW if card.selected else STRIPE if number % 2 else NOTHING
         pen.box(0.0, top, width, ROW_H, fill, fill)
         # A small box in the colour of its kind stands before every name.
-        inside, frame = (WORD_BOX, _relation_color(replace(card, selected=False))) if card.ends else STYLES.get(card.kind, STYLES["file"])
+        inside, frame = (_word_ground(card), _relation_color(replace(card, selected=False))) if card.ends else STYLES.get(card.kind, STYLES["file"])
         frame = UNLOCKED if card.placement_id in scene.unlocked else WARN if card.missing else LINKED if card.proxy else frame
         indent = PAD + depth * INDENT
         pen.box(indent, top + 8.0, 10.0, 10.0, inside, frame)
@@ -375,12 +389,48 @@ def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, cha
 
 # Choose the colour of a relation: chosen, from a folder above, or an ordinary one.
 def _relation_color(card: SceneCard) -> Color:
-    if is_pipe(card) and not card.selected:
-        return PIPE_COLOR if card.written_in is None else PALE_PIPE
-    if gone_in(card) and not card.selected:
+    if card.selected:
+        return SELECTED
+    if gone_in(card) and not is_pipe(card):
         return PALE_GONE
     # What can be changed from here is as bright as what was written here.
-    return SELECTED if card.selected else ARROW if card.written_in is None or card.across else PALE_ARROW
+    pale, own = card.written_in is not None and not card.across, color_of(card.arrow)
+    if own is not None:
+        return (*own[:3], PALE_ARROW[3]) if pale else own
+    if is_pipe(card):
+        return PALE_PIPE if card.written_in is not None else PIPE_COLOR
+    return PALE_ARROW if pale else ARROW
+
+
+# Choose the ground for the word of a relation: dark, with a little of the colour of its kind.
+def _word_ground(card: SceneCard) -> Color:
+    above, own = card.written_in is not None and card.across is None, color_of(card.arrow)
+    if own is None:
+        return PALE_WORD_BOX if above else WORD_BOX
+    share = 0.08 if above else 0.2
+    return (*(round(30 + (part - 30) * share) for part in own[:3]), 255)
+
+
+# Cut a line into dashes or dots, but only where it is seen. They keep their place when the canvas moves.
+def _strokes(line: Rect, clip: Rect, style: str, scale: float) -> list[Rect]:
+    seen = clip_line(line, clip)
+    if seen is None or style not in DASHES:
+        return [] if seen is None else [seen]
+    x1, y1, x2, y2 = line
+    length = math.hypot(x2 - x1, y2 - y1)
+    if length < 1.0:
+        return [seen]
+    along_x, along_y = (x2 - x1) / length, (y2 - y1) / length
+    mark, gap = (part * scale for part in DASHES[style])
+    begin, end = (math.hypot(x - x1, y - y1) for x, y in (seen[:2], seen[2:]))
+    # Count from the start of the whole line, so that it does not crawl.
+    strokes, at = [], math.floor(begin / (mark + gap)) * (mark + gap)
+    while at < end:
+        near, far = max(at, begin), min(at + mark, end)
+        if near < far:
+            strokes.append((x1 + near * along_x, y1 + near * along_y, x1 + far * along_x, y1 + far * along_y))
+        at += mark + gap
+    return strokes
 
 
 # Draw the lines from the word of a relation to everything it joins, with an arrow head at all but the first.
@@ -389,6 +439,8 @@ def _draw_arrows(ops: list, placed: Placed, boxes: dict[str, Rect], view: View, 
     mid_x, mid_y = placed.x + placed.w / 2, placed.y + placed.h / 2
     # While a flow runs its arrows are thicker.
     thickness = max(1.0, min(3.0, 2.0 * view.zoom)) + (2.0 if passing is not None and passing.flowing else 0.0)
+    kind, scale = card.arrow or USUAL, max(0.6, min(1.6, view.zoom))
+    thickness *= 2.0 if kind.line == "thick" else 1.0
     for place, name in enumerate(card.ends):
         edge = edge_point(boxes[name], mid_x, mid_y)
         # When the word lies on the card itself there is no room for a line.
@@ -396,13 +448,14 @@ def _draw_arrows(ops: list, placed: Placed, boxes: dict[str, Rect], view: View, 
             continue
         x1, y1, _right, _bottom = view.rect(mid_x, mid_y, 0, 0)
         x2, y2, _right, _bottom = view.rect(*edge, 0, 0)
-        seen = clip_line((x1, y1, x2, y2), view.clip)
-        if seen is not None:
-            ops.append(Line(*seen, color, thickness))
+        ops += [Line(*stroke, color, thickness) for stroke in _strokes((x1, y1, x2, y2), view.clip, kind.line, scale)]
         inside = view.clip[0] <= x2 <= view.clip[2] and view.clip[1] <= y2 <= view.clip[3]
         # On a tag the first card here is the subject only when that is not elsewhere.
         if (place > 0 or card.subject_away) and inside:
-            ops.append(_head(x1, y1, x2, y2, HEAD_LENGTH * max(0.6, min(1.6, view.zoom)), color))
+            ops += _head(x1, y1, x2, y2, HEAD_LENGTH * scale, color, kind.head, thickness)
+        role = kind.role(card.places[place] if card.places else place)
+        if role and inside:
+            _draw_role(ops, role, seen_box((placed.x, placed.y, placed.w, placed.h), view.zoom), edge, view)
 
 
 # Say whether the filter on a pipe ended badly and said why. Without words it may only have found nothing.
@@ -415,7 +468,7 @@ def _filter_failed(session: CanvasSession, card: SceneCard, folder: Path) -> boo
 def _draw_word(ops: list, placed: Placed, view: View, failed: bool = False, passing: Run | None = None) -> None:
     card, color = placed.card, WARN if failed and not placed.card.selected else _relation_color(placed.card)
     above = card.written_in is not None and card.across is None
-    fill = PALE_WORD_BOX if above else WORD_BOX
+    fill = _word_ground(card)
     x, y, w, h = seen_box((placed.x, placed.y, placed.w, placed.h), view.zoom)
     left, top, _right, _bottom = view.rect(x, y, 0, 0)
     text = relation_text(card)
@@ -447,13 +500,58 @@ def _passing(session: CanvasSession, card: SceneCard, folder: Path) -> Run | Non
     return session.passing(card, folder) if is_pipe(card) else None
 
 
+# Write the role of an end beside its line, near the end. Without room between the word and the card it is left out.
+def _draw_role(ops: list, role: str, word: Rect, end: tuple[float, float], view: View) -> None:
+    start = edge_point(word, *end)
+    if start is None or WORD_SIZE * view.zoom < SMALLEST_ROLE:
+        return
+    across, down = end[0] - start[0], end[1] - start[1]
+    length = math.hypot(across, down)
+    text = shorten(role, MOST_ROLE, WORD_SIZE)
+    wide, high = text_width(text, WORD_SIZE), line_pitch(WORD_SIZE)
+    along_x, along_y = across / max(length, 1e-6), down / max(length, 1e-6)
+    back = HEAD_LENGTH + 4.0 + (abs(along_x) * wide + abs(along_y) * high) / 2
+    if back + (abs(along_x) * wide + abs(along_y) * high) / 2 > length:
+        return
+    # It stands above its line, or to the right of a steep one.
+    side_x, side_y = (along_y, -along_x) if along_x > 0 or (along_x == 0 and along_y > 0) else (-along_y, along_x)
+    off = (abs(side_x) * wide + abs(side_y) * high) / 2 + 3.0
+    x, y = end[0] - along_x * back + side_x * off - wide / 2, end[1] - along_y * back + side_y * off - high / 2
+    left, top, _right, _bottom = view.rect(x, y, 0, 0)
+    _Pen(ops, View(left, top, view.zoom, view.clip)).words(0.0, 0.0, text, WORD_SIZE, DIM)
+
+
 # Build the head of an arrow that comes from one point and ends at another.
-def _head(from_x: float, from_y: float, x: float, y: float, length: float, color: Color) -> Head:
+def _head(from_x: float, from_y: float, x: float, y: float, length: float, color: Color, look: str = "filled", thickness: float = 2.0) -> list:
+    if look == "none":
+        return []
     far = max(1e-6, ((x - from_x) ** 2 + (y - from_y) ** 2) ** 0.5)
     along_x, along_y = (x - from_x) / far * length, (y - from_y) / far * length
     # The corners lie one length back and half a length to each side.
     back_x, back_y = x - along_x, y - along_y
-    return Head(x, y, back_x - along_y / 2, back_y + along_x / 2, back_x + along_y / 2, back_y - along_x / 2, color)
+    one, other = (back_x - along_y / 2, back_y + along_x / 2), (back_x + along_y / 2, back_y - along_x / 2)
+    if look == "open":
+        return [Line(*one, x, y, color, thickness), Line(*other, x, y, color, thickness)]
+    head = Head(x, y, *one, *other, color, GROUND if look == "hollow" else None)
+    # A diamond has a second half that points back.
+    return [head, Head(back_x - along_x, back_y - along_y, *one, *other, color)] if look == "diamond" else [head]
+
+
+# Draw a small picture of a kind: two cards and an arrow between them.
+def sample_of(kind: Kind, width: float, height: float) -> list:
+    view = View(0.0, 0.0, 1.0, (0.0, 0.0, width, height))
+    card = SceneCard("sample", 0.0, 0.0, 0.0, 0.0, label=kind.word or "…", kind="relation", ends=("one", "other"), arrow=kind)
+    card.w, card.h = relation_size(shorten(relation_text(card), width * 0.4, WORD_SIZE))
+    side, high = 44.0, 40.0
+    boxes = {"one": (8.0, (height - high) / 2, side, high), "other": (width - side - 8.0, (height - high) / 2, side, high)}
+    placed = Placed(card, (width - card.w) / 2, (height - card.h) / 2, card.w, card.h)
+    ops: list = []
+    pen = _Pen(ops, view)
+    for box in boxes.values():
+        pen.box(*box, *STYLES["file"])
+    _draw_arrows(ops, placed, boxes, view)
+    _draw_word(ops, placed, view)
+    return ops
 
 
 # Say what a card is called on its title line.

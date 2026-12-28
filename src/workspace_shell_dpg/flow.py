@@ -6,7 +6,7 @@ from collections import defaultdict
 from dataclasses import dataclass
 from typing import Callable, Iterable
 
-from workspace_shell_dpg.relations import short_name
+from workspace_shell_dpg.names import short_name
 from workspace_shell_dpg.scene import Scene, SceneCard, has_arrived
 
 # The word that makes a relation a pipe.
@@ -25,18 +25,29 @@ class Flow:
     readers: dict[str, tuple[str, ...]]
 
 
+# Say whether a word makes a relation a pipe. A pipe needs both its ends on one canvas.
+def is_pipe_word(label: str) -> bool:
+    return label.strip().startswith("|") and not label.strip().startswith("||")
+
+
 # Say whether a relation carries output from card to card. More words after the sign are a filter.
 def is_pipe(card: SceneCard) -> bool:
-    words = card.label.strip()
     # What a program named must not become a command that the next Run starts.
     if has_arrived(card):
         return False
-    return card.ends is not None and words.startswith(PIPE) and not words.startswith(PIPE * 2)
+    return card.ends is not None and is_pipe_word(pipe_words(card))
+
+
+# Give what makes a relation a pipe: its own words, or the filter of its kind. A tag has only half of its ends, so it gets none.
+def pipe_words(card: SceneCard) -> str:
+    if card.arrow is None or card.away or is_pipe_word(card.label):
+        return card.label.strip()
+    return card.arrow.filter.strip() or card.label.strip()
 
 
 # Give the command that stands on a pipe as a filter, or nothing for a plain one.
 def filter_of(pipe: SceneCard) -> str:
-    return pipe.label.strip().removeprefix(PIPE).strip()
+    return pipe_words(pipe).removeprefix(PIPE).strip()
 
 
 # List the pipes that are shown on a canvas, also those written in the folders above.

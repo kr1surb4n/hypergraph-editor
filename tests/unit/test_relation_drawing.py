@@ -114,9 +114,9 @@ def test_order_of_choosing(notes):
 def test_the_menu_of_a_relation(notes):
     card = notes.scene.card_by_id(relation_of(notes))
     menu = build_relation_menu(card, [("a", "Plan"), ("b", "Code")])
-    assert [item.label for item in menu.items] == ["Go to Plan", "Go to Code", "Change the words…", "Turn around", "Hide", "Remove from canvas"]
+    assert [item.label for item in menu.items] == ["Go to Plan", "Go to Code", "Change the words…", "Turn around", "Hide", "Remove from canvas", "Kind of arrow…"]
     card.written_in = "/somewhere/project"
-    assert [item.label for item in build_relation_menu(card, [("a", "Plan")]).items] == ["Go to Plan", "Go to project, where it was written"]
+    assert [item.label for item in build_relation_menu(card, [("a", "Plan")]).items] == ["Go to Plan", "Go to project, where it was written", "Kind of arrow…"]
 
 
 # The menu of a card offers its relations only when it has some.

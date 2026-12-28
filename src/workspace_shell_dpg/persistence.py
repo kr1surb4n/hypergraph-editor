@@ -15,7 +15,7 @@ from hypergraph_library.library import edges_in, things_in
 from hypergraph_library.rules import in_circles
 from hypergraph_library.store import LIBRARY_NAME, SIDECAR_DIR, keep_copy, locked, read_library, stamp_of, write_text
 from workspace_shell_dpg.canvas_state import ShellCanvasData
-from workspace_shell_dpg.names import short_name
+from workspace_shell_dpg.names import relation_size, short_name, shown_words
 from workspace_shell_dpg.scene import CANVAS_LINK, LEAST_LETTERS, MOST_LETTERS, Scene, SceneCard
 from workspace_shell_dpg.sharing import make_groups_sound
 from workspace_shell_dpg.two_files import APART, WHOLE, far_record, put_together, take_apart
@@ -316,6 +316,8 @@ def _link_from_record(record: dict[str, Any]) -> SceneCard | None:
 
 # Turn a relation into a relations[] record. Its x and y say how far its word was dragged from the middle.
 def _relation_to_record(card: SceneCard) -> dict[str, Any]:
+    # On the screen a kind may need more room; that is no part of the relation.
+    w, h = relation_size(shown_words(card.label))
     return {
         **card.extra,
         **({"hidden": True} if card.hidden else {}),
@@ -325,8 +327,8 @@ def _relation_to_record(card: SceneCard) -> dict[str, Any]:
         "ends": list(card.ends or ()),
         "x": card.x,
         "y": card.y,
-        "w": card.w,
-        "h": card.h,
+        "w": w,
+        "h": h,
     }
 
 

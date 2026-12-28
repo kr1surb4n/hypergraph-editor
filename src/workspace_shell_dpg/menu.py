@@ -305,6 +305,11 @@ def relate_across_command(ends: list[Any], label: str) -> Command:
     return _view_command("relate_across", ends=list(ends), label=label)
 
 
+# Say how all arrows with one word look, or with None take that away. The home is the folder that keeps it.
+def set_kind_command(kind: Any, home: Any, word: str = "", new: bool = False) -> Command:
+    return _view_command("set_kind", kind=kind, home=home, word=word, new=new)
+
+
 # Put an empty group beside a card, in which the lines of the card become cards.
 def catch_lines_command(placement_id: str, group_id: str | None = None, relation_id: str | None = None) -> Command:
     return _view_command(
@@ -803,6 +808,7 @@ def build_canvas_menu(
     more.append(_entry("reload", "Reload folder", lambda: _request("reload")))
     more.append(_entry("fit", "Fit everything", lambda: _request("fit")))
     more.append(_entry("most_connected", "Most connected…", lambda: _request("most_connected")))
+    more.append(_entry("kinds", "Kinds of arrows…", lambda: _request("kinds")))
     more.append(_entry("ask_export", "Export to HIF…", lambda: _request("ask_export")))
     more.append(_entry("ask_import", "Import from HIF…", lambda: _request("ask_import")))
     # New notes and portals have no relation yet, so they could not be seen in the graph.
@@ -855,8 +861,15 @@ def build_relation_menu(card: Any, ends: list[tuple[str, str]], flow: str | None
     def follow_away(place: int, label: str) -> MenuItem:
         return _entry(f"go_away:{place}", f"Go to {label}", lambda: _request("go_away", number=place))
 
-    items = [follow(end, label) for end, label in ends] if not card.away else []
-    items += [follow_away(place, shown) for place, (_folder, _element, shown) in enumerate(card.away)]
+    # Name something together with its role.
+    def with_role(label: str, place: int) -> str:
+        role = card.arrow.role(place) if card.arrow is not None else ""
+        return f"{label} ({role})" if role else label
+
+    items = [follow(end, with_role(label, place)) for place, (end, label) in enumerate(ends)] if not card.away else []
+    # The places that no end here has belong to the things elsewhere.
+    elsewhere = [place for place in range(len(card.away) + len(card.places)) if place not in card.places]
+    items += [follow_away(number, with_role(shown, place)) for number, (place, (_folder, _element, shown)) in enumerate(zip(elsewhere, card.away))]
     if card.across is not None:
         # It belongs to all its canvases, so it can be changed from each of them.
         items += [
@@ -881,6 +894,7 @@ def build_relation_menu(card: Any, ends: list[tuple[str, str]], flow: str | None
             _entry("hide", "Hide", lambda: hide_command([name])),
             _entry("remove", "Remove from canvas", lambda: remove_command([name])),
         ]
+    items.append(_entry("kind", "Kind of arrow…", lambda: _request("kind")))
     relation = MenuSection(id="relation", label=f"Relation: {card.label}", items=tuple(items))
     if flow is None:
         return MenuModel(target_id=name, sections=(relation,))

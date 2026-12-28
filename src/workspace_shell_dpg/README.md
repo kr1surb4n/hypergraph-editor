@@ -18,6 +18,7 @@ mouse, keys ── adapter_dpg ── interaction ── command ── session 
 | `drawing.py`, `text_layout.py` | what to draw, as plain data |
 | `menu.py` | menus and command builders |
 | `persistence.py`, `folder_scene.py` | the save files, and matching them with the folder |
+| `kinds.py`, `kind_dialog_dpg.py` | kinds of arrows: which hold here, how they are changed, and the dialog for it |
 | `across.py` | relations between things on two canvases, and what waits for its other end |
 | `two_files.py`, `names.py` | what goes to the library (`src/hypergraph_library`) and what stays here; what things are called there |
 | `sources.py` | links: find, read and write the original |

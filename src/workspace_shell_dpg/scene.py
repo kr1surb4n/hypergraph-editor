@@ -7,7 +7,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from typing import Any
 
-from hypergraph_library import Thing
+from hypergraph_library import Kind, Thing
 from workspace_shell_dpg.graph import arrange
 
 
@@ -84,6 +84,10 @@ class SceneCard:
     away: tuple[tuple[str, str, str], ...] = ()
     # Say whether the subject of the relation is one of those.
     subject_away: bool = False
+    # Of a tag: the place that each end here has in the whole relation.
+    places: tuple[int, ...] = ()
+    # What all arrows with this word have in common, or None. Looked up each time and never saved.
+    arrow: Kind | None = field(default=None, compare=False)
     # Say whether a group is folded up into one card.
     collapsed: bool = False
     # Say where a linked card gets its data from; None for cards that live here.

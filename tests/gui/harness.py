@@ -202,7 +202,14 @@ class ShellWindow:
 
     # Click a visible button by its label.
     def press(self, label: str) -> None:
-        item = self.wait_for(lambda: self.widget(text=label), f"the button {label!r}")
+        self._click_on(self.wait_for(lambda: self.widget(text=label), f"the button {label!r}"))
+
+    # Click a visible widget by its alias, such as a field for typing.
+    def click_widget(self, alias: str) -> None:
+        self._click_on(self.wait_for(lambda: self.widget(alias=alias), f"the widget {alias!r}"))
+
+    # Click the middle of a widget.
+    def _click_on(self, item: dict) -> None:
         ox, oy = self.window_origin()
         (x, y), (w, h) = item["min"], item["size"]
         self._xdo("mousemove", round(ox + x + w / 2), round(oy + y + h / 2))

@@ -2,6 +2,6 @@
 # It knows no editor and needs no other package. See README.md.
 
 from hypergraph_library.library import Library, Watch
-from hypergraph_library.model import Address, Damaged, Edge, NotPossible, Statement, Thing
+from hypergraph_library.model import Address, Damaged, Edge, Kind, NotPossible, Statement, Thing
 
-__all__ = ["Address", "Damaged", "Edge", "Library", "NotPossible", "Statement", "Thing", "Watch"]
+__all__ = ["Address", "Damaged", "Edge", "Kind", "Library", "NotPossible", "Statement", "Thing", "Watch"]

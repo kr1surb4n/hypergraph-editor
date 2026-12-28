@@ -7,6 +7,7 @@ from pathlib import Path
 
 from hypergraph_library import Address, Statement
 from hypergraph_library.library import folders_above
+from workspace_shell_dpg.flow import is_pipe, is_pipe_word, pipe_words
 from workspace_shell_dpg.names import WORD_H, WORD_PAD, WORD_SIZE, relation_size, short_name, shown_words
 from workspace_shell_dpg.persistence import CanvasFile
 from workspace_shell_dpg.scene import Box, Scene, SceneCard, between, clip_line
@@ -41,6 +42,9 @@ def relation_text(card: SceneCard) -> str:
     if card.away:
         more = f" +{len(card.away) - 1}" if len(card.away) > 1 else ""
         return f"{'←' if card.subject_away else '→'} {words} · {card.away[0][2]}{more}"
+    # What will run must be seen, also when it comes with the kind.
+    if is_pipe(card) and not is_pipe_word(card.label):
+        words = shown_words(f"{words} {pipe_words(card)}")
     return words if card.written_in is None else f"{words} · from {Path(card.written_in).name or card.written_in}"
 
 
@@ -108,11 +112,6 @@ def statements_across(folder: Path, scene: Scene) -> list[Statement]:
     return [entry for entry in statements_in(folder, scene) if entry.relation_id in across]
 
 
-# Say whether a word makes a relation a pipe. A pipe needs both its ends on one canvas.
-def is_pipe_word(label: str) -> bool:
-    return label.strip().startswith("|") and not label.strip().startswith("||")
-
-
 # Turn the relations from above, and those that go to other canvases, into cards.
 # With all ends here it is an ordinary arrow; with some of them elsewhere it is a tag that says where.
 def inherited_relations(folder: Path, scene: Scene, above: list[Statement]) -> list[SceneCard]:
@@ -157,6 +156,7 @@ def inherited_relations(folder: Path, scene: Scene, above: list[Statement]) -> l
             across=entry.relation_id if entry.across else None,
             away=tuple((str(end[0]), end[1], f"{end[0].name}/{entry.names[place]}") for place, end in away),
             subject_away=any(place == 0 for place, _end in away),
+            places=tuple(place for place, end in enumerate(entry.ends) if end in here) if away else (),
         )
         card.w, card.h = relation_size(relation_text(card))
         if away:

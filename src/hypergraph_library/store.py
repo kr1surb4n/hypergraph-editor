@@ -114,17 +114,17 @@ def read_library(content: bytes) -> dict[str, Any]:
         raise Damaged(f"{LIBRARY_NAME} is not a library")
     if document.get("version") != VERSION:
         raise Damaged(f"{LIBRARY_NAME} has version {document.get('version')!r}, and only {VERSION} is known here")
-    for section in ("edges", "things"):
+    for section in ("edges", "things", "kinds"):
         if not isinstance(document.get(section, []), list):
             raise Damaged(f"the {section} of {LIBRARY_NAME} are damaged")
     return document
 
 
-# Write a document as text with one line for each relation, group and thing.
+# Write a document as text with one line for each relation, group, thing and kind.
 def text_of(document: dict[str, Any]) -> str:
     parts = []
     for key, value in document.items():
-        if key in ("edges", "things") and value:
+        if key in ("edges", "things", "kinds") and value:
             lines = ",\n".join(f"    {json.dumps(one, ensure_ascii=False, allow_nan=False)}" for one in value)
             shown = f"[\n{lines}\n  ]"
         else:

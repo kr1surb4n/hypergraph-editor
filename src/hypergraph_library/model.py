@@ -46,6 +46,36 @@ class Thing:
     element: str | None = None
 
 
+# Bring a word into the form by which it is compared: capitals and extra spaces do not count.
+def word_key(word: str) -> str:
+    return " ".join(word.split()).casefold()
+
+
+@dataclass(frozen=True)
+class Kind:
+    # What all relations with one word have in common. How the names of lines, heads and colours look is up to a program.
+    word: str
+    line: str = "solid"
+    head: str = "filled"
+    # Written as #rrggbb; nothing means the usual one.
+    color: str = ""
+    # The role of each end, the subject first. The last one also holds for all ends that follow.
+    roles: tuple[str, ...] = ()
+    # A command that everything passes through, written like a pipe: "| sort".
+    filter: str = ""
+    # The folder in whose library it is kept.
+    folder: Path | None = field(default=None, compare=False)
+
+    # Say by what it is found.
+    @property
+    def key(self) -> str:
+        return word_key(self.word)
+
+    # Name the role of the end at this place, or give nothing.
+    def role(self, place: int) -> str:
+        return self.roles[min(place, len(self.roles) - 1)] if self.roles else ""
+
+
 @dataclass(frozen=True)
 class Statement:
     # One relation as a sentence that is understood outside its own folder.

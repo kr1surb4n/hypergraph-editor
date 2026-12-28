@@ -10,13 +10,16 @@ from pathlib import Path
 from typing import Any
 
 from workspace_core.commands import Command, CommandResult
+from hypergraph_library import Library
+from hypergraph_library.model import word_key
 from workspace_shell_dpg.files import FileStep, bad_name, explain, tied_here, write_log
 from workspace_shell_dpg.hif import without_directions
 from workspace_shell_dpg.materialize import FolderStep, NotPossible, plan, real_files
 from workspace_shell_dpg.portal_projection import get_portal_projection, is_portal_projection_open, normalized_portal_projection
 from workspace_shell_dpg.across import EdgeStep, changed_relation, new_relation
-from workspace_shell_dpg.relations import is_pipe_word, relation_size, shown_words
-from workspace_shell_dpg.flow import PIPE
+from workspace_shell_dpg.kinds import KindStep, kind_problem
+from workspace_shell_dpg.relations import relation_size, shown_words
+from workspace_shell_dpg.flow import PIPE, is_pipe_word
 from workspace_shell_dpg.scene import (
     ARRIVED,
     LEAST_LETTERS,
@@ -130,7 +133,7 @@ def _pour(source: SceneCard, target: SceneCard) -> None:
 
 
 # What a step can change outside this canvas.
-Edit = SourceEdit | FileStep | FolderStep | TextStep | EdgeStep
+Edit = SourceEdit | FileStep | FolderStep | TextStep | EdgeStep | KindStep
 
 
 @dataclass
@@ -237,7 +240,7 @@ class SceneState:
     def _replay(self, change: SceneChange, side: int) -> CommandResult:
         # Other canvases first: when an original cannot be put back, nothing here changes either.
         for edit in change.edits if side else reversed(change.edits):
-            if isinstance(edit, EdgeStep):
+            if isinstance(edit, EdgeStep | KindStep):
                 reason = self._replay_edge(edit, side)
             elif not isinstance(edit, SourceEdit):
                 reason = self._replay_file(edit, side)
@@ -286,8 +289,8 @@ class SceneState:
         write_log(self.folder, step.words() if side else f"undone: {step.words()}")
         return None
 
-    # Take a change of a relation between canvases back (0) or make it again (1).
-    def _replay_edge(self, step: EdgeStep, side: int) -> str | None:
+    # Take a change in a library, of a relation between canvases or a kind, back (0) or make it again (1).
+    def _replay_edge(self, step: EdgeStep | KindStep, side: int) -> str | None:
         try:
             step.do() if side else step.undo()
         except OSError as error:
@@ -748,13 +751,30 @@ class SceneState:
         return refuse("This relation is not there any more") if step is None else self._do_edge_step(step)
 
     # Change the library, and remember the step.
-    def _do_edge_step(self, step: EdgeStep) -> CommandResult:
+    def _do_edge_step(self, step: EdgeStep | KindStep) -> CommandResult:
         try:
             step.do()
         except OSError as error:
             return refuse(explain(error))
         self._edits, self.library_changed = (step,), True
         return CommandResult(ok=True)
+
+    # Say how all arrows with one word look, or take that away again.
+    def _set_kind(self, payload: dict) -> CommandResult:
+        kind, home = payload.get("kind"), Path(payload.get("home") or self.folder)
+        key = word_key(kind.word if kind is not None else str(payload.get("word") or ""))
+        reason = kind_problem(kind) if kind is not None else None
+        if reason is not None:
+            return refuse(reason)
+        try:
+            before = next((one for one in Library(home).kinds() if one.key == key), None)
+        except ValueError as error:
+            return refuse(str(error))
+        if payload.get("new") and before is not None:
+            return refuse(f"There is already a kind “{before.word}” there. Change that one instead.")
+        if before is None and kind is None:
+            return refuse("This kind of arrow is not there any more")
+        return self._do_edge_step(KindStep(home, before, kind))
 
     # Find how far the word of a new relation must step aside so that it covers nothing.
     def _room_for_word(self, relation: SceneCard) -> tuple[float, float]:
@@ -1336,6 +1356,7 @@ class SceneState:
         "size_letters": _size_letters,
         "add_relation": _add_relation,
         "relate_across": _relate_across,
+        "set_kind": _set_kind,
         "add_things": _add_things,
         "catch_lines": _catch_lines,
         "make_own": _make_own,

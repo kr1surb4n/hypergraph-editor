@@ -7,7 +7,7 @@ from collections.abc import Iterable
 from pathlib import Path
 from typing import Any
 
-from hypergraph_library.model import GROUP, RELATION, Address, Damaged, Edge, NotPossible, Statement, Thing
+from hypergraph_library.model import GROUP, RELATION, Address, Damaged, Edge, Kind, NotPossible, Statement, Thing, word_key
 from hypergraph_library.rules import in_circles, sound_groups
 from hypergraph_library.store import LIBRARY_NAME, SIDECAR_DIR, VERSION, keep_copy, locked, read_library, stamp_of, text_of, write_text
 
@@ -75,6 +75,21 @@ def _thing_record(thing: Thing) -> dict[str, Any]:
     return {"id": thing.id, "kind": thing.kind, "name": thing.name, **where}
 
 
+# Read one saved kind, or None when this version cannot use it. A part that makes no sense counts as not said.
+def _kind_from(record: Any, folder: Path) -> Kind | None:
+    if not isinstance(record, dict) or not isinstance(record.get("word"), str) or not word_key(record["word"]):
+        return None
+    said = {key: record[key] for key in ("line", "head", "color", "filter") if isinstance(record.get(key), str)}
+    roles = record.get("roles")
+    roles = tuple(roles) if isinstance(roles, list) and all(isinstance(one, str) for one in roles) else ()
+    return Kind(record["word"], **said, roles=roles, folder=folder)
+
+
+# Turn a kind into its saved form.
+def _kind_record(kind: Kind) -> dict[str, Any]:
+    return {"word": " ".join(kind.word.split()), "line": kind.line, "head": kind.head, "color": kind.color, "roles": list(kind.roles), "filter": kind.filter}
+
+
 # List the usable relations and groups of a document. Relations in a circle cannot be used.
 def edges_in(document: dict[str, Any]) -> list[Edge]:
     found: dict[str, Edge] = {}
@@ -135,6 +150,22 @@ class Library:
     def things(self) -> list[Thing]:
         return things_in(self._read())
 
+    # List the kinds of relations, also those of the folders above. Of two with one word the nearest counts.
+    def kinds(self, above: bool = False) -> list[Kind]:
+        found: dict[str, Kind] = {}
+        for library in (self, *map(Library, folders_above(self.folder) if above else ())):
+            try:
+                records = library._read().get("kinds", [])
+            except Damaged:
+                # Only the folder that was asked for has to be readable.
+                if library is self:
+                    raise
+                continue
+            for kind in (_kind_from(record, library.folder) for record in records):
+                if kind is not None:
+                    found.setdefault(kind.key, kind)
+        return list(found.values())
+
     # ---- the second door: find ----
 
     # Find relations as sentences: about one thing, with one word, and also those written in the folders above.
@@ -179,13 +210,17 @@ class Library:
 
     # ---- the third door: change ----
 
-    # Put in and take out relations and groups in one step, or do nothing and say why.
-    def change(self, put: Iterable[Edge] = (), remove: Iterable[str] = (), things: Iterable[Thing] = ()) -> None:
-        put, remove, things = list(put), set(remove), list(things)
-        if not put and not remove and not things:
+    # Put in and take out relations, groups and kinds in one step, or do nothing and say why.
+    def change(
+        self, put: Iterable[Edge] = (), remove: Iterable[str] = (), things: Iterable[Thing] = (), kinds: Iterable[Kind] = (), drop_kinds: Iterable[str] = ()
+    ) -> None:
+        put, remove, things, kinds, dropped = list(put), set(remove), list(things), list(kinds), {word_key(word) for word in drop_kinds}
+        if not all(kind.key for kind in kinds):
+            raise NotPossible("A kind of relation needs its word")
+        if not any((put, remove, things, kinds, dropped)):
             return
         # Nothing has to be made only to take something out of it.
-        if not put and not self.path.exists():
+        if not put and not kinds and not self.path.exists():
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # Nobody else can write between reading and writing.
@@ -195,6 +230,8 @@ class Library:
             _check(edges, put)
             changed = {**document, "edges": _put_edges(document.get("edges", []), put, remove)}
             changed["things"] = _put_things(document.get("things", []), things, changed["edges"])
+            if kinds or dropped:
+                changed["kinds"] = _put_kinds(document.get("kinds", []), kinds, dropped)
             if changed != document:
                 write_text(self.path, text_of(changed))
 
@@ -269,3 +306,16 @@ def _put_things(records: list[Any], things: list[Thing], edges: list[Any]) -> li
         elif name is None or name in joined:
             found.append(record)
     return found + [_thing_record(thing) for thing in new.values()]
+
+
+# Put kinds into the saved list, each at its old place. What is not understood stays.
+def _put_kinds(records: list[Any], kinds: list[Kind], dropped: set[str]) -> list[Any]:
+    new, found = {kind.key: kind for kind in kinds}, []
+    for record in records:
+        word = record.get("word") if isinstance(record, dict) else None
+        key = word_key(word) if isinstance(word, str) else None
+        if key in new:
+            found.append({**record, **_kind_record(new.pop(key))})
+        elif key is None or key not in dropped:
+            found.append(record)
+    return found + [_kind_record(kind) for kind in new.values()]

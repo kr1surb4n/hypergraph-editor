@@ -8,6 +8,8 @@ import json
 import os
 import time
 import uuid
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -59,6 +61,19 @@ def home_for(folders: list[Path]) -> Path:
 # ---- changing one ----
 
 
+# Keep the library of a folder to ourselves while it is changed. Whatever is wrong with it comes as one sort of error.
+@contextmanager
+def changing(home: Path) -> Iterator[Library]:
+    library = Library(home)
+    try:
+        library.path.parent.mkdir(exist_ok=True)
+        with locked(library.path.parent):
+            yield library
+    except ValueError as error:
+        # A damaged library, or something that the library refuses.
+        raise OSError(errno.EINVAL, str(error)) from error
+
+
 @dataclass
 class EdgeStep:
     # One change of a relation in the library of some folder, which can be taken back.
@@ -81,20 +96,14 @@ class EdgeStep:
 
     # Put one side in place of the other, but only when nobody changed the relation since.
     def _swap(self, expected: Edge | None, wanted: Edge | None) -> None:
-        library = Library(self.home)
-        try:
-            library.path.parent.mkdir(exist_ok=True)
-            with locked(library.path.parent):
-                now = library.get((expected or wanted).id)
-                if (now and (now.label, now.joins)) != (expected and (expected.label, expected.joins)):
-                    raise OSError(errno.ESTALE, "this relation was changed somewhere else in the meantime")
-                if wanted is None:
-                    library.change(remove=[expected.id])
-                else:
-                    library.change(put=[wanted], things=self.things)
-        except ValueError as error:
-            # A damaged library, or a relation that the library refuses.
-            raise OSError(errno.EINVAL, str(error)) from error
+        with changing(self.home) as library:
+            now = library.get((expected or wanted).id)
+            if (now and (now.label, now.joins)) != (expected and (expected.label, expected.joins)):
+                raise OSError(errno.ESTALE, "this relation was changed somewhere else in the meantime")
+            if wanted is None:
+                library.change(remove=[expected.id])
+            else:
+                library.change(put=[wanted], things=self.things)
 
     # Make the change.
     def do(self) -> None:

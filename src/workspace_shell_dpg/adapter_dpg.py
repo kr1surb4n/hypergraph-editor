@@ -12,6 +12,7 @@ import dearpygui.dearpygui as dpg
 
 from workspace_core.commands import Command
 from workspace_core.representations import ActionDescriptor
+from hypergraph_library import Kind
 from workspace_shell_dpg.across import End
 from workspace_shell_dpg.dialogs_dpg import Dialogs
 from workspace_shell_dpg.drawing import draw_band, draw_canvas
@@ -55,7 +56,10 @@ from workspace_shell_dpg.navigation import breadcrumb_label, name_of_target, res
 from workspace_shell_dpg.note_editor import NoteEditor
 from workspace_shell_dpg.painter_dpg import Painter
 from workspace_shell_dpg.persistence import load_shell_canvas
-from workspace_shell_dpg.relations import is_pipe_word, short_name
+from workspace_shell_dpg.flow import is_pipe_word
+from workspace_shell_dpg.kinds import describe
+from workspace_shell_dpg.kind_dialog_dpg import ask_kind
+from workspace_shell_dpg.relations import short_name
 from workspace_shell_dpg.scene import Scene, SceneCard, has_arrived, portal_target_display_text, portal_target_path
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.scene_state import ARRIVED_REASON
@@ -579,6 +583,8 @@ class ShellWindow:
             "whole_output": lambda: self.show_output(card),
             "ask_values": lambda: self.ask_values(card),
             "ask_make_folder": lambda: self.ask_make_folder(card),
+            "kind": lambda: self.ask_kind(card.arrow or Kind(card.label)),
+            "kinds": self.list_kinds,
             "relate": self.ask_relation,
             "relate_across": lambda: self.ask_across(self.session.ends_of(self.session.scene.selected_ids() or [card.placement_id])),
             "relate_inside": lambda: self.ask_across(self.session.ends_of([], (asked.inside, asked.inside_folder))),
@@ -971,6 +977,25 @@ class ShellWindow:
             lambda text: self.act(lambda: session.relate_with_waiting(ends, text)),
             suggestions=[word for word in session.words_to_offer() if not is_pipe_word(word)],
         )
+
+    # Ask how all arrows with one word look. One that has no folder yet is new.
+    def ask_kind(self, kind: Kind) -> None:
+        old = kind if kind.folder is not None else None
+        ask_kind(
+            self.dialogs,
+            self.painter,
+            kind,
+            self.session.folder,
+            lambda new, everywhere: self.act(lambda: self.session.save_kind(new, old, everywhere)),
+            lambda: self.act(lambda: self.session.remove_kind(kind)),
+            taken={one.key for one in self.session.kinds.values() if one.folder == self.session.folder},
+        )
+
+    # List the kinds of arrows that hold here. A click changes one, and the first entry makes a new one.
+    def list_kinds(self) -> None:
+        kinds = [Kind(""), *self.session.kinds.values()]
+        entries = ["New kind…", *(describe(kind, self.session.folder) for kind in kinds[1:])]
+        self.dialogs.show_list("Kinds of arrows", entries, lambda number: self.ask_kind(kinds[number]))
 
     # Search all cards by name, and notes by their words too.
     def find_card(self) -> None:

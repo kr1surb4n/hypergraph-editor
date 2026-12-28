@@ -350,7 +350,7 @@ def test_menus(src, design):
     join(src, "fs:app.py", design, "fs:plan.md")
     menu = build_relation_menu(tags(src)[0], [("fs:app.py", "app.py")])
     labels = [item.label for section in menu.sections for item in section.items]
-    assert labels == ["Go to design/plan.md", "Change the words…", "Turn around", "Remove this relation"]
+    assert labels == ["Go to design/plan.md", "Change the words…", "Turn around", "Remove this relation", "Kind of arrow…"]
     card = src.scene.card_by_id("fs:app.py")
     select_only(src.scene, "fs:app.py")
     for waiting, words in ((None, "Relate with something on another canvas…"), ("plan.md", "Relate “plan.md” with this…")):

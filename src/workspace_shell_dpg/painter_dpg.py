@@ -45,33 +45,42 @@ class Painter:
         if hasattr(self, "_canvas_font"):
             dpg.bind_item_font(self.drawlist, self._canvas_font)
 
+    # Draw a small picture of lines and words on another drawlist.
+    def paint_sample(self, drawlist: str, ops: list) -> None:
+        dpg.delete_item(drawlist, children_only=True)
+        if hasattr(self, "_canvas_font"):
+            dpg.bind_item_font(drawlist, self._canvas_font)
+        for op in ops:
+            self._paint_shape(op, drawlist)
+
     # Replace everything on the drawlist with the given shapes.
     def paint(self, ops: list) -> None:
         dpg.delete_item(self.drawlist, children_only=True)
         used = set()
         for op in ops:
-            if isinstance(op, Box):
-                dpg.draw_rectangle(
-                    (op.x1, op.y1), (op.x2, op.y2), color=op.border, fill=op.fill, thickness=op.thickness, parent=self.drawlist
-                )
-            elif isinstance(op, Words):
-                item = dpg.draw_text((op.x, op.y), op.text, color=op.color, size=op.size * _SIZE_FACTORS[op.font], parent=self.drawlist)
-                if op.font in self._fonts:
-                    dpg.bind_item_font(item, self._fonts[op.font])
-            elif isinstance(op, Line):
-                dpg.draw_line((op.x1, op.y1), (op.x2, op.y2), color=op.color, thickness=op.thickness, parent=self.drawlist)
-            elif isinstance(op, Head):
-                dpg.draw_triangle(
-                    (op.x1, op.y1), (op.x2, op.y2), (op.x3, op.y3), color=op.color, fill=op.color, parent=self.drawlist
-                )
-            elif isinstance(op, Picture):
+            if isinstance(op, Picture):
                 used.add(op.key)
                 self._paint_picture(op)
+            else:
+                self._paint_shape(op, self.drawlist)
         # Free pictures that are no longer on screen, including old versions of changed files.
         for key in [key for key in self._textures if key not in used]:
             texture = self._textures.pop(key)
             if isinstance(texture, tuple):
                 dpg.delete_item(texture[0])
+
+    # Draw one box, word, line or arrow head.
+    def _paint_shape(self, op: Box | Words | Line | Head, drawlist: str) -> None:
+        if isinstance(op, Box):
+            dpg.draw_rectangle((op.x1, op.y1), (op.x2, op.y2), color=op.border, fill=op.fill, thickness=op.thickness, parent=drawlist)
+        elif isinstance(op, Words):
+            item = dpg.draw_text((op.x, op.y), op.text, color=op.color, size=op.size * _SIZE_FACTORS[op.font], parent=drawlist)
+            if op.font in self._fonts:
+                dpg.bind_item_font(item, self._fonts[op.font])
+        elif isinstance(op, Line):
+            dpg.draw_line((op.x1, op.y1), (op.x2, op.y2), color=op.color, thickness=op.thickness, parent=drawlist)
+        elif isinstance(op, Head):
+            dpg.draw_triangle((op.x1, op.y1), (op.x2, op.y2), (op.x3, op.y3), color=op.color, fill=op.fill or op.color, parent=drawlist)
 
     # Load a picture once, or remember why it cannot be shown.
     def _texture(self, picture: Picture) -> tuple[int, int, int] | str:

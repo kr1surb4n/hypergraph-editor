@@ -14,6 +14,8 @@ from workspace_core.commands import Command, CommandResult, CommandScope
 from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
 from workspace_core.representations import set_representation_command
+from hypergraph_library import Kind
+from hypergraph_library.model import word_key
 from workspace_shell_dpg.across import End, begin_waiting, end_waiting, read_waiting, tell
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.canvas_state import ShellCanvasData
@@ -22,8 +24,9 @@ from workspace_shell_dpg.hif import NotUsable, export_document, read_document, r
 from workspace_shell_dpg.hittest import select_many, select_only
 from workspace_shell_dpg.materialize import real_files
 from workspace_shell_dpg.arrivals import Arrivals, Told, lines_of
-from workspace_shell_dpg.menu import add_command_command, add_link_command, add_note_command, add_things_command, relate_across_command, relate_command, repeat_command, set_note_text_command, set_part_command, write_text_command
-from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, filter_of, flow_of, is_pipe, pipes_of
+from workspace_shell_dpg.kinds import dress, kinds_around, place_name
+from workspace_shell_dpg.menu import add_command_command, add_link_command, add_note_command, add_things_command, relate_across_command, relate_command, repeat_command, set_kind_command, set_note_text_command, set_part_command, write_text_command
+from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, filter_of, flow_of, is_pipe, is_pipe_word, pipe_words, pipes_of
 from workspace_shell_dpg.meters import Value, values_in
 from workspace_shell_dpg.monitors import Monitor
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
@@ -173,6 +176,7 @@ class CanvasSession:
         # Relations written in the folders above show here when all their ends are here.
         self._above_stamps = self._stamps_above()
         self._above = statements_above(folder)
+        self.kinds = kinds_around(folder)
         self._show_inherited()
         self._joined = self._has_joins()
         if self._file.problem:
@@ -295,6 +299,7 @@ class CanvasSession:
         self.scene.inherited = inherited_relations(self.folder, self.scene, self._above)
         for card in self.scene.inherited:
             card.selected = card.placement_id in chosen
+        dress(self.scene, self.kinds)
 
     # Say whether anything here is tied to other canvases or could show on them.
     def _has_joins(self) -> bool:
@@ -363,6 +368,8 @@ class CanvasSession:
             self._catch_up()
             if self._above or self.scene.far or self.scene.inherited:
                 self._show_inherited()
+            else:
+                dress(self.scene, self.kinds)
             self._follow_group()
             self._read_facts()
             # In the graph a thing disappears with its last relation, and in a group when it is taken out.
@@ -391,10 +398,11 @@ class CanvasSession:
             self._read_above()
             self._looks.clear()
 
-    # Read again which relations are written in the folders above.
+    # Read again which relations are written in the folders above, and which kinds hold here.
     def _read_above(self) -> None:
         self._above_stamps = self._stamps_above()
         self._above = statements_above(self.folder)
+        self.kinds = kinds_around(self.folder)
 
     # Tell the libraries above what the things of this canvas are called now, when relations there join them.
     def _tell_others(self, renames: dict[str, str]) -> None:
@@ -579,6 +587,8 @@ class CanvasSession:
         data.scene = self.scene
         self._data = data
         refresh_links(self.folder, self.scene)
+        # The library that was read may say something new about kinds.
+        self.kinds = kinds_around(self.folder)
         self._show_inherited()
         self._looks.clear()
         self._joined = self._has_joins()
@@ -694,7 +704,7 @@ class CanvasSession:
             return (folder, card.placement_id, card.note_text)
         # The same for a filter. The words of a note may change, because they are not run.
         if card.ends is not None:
-            return (folder, card.placement_id, card.label.strip())
+            return (folder, card.placement_id, pipe_words(card))
         if card.kind in ("note", "group", "portal"):
             return (folder, card.placement_id)
         # Seen through a portal, the path is counted from the folder behind it.
@@ -962,6 +972,8 @@ class CanvasSession:
             self._changed_at = self.clock()
         if self._above:
             self._show_inherited()
+        else:
+            dress(self.scene, self.kinds)
         self._follow_group()
         self._read_facts()
         if self.perspective != "canvas" or self.scene.focus is not None:
@@ -982,7 +994,7 @@ class CanvasSession:
         names, pipes = connected(pipes_of(self.scene), card.placement_id)
         known = self.scene.index()
         keys = frozenset(self._run_key(known[name]) if name in known else name for name in names)
-        return (keys, frozenset((pipe.label.strip(), pipe.ends) for pipe in pipes))
+        return (keys, frozenset((pipe_words(pipe), pipe.ends) for pipe in pipes))
 
     # Note when a card's script runs again. Of connected cards only one keeps the time.
     def _repeat_later(self, card: SceneCard) -> None:
@@ -1354,8 +1366,33 @@ class CanvasSession:
         cards = [card for card in map(self.scene.find_card, chosen or ()) if card is not None]
         possible = all(self._problem_in_flow(card, fed=place > 0) is None for place, card in enumerate(cards))
         pipes = possible and any(self.is_script(card) for card in cards)
-        words = [PIPE] * pipes + [word for word in (*used, *COMMON_WORDS) if pipes or not word.strip().startswith(PIPE)]
-        return list(dict.fromkeys(words))[:most]
+        # The kinds that hold here come before the common words, and always have some room.
+        kinds = [kind.word for kind in self.kinds.values()]
+        words = [PIPE] * pipes + list(dict.fromkeys(used))[: most - 2 if kinds else most] + [*kinds, *COMMON_WORDS]
+        return list(dict.fromkeys(word for word in words if pipes or not self.makes_pipe(word)))[:most]
+
+    # Say whether a word would make a relation a pipe, by itself or through its kind.
+    def makes_pipe(self, word: str) -> bool:
+        kind = self.kinds.get(word_key(word))
+        return is_pipe_word(word) or (kind is not None and bool(kind.filter))
+
+    # ---- kinds of arrows ----
+
+    # Say how all arrows with one word look, here and below or everywhere. A kind that is there stays where it is kept.
+    def save_kind(self, kind: Kind, old: Kind | None = None, everywhere: bool = False) -> bool:
+        home = old.folder if old is not None else Path.home().resolve() if everywhere else self.folder
+        if self.run(set_kind_command(kind, home, new=old is None)).ok:
+            where = "everywhere" if home == Path.home().resolve() else f"in “{place_name(home)}” and below"
+            self.message = f"Arrows with “{kind.word}” look like this {where}. Ctrl+Z takes it back."
+            return True
+        return False
+
+    # Take a kind away. Its arrows stay and get their usual look.
+    def remove_kind(self, kind: Kind) -> bool:
+        if self.run(set_kind_command(None, kind.folder, word=kind.word)).ok:
+            self.message = f"Arrows with “{kind.word}” have their usual look again. Ctrl+Z takes it back."
+            return True
+        return False
 
     # ---- relations between canvases ----
 
@@ -1686,6 +1723,7 @@ class CanvasSession:
             refresh_links(folder, scene)
             # This canvas may hold relations about that folder which are not saved yet.
             scene.inherited = inherited_relations(folder, scene, statements_above(folder, {self.folder: self.scene}))
+            dress(scene, kinds_around(folder))
             self._looks[folder] = scene
         return self._looks[folder]
 
