@@ -1,6 +1,6 @@
 # Next steps
 
-**Waiting for the user:** the plan for steps 19–37 in `docs/design/2026-12-28-perspectives-of-a-project-design.md`. When approved, it replaces the list below.
+**Waiting for the user:** the plan for steps 19–45 in `docs/design/2026-12-28-perspectives-of-a-project-design.md`. When approved, it replaces the list below.
 
 1. **Use it for a day** on a real folder and write down what annoys. That list goes before everything below.
 2. Links on other canvases that follow a renamed file.
