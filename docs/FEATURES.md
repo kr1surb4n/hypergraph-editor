@@ -86,6 +86,7 @@
 | ✅ | Look into another folder on this canvas (portal), also nested; loops are stopped | 🟡 | a floating window instead |
 | ✅ | Pipes: an arrow `\|` sends what one script or command says to the next; they run and stop together | – | with filters on the arrow (`\| grep error`), notes and files as source, notes as screen |
 | ✅ | See on the arrows what passes; repeat a whole flow; stop everything at once | – | running again when a file changes is not there yet |
+| ✅ | Lines of a program become cards and relations in a group or behind a portal | – | HIF records, tabs, or plain names; changes are not sent back yet |
 | ✅ | Output as a big number, bars or a line over time; ready-made monitors | – | one line per card; monitors read Linux files |
 | ✅ | Unix links: see where they lead, follow them, make new ones | – | they are not corrected when the file they lead to is renamed |
 | ✅ | Links to other canvases: click to follow, right-click for a new window | – | asked for on 2026-12-28 |

@@ -83,6 +83,32 @@ A note at the end of a pipe has the same looks.
 - *Biggest programs* compares: memory that programs share is counted for each of them.
 - Leaving the canvas stops its monitors and forgets their past.
 
+## Lines become cards and relations
+
+1. Right-click a script or a command → **Turn its lines into cards**. An empty group appears, connected with a pipe.
+2. Right-click the command → **Run**.
+
+You can also draw a pipe to a group you have, or to a **portal**: then the cards land on the canvas behind it.
+
+**What a line can say:**
+
+| Line | Becomes |
+|---|---|
+| `Ann` | a card |
+| `Ann`, `knows`, `Bob` with tabs between | a relation and both cards; in a shell: `printf 'Ann\tknows\tBob\n'` |
+| `{"node": 1, "attrs": {"name": "Ann", "text": "more words"}}` | a card with a name and words |
+| `{"edge": 1, "attrs": {"name": "knows"}}` | the name of a relation |
+| `{"edge": 1, "node": 1, "direction": "tail"}` | the thing takes part in the relation; `tail` is the subject |
+
+With `"gone": true` in it, a record says that something is gone. A whole HIF file works too: `jq -c . file.hif.json`.
+
+- **Run again** and the cards follow: places, sizes and looks stay yours, names and words come from the program.
+- **Gone:** what a complete run did not speak of is marked in orange. *Remove what is gone* in the menu of the group or of an empty place takes it away. After an error or *Stop*, nothing is marked.
+- **Make it my own** lets you change a card; the program then leaves it alone. *Make all cards my own* does it for the whole group.
+- A card that you remove comes back with the next run, as long as the program speaks of it. *Hide* it instead.
+- Ctrl+Z skips what arrived. At most 5000 things and relations fit into one plug.
+- A group or a portal at the **beginning** of a pipe sends what it holds as such lines, once for each run.
+
 ## Pipes
 
 A pipe sends what one card says to the next, like `A | B` in a shell. It is a green arrow with the word `|`.
