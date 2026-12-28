@@ -59,6 +59,8 @@ class _File:
     classes: dict[str, ast.ClassDef] = field(default_factory=dict)
     # An imported name leads to (steps up, module, name in it); without a name it is the module itself.
     imports: dict[str, tuple[int, str, str]] = field(default_factory=dict)
+    # Modules from which everything is taken, as (steps up, module).
+    stars: list[tuple[int, str]] = field(default_factory=list)
 
 
 # ---- one file ----
@@ -99,7 +101,10 @@ def _read(text: str) -> _File:
                 found.imports.setdefault(known, (0, module, ""))
         elif isinstance(one, ast.ImportFrom):
             for name in one.names:
-                found.imports.setdefault(name.asname or name.name, (one.level, one.module or "", name.name))
+                if name.name == "*":
+                    found.stars.append((one.level, one.module or ""))
+                else:
+                    found.imports.setdefault(name.asname or name.name, (one.level, one.module or "", name.name))
     return found
 
 
@@ -263,6 +268,10 @@ class PythonClasses:
         self._asked = False
         # What the last look saw that nobody has asked about yet, and whether the answers are old because of it.
         self._told: tuple | None = None
+        # It counts up with every change that a look found, so that everybody can tell whether they know the newest.
+        self.version = 0
+        # The files that were compared with the disk since then. Between two looks nothing changes here.
+        self._checked: set[str] = set()
         self._old = False
 
     # List all Python files, as paths seen from the folder.
@@ -287,12 +296,14 @@ class PythonClasses:
         if now == (self._told or (self._listed, [stamp for stamp, _file in self._files.values()])):
             return False
         self._told, self._old = now, True
+        self.version += 1
         return True
 
-    # Read again what changed, and forget all answers when anything did.
+    # Read again what changed since the last look, and forget all answers when anything did.
     def _refresh(self) -> None:
-        if self._asked and not self.news() and not self._old:
+        if self._asked and not self._old:
             return
+        self._checked.clear()
         self._asked, self._old, self._told = True, False, None
         self._answers.clear()
         self._listed = self._list()
@@ -308,6 +319,9 @@ class PythonClasses:
 
     # Read one file, or give what it said last while it is broken.
     def _file(self, name: str) -> _File:
+        if name in self._checked:
+            return self._files[name][1]
+        self._checked.add(name)
         now, known = _stamp(self.folder / name), self._files.get(name)
         if known is not None and known[0] == now:
             return known[1]
@@ -323,6 +337,7 @@ class PythonClasses:
         return read
 
     # List the classes of a file, or of a folder and below, in the order in which they are written.
+    # The answer is that of the last look: ask "news" to look at the disk again.
     def of(self, source: str) -> list[ClassInfo]:
         self._refresh()
         source = os.path.normpath(source)
@@ -330,6 +345,29 @@ class PythonClasses:
             inside = [name for name in self._listed if source == "." or name == source or name.startswith(f"{source}/")]
             self._answers[source] = [self._info(name, called, node) for name in inside for called, node in self._file(name).classes.items()]
         return self._answers[source]
+
+    # List all files that were found.
+    def files(self) -> list[str]:
+        self._refresh()
+        return list(self._listed)
+
+    # Say which class of the project a name means in a file, or in one of its classes. None means that it is none.
+    def meaning(self, file: str, name: str, inside: str = "") -> str | None:
+        self._refresh_once()
+        return self._resolve(file, name, inside)
+
+    # Find a module as another file sees it.
+    def module(self, seen_from: str, up: int, name: str) -> str | None:
+        return self._module(seen_from, up, name)
+
+    # List what a file imports, as (steps up, module, name in it).
+    def imports(self, file: str) -> list[tuple[int, str, str]]:
+        return list(self._file(file).imports.values())
+
+    # Get ready when nobody asked for anything yet.
+    def _refresh_once(self) -> None:
+        if not self._asked:
+            self._refresh()
 
     # Describe one class.
     def _info(self, file: str, name: str, node: ast.ClassDef) -> ClassInfo:
@@ -391,6 +429,11 @@ class PythonClasses:
             return f"{file}:{name}"
         first, *rest = name.split(".")
         if first not in known.imports:
+            for up, module in known.stars:
+                there = self._module(file, up, module)
+                found = self._resolve(there, name, steps=steps - 1) if there is not None and there != file else None
+                if found is not None:
+                    return found
             return None
         up, module, called = known.imports[first]
         if called:

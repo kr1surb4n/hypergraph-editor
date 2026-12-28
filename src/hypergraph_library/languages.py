@@ -12,7 +12,7 @@ LONGEST_NAME = 60
 # The languages by the ends of file names.
 SUFFIXES = {
     ".html": "html", ".htm": "html", ".css": "css", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".jsx": "javascript",
-    ".py": "python", ".pyw": "python", ".json": "json", ".yaml": "yaml", ".yml": "yaml", ".md": "markdown", ".markdown": "markdown", ".txt": "text",
+    ".py": "python", ".pyw": "python", ".pyi": "python", ".json": "json", ".yaml": "yaml", ".yml": "yaml", ".md": "markdown", ".markdown": "markdown", ".txt": "text",
 }  # fmt: skip
 
 

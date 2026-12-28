@@ -113,8 +113,10 @@ def test_passed_on(tmp_path):
 def test_broken(project, tmp_path):
     assert len(project.of("shop.py")) == 5
     (tmp_path / "shop.py").write_text(SHOP + "\nclass (")
+    assert project.news()
     assert len(project.of("shop.py")) == 5 and "shop.py" in project.broken
     (tmp_path / "shop.py").unlink()
+    assert project.news()
     assert project.of("shop.py") == []
 
 
