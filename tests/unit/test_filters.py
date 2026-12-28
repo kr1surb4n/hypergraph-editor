@@ -177,11 +177,12 @@ def test_a_note_sends_its_words(session):
 # A long note does not hold up the window, also when nobody reads it.
 def test_a_long_note(session):
     note(session, "n", "word " * 200_000)
-    command(session, "b", "sleep 0.2; true")
+    # Whoever waits for this program waits a second. A busy computer needs far less only to start it.
+    command(session, "b", "sleep 1; true")
     pipe(session, "n", "b")
     began = time.time()
     assert session.run_script(session.scene.card_by_id("n"))
-    assert time.time() - began < 0.15
+    assert time.time() - began < 0.5
     until(session, lambda: not last(session, "n").running)
 
 
