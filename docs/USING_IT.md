@@ -11,7 +11,7 @@ Arranging cards never changes your files. A real file changes only when you unlo
 | Do this | To |
 |---|---|
 | Drag a card | move it (and everything else that is selected) |
-| Drag the small corner of a selected card | resize it |
+| Drag the small square in the corner of a selected card | resize it; the square is equally big at every zoom |
 | Drag empty canvas, or the middle button anywhere | move the view |
 | Wheel | zoom, or zoom the inside of an open portal |
 | Ctrl+click or Shift+click | add a card to the selection, or take it out |

@@ -6,6 +6,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from workspace_shell_dpg.image_preview import image_fallback_lines
+from workspace_shell_dpg.hittest import RESIZE_SQUARE_PX, fit_corner
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect
 from workspace_shell_dpg.preview import DEFAULT_PREVIEW_MAX_BYTES, DEFAULT_PREVIEW_MAX_LINES, cached_preview_lines_for_card
 from workspace_shell_dpg.properties import properties_lines_for_card
@@ -418,9 +419,11 @@ def _draw_card(
         elif card.kind != "group":
             _draw_body(pen, session, card, chain[-1], (x, y + title_h, w, h - title_h))
 
-    # Show the resize corner on chosen cards that can be resized. It does not grow with the text.
+    # Show the resize corner on chosen cards that can be resized. It is as big on screen at every zoom.
     if card.selected and not open_group and resizable:
-        _Pen(ops, view).box(placed.x + placed.w - 10, placed.y + placed.h - 10, 8, 8, SELECTED, SELECTED)
+        size = fit_corner(RESIZE_SQUARE_PX, placed.w * view.zoom, placed.h * view.zoom) / view.zoom
+        gap = 2 / view.zoom
+        _Pen(ops, view).box(placed.x + placed.w - gap - size, placed.y + placed.h - gap - size, size, size, SELECTED, SELECTED)
 
 
 # Draw a card's name and give the height it takes. Far away it shrinks less than the card, to stay readable.

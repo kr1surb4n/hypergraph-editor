@@ -215,3 +215,26 @@ def test_portal_name_grows_with_the_portal(session, add_portal):
     name = line(ops, "→ sub")
     assert name.size == pytest.approx(14 * 3**0.5)
     assert line(ops, "inner.txt").y >= name.y + name.size
+
+
+# The corner square is as big on screen at every zoom, so it can always be seen and grabbed.
+@pytest.mark.parametrize("zoom", [0.5, 1.0, 3.0])
+def test_the_corner_square_keeps_its_size(session, zoom):
+    from workspace_shell_dpg.drawing import SELECTED
+
+    session.scene.card_by_id("fs:a.txt").selected = True
+    session.camera.zoom = zoom
+    square = next(op for op in draw(session) if isinstance(op, Box) and op.fill == SELECTED)
+    assert (square.x2 - square.x1, square.y2 - square.y1) == pytest.approx((10, 10))
+
+
+# On a card that is tiny on screen the square gets smaller, so that the card itself can still be dragged.
+def test_the_corner_square_leaves_room_on_tiny_cards(session):
+    from workspace_shell_dpg.hittest import hit_test_resize_handle
+
+    card = session.scene.card_by_id("fs:a.txt")
+    card.x, card.y, card.w, card.h = 0, 0, 160, 80
+    session.camera.zoom = 0.2
+    # On screen this card is 32 by 16.
+    assert hit_test_resize_handle(session.scene, session.camera, 16, 8) is None
+    assert hit_test_resize_handle(session.scene, session.camera, 30, 14) == "fs:a.txt"

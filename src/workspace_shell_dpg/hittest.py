@@ -6,8 +6,14 @@ from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.relations import seen_box
 from workspace_shell_dpg.scene import Placed, Scene
 
-# Size in screen pixels of the grab square in each card's bottom-right corner.
-RESIZE_HANDLE_PX: int = 16
+# Size in screen pixels of the grab area in each card's bottom-right corner, and of the square that is seen there.
+RESIZE_HANDLE_PX: int = 18
+RESIZE_SQUARE_PX: int = 10
+
+
+# Make something in the corner smaller on a card that is tiny on screen, so that the rest can still be dragged.
+def fit_corner(size: float, card_w: float, card_h: float) -> float:
+    return min(size, card_w / 3, card_h / 3)
 
 
 # Give the box in which a card can be hit. The word of a relation is hit where it is seen.
@@ -54,7 +60,8 @@ def hit_test_resize_handle(
         if placed.card.members is not None and not placed.card.collapsed:
             return None
         # The handle is the square of screen pixels inside the bottom-right corner.
-        inside_handle = right - handle_px <= screen_x and bottom - handle_px <= screen_y
+        size = fit_corner(handle_px, right - left, bottom - top)
+        inside_handle = right - size <= screen_x and bottom - size <= screen_y
         return placed.card.placement_id if inside_handle else None
     return None
 
