@@ -65,7 +65,12 @@ Right-click a folder or a portal → **Open in new window**. A portal opens the 
 
 - Each window has its own perspective, undo and trail. Closing one leaves the others open.
 - What you change in one shows in the portals, links and relations of the others within about a second.
-- Do not work on the **same** folder in two windows yet: they do not share changes. The last one to save wins, and the other version is kept aside in `.canvas`.
+
+**Canvas and graph side by side:** right-click an empty place → *Graph in a new window*. Both windows work on the same folder, and what you do in one shows in the other within about a second.
+
+- Selection, zoom, undo and unlocked files belong to each window. Ctrl+Z takes back only what you did in *that* window.
+- If both change the same thing at the same moment, the last one to save wins. If it was text, the other version is kept as `.canvas/shell_canvas.kept-<time>.json`, and the line at the bottom says so.
+- What was removed in one window and changed in the other at the same moment stays.
 
 ## Relations
 
@@ -141,6 +146,6 @@ Select two or more cards, press Ctrl+G. Drag the frame to move them together. Do
 ## Saving
 
 It saves by itself, about half a second after a change. The line at the bottom tells you when something could not be saved.
-If the save file was damaged, or another program wrote it, the other version is kept as `.canvas/shell_canvas.kept-<time>.json`.
+If the save file was damaged, it is kept as `.canvas/shell_canvas.kept-<time>.json`.
 
 Undo lasts until you leave the canvas or close the window.

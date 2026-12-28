@@ -85,7 +85,7 @@
 | ✅ | Enter a folder and come back along the trail | 🟡 | tabs instead of a trail |
 | ✅ | Look into another folder on this canvas (portal), also nested; loops are stopped | 🟡 | a floating window instead |
 | ⬜ | Several folders open in tabs | yes | wanted (2026-12-28); a window still shows one at a time |
-| 🟡 | Open a folder, a portal or a group in a new window | – | folders and portals; groups after step 15 |
+| 🟡 | Open a folder, a portal or a group in a new window | – | folders and portals; groups are missing |
 | ✅ | Use a note, file or folder from another canvas here (link) | – | |
 | ⬜ | Link a portal or a group | – | |
 | ✅ | Links are read-only until you allow editing | – | |
@@ -115,7 +115,7 @@
 | | Feature | First version | Note |
 |---|---|---|---|
 | ⬜ | The same canvas as list, table or text | – | step 12 |
-| ⬜ | Several windows on one canvas; a change in one shows in all | – | steps 15 and 17 |
+| ✅ | Several windows on one canvas; a change in one shows in all | – | |
 | ✖ | Saved arrangements of views | – | dropped by the user on 2026-12-28 |
 
 ## 9. Saving
@@ -124,9 +124,9 @@
 |---|---|---|---|
 | ✅ | Saves by itself, as readable text inside the folder | yes | |
 | ✅ | Looking around writes nothing | yes | |
-| ✅ | Damaged or foreign save files are kept, never overwritten | – | |
+| ✅ | Damaged save files are kept, never overwritten | – | |
 | ✅ | A copied or moved folder keeps its canvas | yes | |
-| ⬜ | Two programs edit one canvas and the changes are merged | code | step 15; today the other version is kept aside |
+| ✅ | Two programs edit one canvas and the changes are merged | code | |
 | ✖ | Undo history survives closing the program | – | |
 
 ## 10. The dream

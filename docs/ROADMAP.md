@@ -34,7 +34,7 @@ Each step must work in the real window before the next one starts.
 | 12. Perspectives | the same canvas as list or table too (the graph came with step 11); one per window (rule 10 in `PROJECT.md`) |
 | 13. Live cards | a script card that shows its latest output; groups that carry values (`${name}`) |
 | 14. Materialize | turn a group into a real folder |
-| 15. Several programs at once | merge edits without conflicts (start from the archive's `merge.py`) |
+| 15. Several programs at once ✅ 2026-12-28 | work on one canvas in several windows, for example canvas and graph side by side |
 | 16. Dogfooding | organise this project inside itself |
 | 17. Open in a new window (folders and portals ✅ 2026-12-28) | right-click a folder, a portal or a group → *Open in new window*; dock the windows with your window manager |
 
@@ -42,7 +42,7 @@ Each step must work in the real window before the next one starts.
 
 - Wanted for sure: folders and groups. Portals: decided 2026-12-28, yes; it opens the folder the portal looks into.
 - A **folder** is a canvas of its own, so this part needed nothing else and is built.
-- A **group** lives on the same canvas as the window it came from. Two windows would then change one canvas, so step 15 comes first. Today the second one to save puts the other's version aside.
+- A **group** lives on the same canvas as the window it came from. Two windows then change one canvas, which works since step 15.
 - A window on a group also needs a way to show only that group.
 
 ## How every step is done
