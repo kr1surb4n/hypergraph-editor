@@ -177,7 +177,7 @@ def test_reload_and_return(grouped, world):
 def test_menu_and_command(grouped, world):
     card = grouped.scene.card_by_id("g")
     for graph in (False, True):
-        menu = build_context_menu(card, grouped.registry, graph=graph)
+        menu = build_context_menu(card, grouped.registry, perspective="graph" if graph else "canvas")
         assert {"enter_card", "open_window"} <= {item.id for part in menu.sections for item in part.items}
     assert grouped.folder_for_window(card) == world
     assert "--group=g" in command_for(world, "graph", "g") and command_for(world, "graph", "g")[-1] == str(world)

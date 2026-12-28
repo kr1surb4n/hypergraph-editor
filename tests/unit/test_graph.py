@@ -199,10 +199,10 @@ def test_canvas_things_are_refused(related):
     for command in (level_command(["a"], 1), group_command(["a", "b"]), add_note_command(0, 0)):
         result = related.run(command)
         assert not result.ok and "canvas" in result.reason
-    menu = build_context_menu(related.scene.card_by_id("a"), related.registry, selected=["a", "b"], group="G", graph=True)
+    menu = build_context_menu(related.scene.card_by_id("a"), related.registry, selected=["a", "b"], group="G", perspective="graph")
     offered = {item.id for section in menu.sections for item in section.items}
     assert not offered & {"level", "group", "leave_group"} and {"relate", "hide", "edit_note"} <= offered
-    canvas = [item.id for item in build_canvas_menu(0, 0, graph=True).sections[0].items]
+    canvas = [item.id for item in build_canvas_menu(0, 0, perspective="graph").sections[0].items]
     assert "tidy" in canvas and "add_note" not in canvas
     assert "tidy" not in [item.id for item in build_canvas_menu(0, 0).sections[0].items]
 

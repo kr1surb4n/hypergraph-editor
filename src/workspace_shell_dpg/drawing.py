@@ -10,6 +10,7 @@ from workspace_shell_dpg.portal_projection import get_portal_projection, portal_
 from workspace_shell_dpg.preview import DEFAULT_PREVIEW_MAX_BYTES, DEFAULT_PREVIEW_MAX_LINES, cached_preview_lines_for_card
 from workspace_shell_dpg.properties import properties_lines_for_card
 from workspace_shell_dpg.relations import WORD_PAD, WORD_SIZE, relation_size, relation_text, seen_box
+from workspace_shell_dpg.rows import HEADER_H, ROW_H, Cells, order, spans
 from workspace_shell_dpg.scene import (
     GROUP_PAD,
     GROUP_TITLE_H,
@@ -60,6 +61,13 @@ BRIGHT: Color = (238, 238, 240, 255)
 DIM: Color = (176, 180, 190, 255)
 WARN: Color = (240, 170, 120, 255)
 INSIDE: Color = (24, 34, 37, 255)
+NOTHING: Color = (0, 0, 0, 0)
+# Every second row, a chosen row, and the titles above them.
+STRIPE: Color = (255, 255, 255, 8)
+CHOSEN_ROW: Color = (92, 82, 44, 255)
+TITLES: Color = (48, 51, 60, 255)
+# How far the cards of a group are moved in, in the list.
+INDENT = 20.0
 
 
 @dataclass(frozen=True)
@@ -213,11 +221,52 @@ class _Pen:
 
 # Draw the whole canvas for a screen of the given size.
 def draw_canvas(session: CanvasSession, width: float, height: float) -> list:
+    if session.in_rows:
+        return _draw_rows(session, float(width), float(height))
     ops: list = []
     camera = session.camera
     view = View(camera.pan_x, camera.pan_y, camera.zoom, (0.0, 0.0, float(width), float(height)))
     _draw_scene(ops, session, session.scene, view, (session.folder,))
     return ops
+
+
+# Draw the list or the table: the rows that can be seen, and the titles above them.
+def _draw_rows(session: CanvasSession, width: float, height: float) -> list:
+    ops: list = []
+    scene, cells, columns = session.scene, Cells(session.scene), spans(session.perspective, width)
+    # Rows end below the titles, and both have life size.
+    pen = _Pen(ops, View(0.0, session.camera.pan_y, 1.0, (0.0, HEADER_H, width, height)))
+    first = max(0, int(-session.camera.pan_y // ROW_H))
+    last = first + int(height // ROW_H) + 2
+    for number, (card, depth) in enumerate(order(scene, cells)[first:last], first):
+        top = HEADER_H + number * ROW_H
+        fill = CHOSEN_ROW if card.selected else STRIPE if number % 2 else NOTHING
+        pen.box(0.0, top, width, ROW_H, fill, fill)
+        # A small box in the colour of its kind stands before every name.
+        inside, frame = (WORD_BOX, _relation_color(replace(card, selected=False))) if card.ends else STYLES.get(card.kind, STYLES["file"])
+        frame = UNLOCKED if card.placement_id in scene.unlocked else WARN if card.missing else LINKED if card.proxy else frame
+        indent = PAD + depth * INDENT
+        pen.box(indent, top + 8.0, 10.0, 10.0, inside, frame)
+        for key, _title, left, wide in columns:
+            start = left + (indent + 18.0 if key == "name" else PAD)
+            color = BRIGHT if key == "name" and not card.missing else DIM
+            text = shorten(cells.text(card, key), max(0.0, left + wide - start - PAD), BODY_SIZE)
+            pen.words(start, top + (ROW_H - line_pitch(BODY_SIZE)) / 2, text, BODY_SIZE, color)
+    _draw_titles(_Pen(ops, View(0.0, 0.0, 1.0, (0.0, 0.0, width, height))), scene, columns, width)
+    return ops
+
+
+# Draw the titles of the columns, with an arrow at the one that sorts the table.
+def _draw_titles(pen: _Pen, scene: Scene, columns: list, width: float) -> None:
+    pen.box(0.0, 0.0, width, HEADER_H, TITLES, TITLES)
+    column, turned = scene.sorting
+    for key, title, left, wide in columns:
+        text = shorten(title, max(0.0, wide - 2 * PAD - 14.0), BODY_SIZE)
+        pen.words(left + PAD, (HEADER_H - line_pitch(BODY_SIZE)) / 2, text, BODY_SIZE, DIM)
+        if scene.perspective == "table" and key == column:
+            x, tip, back = left + PAD + text_width(text, BODY_SIZE) + 9.0, HEADER_H / 2 - 3.0, HEADER_H / 2 + 3.0
+            tip, back = (back, tip) if turned else (tip, back)
+            pen.ops.append(Head(x, tip, x - 4.0, back, x + 4.0, back, SELECTED))
 
 
 # Draw the rectangle that chooses cards, as far as it is on the canvas.

@@ -43,6 +43,9 @@ CANVAS_ONLY = {
     "set_portal_projection", "add_note", "add_portal", "add_link",
 }
 
+# What makes no sense in a list or a table.
+NOT_IN_ROWS = {"move_placement", "resize_placement", "change_level", "set_collapsed", "set_portal_projection"}
+
 
 # Refuse a command with a reason a person can read.
 def refuse(reason: str) -> CommandResult:
@@ -298,9 +301,11 @@ class SceneState:
             return False
         if self.scene.perspective == "graph":
             if command.name in CANVAS_ONLY:
-                return refuse("This belongs to the canvas. Press G to go there.")
+                return refuse("This belongs to the canvas. Press C to go there.")
             if command.name == "move_placement":
                 return self._move_in_graph(payload)
+        elif self.scene.perspective != "canvas" and command.name in NOT_IN_ROWS:
+            return refuse("This belongs to the canvas. Press C to go there.")
         # All other places and sizes in here are those of the canvas, whatever is shown.
         focus, before = self.scene.focus, {card.placement_id for card in self.scene.cards}
         # Commands work on the whole canvas, but grouping wants to know whether a group's inside is shown.

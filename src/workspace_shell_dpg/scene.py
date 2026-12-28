@@ -128,10 +128,14 @@ class Scene:
     picked: list[str] = field(default_factory=list, repr=False)
     # Name the cards whose real files may be changed. Never saved, so every canvas opens locked.
     unlocked: set[str] = field(default_factory=set)
-    # Say how the cards are shown: arranged by hand on the canvas, or by their relations as a graph. Never saved.
+    # Say how the cards are shown: on the "canvas", as a "graph", a "list" or a "table". Never saved.
     perspective: str = "canvas"
     # Name the group whose inside is all that is shown, or None for the whole canvas. Never saved.
     focus: str | None = None
+    # What the disk says about files, as size and time of the last change. Only the table asks for it.
+    facts: dict[str, tuple[int | None, float]] = field(default_factory=dict, repr=False, compare=False)
+    # The column by which the table is sorted, and whether it is turned round. Never saved.
+    sorting: tuple[str, bool] = ("name", False)
     # The last automatic arrangement of the graph, and what it was made for.
     _graph_memory: tuple[Any, dict[str, Box]] = field(default=((), {}), init=False, repr=False, compare=False)
     _drag_preview: dict[str, tuple[float, float]] = field(default_factory=dict, init=False, repr=False)
@@ -340,6 +344,11 @@ class Scene:
     def layout(self) -> list[Placed]:
         if self.perspective == "graph":
             return self._graph_layout()
+        if self.perspective != "canvas":
+            # Rows are built on scenes, so they can only be asked for when they are needed.
+            from workspace_shell_dpg.rows import row_layout
+
+            return row_layout(self)
         index = self.index()
         inside = self.in_focus()
         # Inside a shown group it does not matter whether that group or one around it is folded or hidden.

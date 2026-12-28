@@ -17,7 +17,7 @@ def _resolve_source_path(folder: Path | str, source_path: str | None) -> Path | 
 
 
 # Format a file size in bytes as a stable human-readable 1024-based string.
-def _format_human_size(size_bytes: int) -> str:
+def format_human_size(size_bytes: int) -> str:
     # Keep byte values as integers for the smallest unit.
     if size_bytes < 1024:
         return f"{size_bytes} B"
@@ -70,7 +70,7 @@ def _file_lines(source_path: str, path: Path, stat_result, mode: str) -> list[st
     return [
         f"Path: {source_path}",
         kind_line,
-        f"Size: {_format_human_size(stat_result.st_size)}",
+        f"Size: {format_human_size(stat_result.st_size)}",
         f"Modified: {_format_friendly_modified(stat_result.st_mtime)}",
     ]
 

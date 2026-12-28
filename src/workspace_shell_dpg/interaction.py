@@ -9,6 +9,7 @@ from workspace_shell_dpg.gestures import DragGesture, ResizeGesture
 from workspace_shell_dpg.hittest import hit_test, hit_test_resize_handle, select_many, select_only, toggle_selection
 from workspace_shell_dpg.menu import collapse_command, set_portal_projection_command
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect, zoom_portal_camera_around_point
+from workspace_shell_dpg.rows import HEADER_H, ROW_H, spans
 from workspace_shell_dpg.scene import Scene, SceneCard
 from workspace_shell_dpg.scene_state import MIN_CARD_H, MIN_CARD_W
 from workspace_shell_dpg.session import MAX_ZOOM, MIN_ZOOM, CanvasSession
@@ -20,6 +21,8 @@ CLICK_SLOP = 3.0
 
 # One notch of the wheel.
 WHEEL_STEP = 1.1
+# In a list, one notch goes this many rows further.
+WHEEL_ROWS = 3
 
 
 @dataclass
@@ -109,12 +112,18 @@ class CanvasInput:
     def busy(self) -> bool:
         return self._gesture is not None or self._pan_from is not None or self._inner_pan is not None or self._band_keeps is not None
 
+    # Find the card under a point. The titles above rows cover what is scrolled behind them.
+    def _hit(self, x: float, y: float) -> str | None:
+        if self.session.in_rows and y < HEADER_H:
+            return None
+        return hit_test(self.session.scene, self.session.camera, x, y)
+
     # Find what an open portal shows under the pointer, or None when there is no open portal on top.
     def look_at(self, x: float, y: float) -> LookPoint | None:
         session = self.session
-        card = session.scene.find_card(hit_test(session.scene, session.camera, x, y))
-        # In the graph a portal is only a name.
-        if card is None or card.kind != "portal" or session.scene.perspective == "graph":
+        card = session.scene.find_card(self._hit(x, y))
+        # Everywhere but on the canvas a portal is only a name.
+        if card is None or card.kind != "portal" or session.scene.perspective != "canvas":
             return None
         projection = get_portal_projection(card)
         wx, wy = session.camera.screen_to_world(x, y)
@@ -137,10 +146,15 @@ class CanvasInput:
         if button == MIDDLE:
             self._pan_from = (session.camera.pan_x, session.camera.pan_y)
             return None
-        hit = hit_test(session.scene, session.camera, x, y)
+        hit = self._hit(x, y)
         if button == RIGHT:
             return self._ask_for_menu(hit, x, y)
         if button != LEFT:
+            return None
+        # A click on the title of a column sorts the table by it.
+        if session.in_rows and y < HEADER_H:
+            if session.perspective == "table":
+                session.sort_by(next((key for key, _title, left, wide in spans("table", session.view[0]) if x < left + wide), "name"))
             return None
         # Shift draws a rectangle from anywhere, Ctrl adds with one from an empty place.
         if band or (adding and hit is None):
@@ -149,6 +163,11 @@ class CanvasInput:
             return None
         if adding and hit is not None:
             toggle_selection(session.scene, hit)
+            return None
+
+        # Rows have no places of their own, so there is nothing to drag.
+        if session.in_rows and hit is not None:
+            select_only(session.scene, hit)
             return None
 
         # The corner handle wins over everything else on the card.
@@ -218,6 +237,7 @@ class CanvasInput:
             self._gesture.move(x, y)
         elif self._pan_from is not None:
             camera.pan_x, camera.pan_y = self._pan_from[0] + dx, self._pan_from[1] + dy
+            self.session.settle(*self.session.view)
         elif self._inner_pan is not None:
             name, pan_x, pan_y = self._inner_pan
             # The inside moves in steps of one gesture, which undo treats as a single step.
@@ -236,7 +256,11 @@ class CanvasInput:
         if band is not None:
             # Shift+click without a rectangle adds one card, like Ctrl+click.
             if not moved and clicked is not None:
-                toggle_selection(self.session.scene, clicked)
+                # In rows it takes everything in between too, as lists do everywhere.
+                if self.session.in_rows:
+                    self.session.choose_up_to(clicked)
+                else:
+                    toggle_selection(self.session.scene, clicked)
             return
         if gesture is None:
             return
@@ -260,12 +284,14 @@ class CanvasInput:
     def double_click(self, x: float, y: float) -> Request | None:
         self.cancel()
         session = self.session
-        card = session.scene.find_card(hit_test(session.scene, session.camera, x, y))
+        card = session.scene.find_card(self._hit(x, y))
         if card is None:
             return None
         if card.kind == "relation":
             return Request("rename", card)
-        if card.kind == "group":
+        if card.kind == "group" and session.in_rows:
+            session.enter_card(card)
+        elif card.kind == "group":
             session.run(collapse_command(card.placement_id, not card.collapsed))
         elif card.kind == "note":
             return Request("edit_note", card)
@@ -276,6 +302,9 @@ class CanvasInput:
     # Zoom around the pointer, inside a portal when the pointer is over one.
     def wheel(self, x: float, y: float, up: bool) -> None:
         session, camera = self.session, self.session.camera
+        if session.in_rows:
+            session.scroll(WHEEL_ROWS * ROW_H * (1 if up else -1))
+            return
         factor = WHEEL_STEP if up else 1 / WHEEL_STEP
         look = self.look_at(x, y)
         if look is not None:

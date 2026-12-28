@@ -44,7 +44,7 @@ def test_reasons(session, world, add_portal):
 @pytest.mark.parametrize("graph", [False, True])
 def test_the_menu(session, add_portal, graph):
     offers = lambda card: "open_window" in [
-        item.id for part in build_context_menu(card, session.registry, graph=graph).sections for item in part.items
+        item.id for part in build_context_menu(card, session.registry, perspective="graph" if graph else "canvas").sections for item in part.items
     ]
     assert offers(session.scene.card_by_id("fs:sub")) and offers(add_portal(session, "sub"))
     assert not offers(session.scene.card_by_id("fs:a.txt"))

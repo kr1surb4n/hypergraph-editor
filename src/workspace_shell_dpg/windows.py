@@ -8,9 +8,9 @@ from collections.abc import Callable
 from pathlib import Path
 
 
-# Build the command that opens a folder in a new window, as a canvas or as a graph, or only one group of it.
+# Build the command that opens a folder in a new window, in one of the perspectives, or only one group of it.
 def command_for(folder: Path, perspective: str = "canvas", group: str | None = None) -> list[str]:
-    options = ["--graph"] if perspective == "graph" else []
+    options = [f"--{perspective}"] if perspective != "canvas" else []
     options += [f"--group={group}"] if group is not None else []
     # With -P no Python file that happens to lie in the current folder is mistaken for a part of this program.
     return [sys.executable, "-P", "-m", "workspace_shell_dpg", *options, str(folder)]

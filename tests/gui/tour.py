@@ -108,6 +108,11 @@ def main(target: Path) -> None:
             shell.key("g")
             shell.wait_for(lambda: shell.sees("Graph ·"), "the graph")
             snap("6-graph.png")
+            # And as a list and a table.
+            for key, name in (("l", "List"), ("t", "Table")):
+                shell.key(key)
+                shell.wait_for(lambda: shell.sees(f"{name} ·"), "the rows")
+                snap(f"{'7' if key == 'l' else '8'}-{name.lower()}.png")
             shell.close()
     finally:
         screen.close()

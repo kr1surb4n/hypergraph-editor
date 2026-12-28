@@ -50,11 +50,15 @@ DRAWLIST = "canvas_drawlist"
 WINDOW = "main_window"
 TRAIL = "breadcrumb_bar"
 STATUS = "status_text"
-SWITCH = "perspective_button"
+# The buttons that lead to the other perspectives.
+SWITCHES = {"graph": "graph_button", "list": "list_button", "table": "table_button"}
 TITLE = "Hypergraph Workspace"
 
 # Height kept free for the bar above the canvas and the status line below it.
 BARS_H = 84
+
+# The keys that lead to the perspectives.
+_PERSPECTIVE_KEYS = {dpg.mvKey_C: "canvas", dpg.mvKey_G: "graph", dpg.mvKey_L: "list", dpg.mvKey_T: "table"}
 
 
 # Build the startup scene from the opened folder, merging its read-only listing with saved view state.
@@ -76,7 +80,10 @@ class ShellWindow:
         with dpg.window(tag=WINDOW, no_scrollbar=True, no_scroll_with_mouse=True):
             with dpg.group(horizontal=True):
                 dpg.add_button(label="Open", callback=lambda: self.act(self.ask_folder))
-                dpg.add_button(label="Graph", tag=SWITCH, callback=lambda: self.act(self.switch_perspective))
+                for name, tag in SWITCHES.items():
+                    dpg.add_button(
+                        label=name.capitalize(), tag=tag, user_data=name, callback=lambda _s, _a, to: self.act(lambda: self.switch_perspective(to))
+                    )
                 dpg.add_button(label="Undo", callback=lambda: self.act(session.undo))
                 dpg.add_button(label="Redo", callback=lambda: self.act(session.redo))
                 dpg.add_button(label="Fit", callback=lambda: self.act(self.fit))
@@ -114,11 +121,11 @@ class ShellWindow:
     def fit(self) -> None:
         self.session.fit(*self.canvas_size())
 
-    # Go from the canvas to the graph, or back.
-    def switch_perspective(self) -> None:
+    # Go to another perspective, or back to the canvas when it is shown already.
+    def switch_perspective(self, to: str) -> None:
         # A running drag ends first, or its preview would stay behind.
         self.pointer.cancel()
-        self.session.set_perspective("canvas" if self.session.perspective == "graph" else "graph")
+        self.session.set_perspective("canvas" if self.session.perspective == to else to)
 
     # Let the graph arrange itself again and show all of it.
     def tidy(self) -> None:
@@ -212,8 +219,10 @@ class ShellWindow:
             self.act(self.ask_folder)
         elif control and key == dpg.mvKey_F:
             self.act(self.find_card)
-        elif key == dpg.mvKey_G and not control:
-            self.act(self.switch_perspective)
+        elif key in _PERSPECTIVE_KEYS and not control:
+            self.act(lambda: self.switch_perspective(_PERSPECTIVE_KEYS[key]))
+        elif key in (dpg.mvKey_Up, dpg.mvKey_Down) and session.in_rows:
+            self.act(lambda: session.step(1 if key == dpg.mvKey_Down else -1))
         elif key == dpg.mvKey_R and not control:
             self.act(self.ask_relation)
         elif key == dpg.mvKey_F5:
@@ -243,7 +252,9 @@ class ShellWindow:
                 # The window of a group speaks only of what is in the group.
                 if card.hidden and (session.scene.focus is None or card.placement_id in session.scene.in_focus())
             ]
-            menu = build_canvas_menu(*request.place, hidden_ids=hidden, graph=session.perspective == "graph")
+            # Rows do not show places, so new cards go where there is room.
+            place = session.room_below() if session.in_rows else request.place
+            menu = build_canvas_menu(*place, hidden_ids=hidden, perspective=session.perspective)
             self.dialogs.show_menu(menu, lambda action: self.choose(action, None))
         elif request.kind == "card_menu":
             selected = session.scene.selected_ids()
@@ -258,7 +269,7 @@ class ShellWindow:
                 unlocked=request.card.placement_id in session.scene.unlocked,
                 group=around.label if around is not None else None,
                 chosen_groups=[(card.placement_id, card.label) for card in chosen if card.members is not None],
-                graph=session.perspective == "graph",
+                perspective=session.perspective,
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
 
@@ -271,7 +282,7 @@ class ShellWindow:
             "edit_portal_target": lambda: self.ask_target(card),
             "rename": lambda: self.ask_name(card),
             "enter_portal": lambda: self.session.enter_card(card),
-            "open_beside": self.open_beside,
+            "open_beside": lambda: self.open_beside(command.payload["to"]),
             "open_window": lambda: self.open_window(card),
             "enter_card": lambda: self.session.enter_card(card),
             "use_here": lambda: self.use_here(card, asked),
@@ -290,7 +301,7 @@ class ShellWindow:
             "reload": self.session.reload,
             "fit": self.fit,
             "tidy": self.tidy,
-            "perspective": self.switch_perspective,
+            "perspective": lambda: self.switch_perspective(command.payload["to"]),
             "most_connected": self.list_most_connected,
             "ask_export": self.ask_export,
             "ask_import": self.ask_import,
@@ -307,6 +318,8 @@ class ShellWindow:
         # A new card is chosen, and a new note is ready to be written.
         if result.ok and command.name in ("add_note", "add_portal"):
             select_only(self.session.scene, command.payload["placement_id"])
+            if self.session.in_rows:
+                self.session.look_at_card(command.payload["placement_id"], *self.canvas_size())
             if command.name == "add_note":
                 self.edit_note(self.session.scene.card_by_id(command.payload["placement_id"]))
 
@@ -320,10 +333,9 @@ class ShellWindow:
             # A warning about saving is more important than good news.
             self.session.message = reason or self.session.message or f"“{name}” opens in a new window"
 
-    # Open this folder in a second window that shows the other perspective.
-    def open_beside(self) -> None:
+    # Open this folder in a second window that shows another perspective.
+    def open_beside(self, other: str) -> None:
         session = self.session
-        other = "canvas" if session.perspective == "graph" else "graph"
         # The new window reads the disk.
         session.message = ""
         session.flush()
@@ -552,10 +564,11 @@ class ShellWindow:
 
     # Name the window after what it shows, so that several can be told apart.
     def _show_title(self) -> None:
-        graph = " · graph" if self.session.perspective == "graph" else ""
+        shown = self.session.perspective
+        how = f" · {shown}" if shown != "canvas" else ""
         here = self.session.trail[-1]
         name = here.label if here.group is None else f"{breadcrumb_label(here.folder)} › {here.label}"
-        title = f"{name}{graph} — {TITLE}"
+        title = f"{name}{how} — {TITLE}"
         if title != self._shown_title:
             self._shown_title = title
             dpg.set_viewport_title(title)
@@ -570,11 +583,14 @@ class ShellWindow:
         count = len(shown) - joins
         chosen = f" · {len(selected)} selected" if selected else ""
         zoom = f"zoom {round(session.camera.zoom * 100)}%"
-        if session.perspective == "graph":
+        if session.perspective != "canvas":
+            if not shown and session.in_rows:
+                return f"{session.perspective.capitalize()} · Nothing here yet. Right-click to add a note."
             if not shown:
-                return "Graph · No relations here yet. G shows the canvas; choose two or more cards there and press R."
+                return "Graph · No relations here yet. C shows the canvas; choose two or more cards there and press R."
             things = f"{count} thing{'s' if count != 1 else ''} · {joins} relation{'s' if joins != 1 else ''}"
-            return f"Graph · {things}{chosen} · {zoom}"
+            # Rows have no zoom.
+            return f"{session.perspective.capitalize()} · {things}{chosen}" + (f" · {zoom}" if not session.in_rows else "")
         # One chosen card says how high it lies.
         if len(selected) == 1:
             chosen += f" · level {session.scene.level(selected[0])}"
@@ -604,12 +620,15 @@ class ShellWindow:
             self.session.message = f"The window of “{folder.name or folder}” ended with an error"
         if self.session.wants_fit:
             self.act(self.fit)
-        other = "Canvas" if self.session.perspective == "graph" else "Graph"
-        if dpg.get_item_label(SWITCH) != other:
-            dpg.set_item_label(SWITCH, other)
+        # The button of what is shown leads back to the canvas.
+        for name, tag in SWITCHES.items():
+            label = "Canvas" if self.session.perspective == name else name.capitalize()
+            if dpg.get_item_label(tag) != label:
+                dpg.set_item_label(tag, label)
         # Drawing once per frame keeps fast drags smooth, however many events arrive.
         if self.needs_drawing:
             self.needs_drawing = False
+            self.session.settle(*self.canvas_size())
             shapes = draw_canvas(self.session, *self.canvas_size())
             if self.pointer.band is not None:
                 shapes += draw_band(self.pointer.band, *self.canvas_size())

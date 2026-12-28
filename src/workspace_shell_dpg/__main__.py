@@ -1,4 +1,4 @@
-"""Open one folder as an infinite canvas: python -m workspace_shell_dpg [--graph] [--group ID] [FOLDER]"""
+"""Open one folder as an infinite canvas: python -m workspace_shell_dpg [--graph | --list | --table] [--group ID] [FOLDER]"""
 
 import argparse
 
@@ -9,10 +9,13 @@ from workspace_shell_dpg.adapter_dpg import main
 def run() -> int:
     parser = argparse.ArgumentParser(prog="workspace_shell_dpg", description="Open one folder as an infinite canvas.")
     parser.add_argument("folder", nargs="?", help="the folder to open; this one when left out")
-    parser.add_argument("--graph", action="store_true", help="show the relations as a graph")
+    shown = parser.add_mutually_exclusive_group()
+    shown.add_argument("--graph", dest="shown", action="store_const", const="graph", help="show the relations as a graph")
+    shown.add_argument("--list", dest="shown", action="store_const", const="list", help="show the cards as a list")
+    shown.add_argument("--table", dest="shown", action="store_const", const="table", help="show the cards as a table")
     parser.add_argument("--group", metavar="ID", help="show only the inside of this group")
     given = parser.parse_args()
-    return main(given.folder, "graph" if given.graph else "canvas", given.group)
+    return main(given.folder, given.shown or "canvas", given.group)
 
 
 # Run the canvas shell when this module is executed as a script.

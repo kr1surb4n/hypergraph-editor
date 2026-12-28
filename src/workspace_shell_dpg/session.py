@@ -33,6 +33,7 @@ from workspace_shell_dpg.relations import (
     statements_in,
 )
 from workspace_shell_dpg.representation_defaults import default_registry
+from workspace_shell_dpg.rows import HEADER_H, ROW_H, ROWS
 from workspace_shell_dpg.scene import Scene, SceneCard
 from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
@@ -91,8 +92,12 @@ class CanvasSession:
         self.generation = 0
         # Every folder and group keeps its own view, once for each perspective.
         self._cameras: dict[tuple[Path, str, str | None], Camera] = {}
-        # How this window shows its cards: "canvas" or "graph".
+        # How this window shows its cards: "canvas", "graph", "list" or "table".
         self.perspective = "canvas"
+        # The column by which the table is sorted, and whether it is turned round.
+        self.sorting = ("name", False)
+        # The size of the drawing area, as the window last told it.
+        self.view = (1000.0, 640.0)
         # Asks the window to bring everything on screen, because only the window knows its size.
         self.wants_fit = False
         self._open(Path(folder).resolve())
@@ -128,6 +133,8 @@ class CanvasSession:
     # Show the cards in the perspective of this window, with the view it had last time.
     def _use_perspective(self) -> None:
         self.scene.perspective = self.perspective
+        self.scene.sorting = self.sorting
+        self._read_facts()
         key = (self.folder, self.perspective, self.scene.focus)
         # A graph arranges itself, and a group can lie anywhere, so bring them on screen at the first look.
         self.wants_fit = (self.perspective == "graph" or self.scene.focus is not None) and key not in self._cameras
@@ -140,6 +147,90 @@ class CanvasSession:
         self.message = ""
         self._use_perspective()
         self._choose_only_visible()
+
+    # ---- rows ----
+
+    # Say whether this window shows a list or a table.
+    @property
+    def in_rows(self) -> bool:
+        return self.perspective in ROWS
+
+    # Ask the disk for sizes and dates while the table shows them. Say whether anything is new.
+    def _read_facts(self) -> bool:
+        if self.perspective != "table":
+            return False
+        facts = {}
+        for card in self.scene.cards:
+            path = self._file_behind(card)
+            try:
+                about = path.stat() if path is not None else None
+            except (OSError, ValueError):
+                continue
+            if about is not None:
+                # The size of a folder says nothing about what is in it.
+                facts[card.placement_id] = (None if card.kind == "folder" else about.st_size, about.st_mtime)
+        changed, self.scene.facts = facts != self.scene.facts, facts
+        return changed
+
+    # Find the real file or folder of a card, also through a link.
+    def _file_behind(self, card: SceneCard) -> Path | None:
+        if card.kind not in ("file", "folder"):
+            return None
+        if card.proxy is not None:
+            element = str(card.proxy["element"])
+            return source_folder(self.folder, card.proxy) / element.removeprefix(FILE_ID_PREFIX)
+        return self.folder / card.source_path if card.source_path else None
+
+    # Take note of the size of the window, and keep rows between its top and bottom.
+    def settle(self, width: float, height: float) -> None:
+        self.view = (width, height)
+        if self.in_rows:
+            lowest = height - HEADER_H - len(self.scene.layout()) * ROW_H
+            self.camera.pan_y = max(min(0.0, lowest), min(0.0, self.camera.pan_y))
+            self.camera.pan_x, self.camera.zoom = 0.0, 1.0
+
+    # Move the rows up or down on screen.
+    def scroll(self, by: float) -> None:
+        self.camera.pan_y += by
+        self.settle(*self.view)
+
+    # Sort the table by a column, or turn it round when it is sorted by that one already.
+    def sort_by(self, column: str) -> None:
+        self.sorting = self.scene.sorting = (column, self.sorting == (column, False))
+
+    # Choose the row that is this many rows further down.
+    def step(self, by: int) -> None:
+        names, picked = [placed.card.placement_id for placed in self.scene.layout()], self.scene.picked
+        if not names:
+            return
+        # Without a chosen row, start outside, at the end one comes from.
+        now = names.index(picked[-1]) if picked and picked[-1] in names else (-1 if by > 0 else len(names))
+        self.message = ""
+        select_only(self.scene, names[max(0, min(len(names) - 1, now + by))])
+        self._scroll_to(self.scene.picked[-1])
+
+    # Choose all rows from the one that was chosen first to this one.
+    def choose_up_to(self, placement_id: str) -> None:
+        names, picked = [placed.card.placement_id for placed in self.scene.layout()], self.scene.picked
+        start = names.index(picked[0]) if picked and picked[0] in names else names.index(placement_id)
+        end = names.index(placement_id)
+        select_many(self.scene, names[start : end + 1] if start <= end else names[end : start + 1][::-1])
+
+    # Scroll just as far as needed to see a row.
+    def _scroll_to(self, placement_id: str) -> None:
+        for placed in self.scene.layout():
+            if placed.card.placement_id == placement_id:
+                self.camera.pan_y = max(self.camera.pan_y, HEADER_H - placed.y)
+                self.camera.pan_y = min(self.camera.pan_y, max(HEADER_H, self.view[1] - ROW_H) - placed.y)
+                self.settle(*self.view)
+
+    # Find a free place on the canvas below everything, for a card that is made where places are not shown.
+    def room_below(self) -> tuple[float, float]:
+        with self.scene.seen_as("canvas", self.scene.focus):
+            shown = self.scene.layout()
+        left = min((placed.x for placed in shown), default=50.0)
+        top = max((placed.y + placed.h + 40.0 for placed in shown), default=50.0)
+        return self.scene.free_spot(left, top, 200.0, 120.0)
 
     # Drop chosen cards that cannot be seen, or Delete would remove them unnoticed.
     def _choose_only_visible(self) -> None:
@@ -211,8 +302,9 @@ class CanvasSession:
             if self._above:
                 self._show_inherited()
             self._follow_group()
+            self._read_facts()
             # In the graph a thing disappears with its last relation, and in a group when it is taken out.
-            if self.perspective == "graph" or self.scene.focus is not None:
+            if self.perspective != "canvas" or self.scene.focus is not None:
                 self._choose_only_visible()
             # A step with a link or a relation may have changed what portals show, also when it took the last one away.
             joined = self._has_joins()
@@ -253,7 +345,7 @@ class CanvasSession:
             return any(news)
         started = time.perf_counter()
         # Each part must run, so no shortcut between them.
-        news += [self._watch_folder(), self._watch_others(), self._watch_above()]
+        news += [self._watch_folder(), self._watch_others(), self._watch_above(), self._read_facts()]
         self._next_look = self.clock() + max(WATCH_EVERY, WATCH_REST * (time.perf_counter() - started))
         return any(news)
 
@@ -399,7 +491,7 @@ class CanvasSession:
         self._looks.clear()
         self._joined = self._has_joins()
         self._follow_group()
-        if self.perspective == "graph" or self.scene.focus is not None:
+        if self.perspective != "canvas" or self.scene.focus is not None:
             self._choose_only_visible()
 
     # ---- notes ----
@@ -465,12 +557,16 @@ class CanvasSession:
             return
         if placement_id not in {placed.card.placement_id for placed in self.scene.layout()}:
             if self.perspective == "graph":
-                self.message = "It is not in the graph: it has no relation here, or something it joins is hidden. G shows the canvas."
+                self.message = "It is not in the graph: it has no relation here, or something it joins is hidden. C shows the canvas."
                 return
             self.message = "It is not visible: it, or something it joins, is hidden, folded away or gone"
             return
         select_only(self.scene, placement_id)
         self.wants_fit = False
+        if self.in_rows:
+            self.view = (width, height)
+            self._scroll_to(placement_id)
+            return
         x, y, w, h = self.scene.bounds(placement_id)
         self.camera.pan_x = width / 2 - (x + w / 2) * self.camera.zoom
         self.camera.pan_y = height / 2 - (y + h / 2) * self.camera.zoom
@@ -788,7 +884,8 @@ class CanvasSession:
         self.wants_fit = False
         placed = self.scene.layout()
         self.camera.pan_x, self.camera.pan_y, self.camera.zoom = 0.0, 0.0, 1.0
-        if not placed:
+        # Rows always fill the width, so all there is to do is to go to the first one.
+        if not placed or self.in_rows:
             return
         left, top = min(p.x for p in placed), min(p.y for p in placed)
         wide = max(1.0, max(p.x + p.w for p in placed) - left)
