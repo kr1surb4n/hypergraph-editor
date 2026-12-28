@@ -7,9 +7,12 @@ from collections.abc import Iterator
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from hypergraph_library.choosing import content, words_of
+from hypergraph_library.arranging import Arranged, CannotArrange, change, holds, inserted, moved, own_words, pasted, typed, without
+from hypergraph_library.choosing import VALUES, content, words_of
+from hypergraph_library.html_words import suggest, taken
 from hypergraph_library.pieces import Piece, Pieces, pieces_of
-from workspace_shell_dpg.drawing import CHOSEN, CURSOR, INDENT, PAGE_COLORS, STRIPE, Box, Line, Words
+from workspace_shell_dpg.drawing import CHOSEN, CURSOR, INDENT, NOTHING, PAGE_COLORS, STRIPE, Box, Line, Words
+from workspace_shell_dpg.row_line import RowLine
 from workspace_shell_dpg.text_buffer import TextBuffer
 from workspace_shell_dpg.text_layout import text_width
 from workspace_shell_dpg.text_view import ABOVE, BAR, BAR_W, FOUND, LEFT, PAPER, RIGHT, SIZES, TextView, wrap
@@ -65,7 +68,7 @@ def _say(found: Pieces, piece: Piece) -> tuple[list[tuple[str, str]], list[Piece
         only = inside if len(inside) == 1 and inside[0].kind == "text" and "\n" not in found.text_of(inside[0]) else []
         parts = [(at("name") or piece.name, "name"), (attributes, "dim"), (_one_line(found.text_of(only[0])) if only else "", "text")]
         return [part for part in parts if part[0]], only
-    if piece.kind in ("pair", "item"):
+    if piece.kind in VALUES:
         name = at("name").strip("\"'") + ":" if piece.kind == "pair" else "–"
         value = "" if inside else at("value")
         return [(name, "name"), *([(value, "string")] if value else [])], []
@@ -91,6 +94,11 @@ class PieceList:
         self._anchor: Row | None = None
         # Whether the file as a whole is meant.
         self._everything = False
+        # The line in which a row is typed, and what has to be said about it.
+        self.line: RowLine | None = None
+        self.message = ""
+        # Where pulled rows would go: the row they are over, and "before", "behind" or "into" it.
+        self.target: tuple[Row, str] | None = None
         self._read()
         self._fold_long()
         self._see()
@@ -152,6 +160,14 @@ class PieceList:
         self.chosen = {row.number for row in self.rows if row.key in chosen}
         self.current = known.get(old.key) if old is not None else None
         self._anchor = known.get(anchor.key) if anchor is not None else None
+        self.target = None
+        self._everything = False
+        if self.line is not None:
+            # A line stays only while the row it speaks about is still there.
+            before = [self.line.row, self.line.outer]
+            self.line.row, self.line.outer = (known.get(one.key) if one is not None else None for one in before)
+            if [one is None for one in before] != [one is None for one in (self.line.row, self.line.outer)]:
+                self.line, self.message = None, "The row in which you typed is not there any more"
         self._see()
 
     # Say at which place among the seen rows a row is. A folded one counts as the row in which it is.
@@ -264,6 +280,166 @@ class PieceList:
             self._open_to(row)
             self.choose(row)
 
+    # ---- changing ----
+
+    # List the rows beside each other in a row, or the outermost ones.
+    def _inside(self, outer: Row | None) -> list[Row]:
+        first, end, found = (outer.number + 1, outer.after, []) if outer is not None else (0, len(self.rows), [])
+        while first < end:
+            found.append(self.rows[first])
+            first = self.rows[first].after
+        return found
+
+    # Suggest words for what is typed. Only HTML has suggestions.
+    def _offer(self, words: str, column: int) -> list[str]:
+        return suggest(words, column, self.found) if self.found.language == "html" else []
+
+    # Begin to type in the row that was used last.
+    def type_in_row(self) -> None:
+        row = self.current
+        if row is None:
+            raise CannotArrange("Choose a row first")
+        self.line = RowLine(own_words(self.found, row.piece), row, row.outer, 0, self._offer)
+        self.show()
+
+    # Begin to type a new row: behind the one that was used last, or as the last one in it.
+    def type_new_row(self, inside: bool = False) -> None:
+        row = self.current
+        outer = row if inside else row.outer if row is not None else None
+        kind = holds(self.found, outer.piece if outer is not None else None)
+        # Words alone in an element have no row, but the new one comes behind them.
+        beside = self._inside(outer)
+        index = beside.index(row) + 1 if row is not None and not inside else len(content(outer.piece)) if outer is not None else len(beside)
+        if outer is not None and outer.key in self.folded:
+            self.fold(outer, False)
+        # It begins with the same tag as its neighbour.
+        like = row if not inside else next((one for one in reversed(beside) if one.piece.kind == "element"), None)
+        words = ""
+        if kind == "any" and not (like is not None and like.piece.kind == "text"):
+            words = f"<{like.parts[0][0]}>" if like is not None and like.piece.kind == "element" else "<"
+        self.line = RowLine(words, None, outer, index, self._offer)
+        self.show()
+
+    # Take the marked suggestion. Say whether there was one.
+    def take_offered(self) -> bool:
+        return self.line is not None and self.line.take(taken)
+
+    # Give the text with the typed row, or None when nothing was typed.
+    def typed_text(self) -> Arranged | None:
+        line = self.line
+        if line.words.strip() == line.began.strip() or (line.row is None and not line.words.strip()):
+            return None
+        if line.row is not None:
+            return change(self.found, line.row.piece, line.words)
+        outer = line.outer.piece if line.outer is not None else None
+        return inserted(self.found, [typed(self.found, outer, line.words)], outer, line.index)
+
+    # Give everything that belongs to the chosen rows.
+    def _pieces(self) -> list[Piece]:
+        rows = [self.rows[number] for number in sorted(self.chosen)]
+        return [*(row.piece for row in rows), *(piece for row in rows for piece in (*row.along, *(one for one in row.piece.children if one.kind == "attribute")))]
+
+    # Give the text without the chosen rows.
+    def text_without(self) -> str:
+        if not self.chosen:
+            raise CannotArrange("Nothing is chosen. Click a row first.")
+        return without(self.found, self._pieces())
+
+    # Give the text with copied words behind the row that was used last.
+    def text_with(self, words: str) -> Arranged:
+        row = self.current
+        outer = row.outer if row is not None else None
+        piece = outer.piece if outer is not None else None
+        index = self._inside(outer).index(row) + 1 if row is not None else len(self.rows)
+        return inserted(self.found, pasted(self.found, piece, words), piece, index)
+
+    # List the chosen rows that are in no other chosen one.
+    def _tops(self) -> list[Row]:
+        tops: list[Row] = []
+        for number in sorted(self.chosen):
+            row = self.rows[number].outer
+            while row is not None and row.number not in self.chosen:
+                row = row.outer
+            if row is None:
+                tops.append(self.rows[number])
+        return tops
+
+    # Move the chosen rows into a row, or among the outermost ones, before the one with this number.
+    def _moved(self, outer: Row | None, index: int) -> Arranged:
+        return moved(self.found, self._pieces(), outer.piece if outer is not None else None, index)
+
+    # Move the chosen rows "up", "down", "in" or "out".
+    def text_moved(self, way: str) -> Arranged:
+        tops = self._tops()
+        if not tops:
+            raise CannotArrange("Nothing is chosen. Click a row first.")
+        outer = tops[0].outer
+        if any(row.outer is not outer for row in tops):
+            raise CannotArrange("Choose rows that are beside each other")
+        beside = self._inside(outer)
+        first, last = beside.index(tops[0]), beside.index(tops[-1])
+        if way == "out":
+            if outer is None:
+                raise CannotArrange("These rows are not in another one")
+            return self._moved(outer.outer, self._inside(outer.outer).index(outer) + 1)
+        if way == "down":
+            if last + 1 == len(beside):
+                raise CannotArrange("This is the last row here")
+            return self._moved(outer, last + 2)
+        if first == 0:
+            raise CannotArrange("This is the first row here" if way == "up" else "There is no row above into which this one could go")
+        if way == "in":
+            return self._moved(beside[first - 1], len(content(beside[first - 1].piece)))
+        # Up means over the row before and the remark that belongs to it.
+        place = first - 1
+        while place > 0 and beside[place].piece.kind == "comment" and beside[place].piece.line == beside[place - 1].piece.line:
+            place -= 1
+        return self._moved(outer, place)
+
+    # Find out where rows would go that are pulled to a height.
+    def aim(self, y: float) -> None:
+        row = self.row_at(y)
+        self.target = None
+        if row is None or row.number in self.chosen:
+            return
+        part = (y - self.y_of(self._place(row))) / self.row_h
+        try:
+            holds(self.found, row.piece)
+            able = True
+        except CannotArrange:
+            able = False
+        if able and 0.3 <= part <= 0.7:
+            self.target = (row, "into")
+        else:
+            self.target = (row, "before" if part < 0.5 else "behind")
+
+    # Move the pulled rows to where they were aimed at.
+    def text_dropped(self) -> Arranged:
+        row, how = self.target
+        self.target = None
+        if how == "into":
+            return self._moved(row, len(content(row.piece)))
+        if how == "behind" and row.size and row.key not in self.folded:
+            # Right below an open row is its inside.
+            return self._moved(row, 0)
+        return self._moved(row.outer, self._inside(row.outer).index(row) + (how == "behind"))
+
+    # Choose the rows between two places of the text, after something was put there.
+    def choose_between(self, start: int, end: int) -> None:
+        found = [row for row in self.rows if row.piece.start >= start and row.piece.end <= end]
+        if found:
+            self._open_to(found[0])
+            self.chosen = {row.number for row in found}
+            self.current = self._anchor = found[0]
+            self.show()
+
+    # Choose the row that stands now where another one was.
+    def choose_near(self, number: int) -> None:
+        self.chosen = set()
+        self.current = self._anchor = None
+        if self.rows:
+            self.choose(self.seen[self._place(self.rows[min(number, len(self.rows) - 1)])])
+
     # ---- searching ----
 
     # List the numbers of the rows with these words.
@@ -289,9 +465,25 @@ class PieceList:
     def rows_seen(self) -> int:
         return max(1, int((self.view.height - ABOVE - self.above - 2.0) / self.row_h))
 
-    # Say where a seen row begins, counted from above.
+    # Say before which of the seen rows a new one is typed, or None.
+    def _new_place(self) -> int | None:
+        if self.line is None or self.line.row is not None:
+            return None
+        beside = self._inside(self.line.outer)
+        if self.line.index < len(beside):
+            return self._place(beside[self.line.index])
+        end = self.line.outer.after if self.line.outer is not None else len(self.rows)
+        return bisect_right(self._numbers, end - 1)
+
+    # Say where a seen row begins, counted from above. A new row pushes the others down.
     def y_of(self, place: int) -> float:
-        return ABOVE + self.above + (place - self.top) * self.row_h
+        new = self._new_place()
+        return ABOVE + self.above + (place - self.top + (new is not None and place >= new)) * self.row_h
+
+    # Say where the line begins in which a row is typed.
+    def line_y(self) -> float:
+        new = self._new_place()
+        return ABOVE + self.above + ((self._place(self.line.row) if new is None else new) - self.top) * self.row_h
 
     # Say how far rows are moved in, at this size of letters.
     @property
@@ -304,12 +496,17 @@ class PieceList:
 
     # Find the row at a height, or None.
     def row_at(self, y: float) -> Row | None:
-        place = self.top + int((y - ABOVE - self.above) // self.row_h)
+        place, new = self.top + int((y - ABOVE - self.above) // self.row_h), self._new_place()
+        if new is not None and place >= new:
+            if place == new:
+                return None
+            place -= 1
         return self.seen[place] if self.above <= y and 0 <= place < len(self.seen) else None
 
     # Do not scroll beyond the ends.
     def _keep_top(self) -> None:
-        self.top = max(0, min(self.top, len(self.seen) - self.rows_seen))
+        rows = len(self.seen) + (self.line is not None and self.line.row is None)
+        self.top = max(0, min(self.top, rows - self.rows_seen))
 
     # Move the view by some rows.
     def scroll(self, by: int) -> None:
@@ -318,8 +515,9 @@ class PieceList:
 
     # Bring the row that was used last into sight.
     def show(self) -> None:
-        if self.current is not None:
-            place = self._place(self.current)
+        new = self._new_place()
+        if self.current is not None or new is not None:
+            place = new if new is not None else self._place(self.current)
             self.top = max(min(self.top, place), place - self.rows_seen + 1)
             self._keep_top()
 
@@ -344,6 +542,8 @@ class PieceList:
 
     # Say in the line below what is seen and chosen.
     def about(self) -> list[str]:
+        if self.line is not None:
+            return ["Changing a row: Enter keeps it, Esc does not" if self.line.row is not None else "A new row: Enter keeps it, Esc does not"]
         here = f"row {self._place(self.current) + 1} of {len(self.seen)}" if self.current is not None else f"{len(self.seen)} rows"
         chosen = [f"{len(self.chosen)} chosen"] if self.chosen else []
         lines = ", ".join(str(line) for line in self.found.broken[:3])
@@ -369,11 +569,40 @@ class PieceList:
                 x = LEFT + (depth + 0.3) * self._step
                 if x < view.width:
                     ops.append(Line(x, y, x, bottom, PAGE_COLORS["shade"], 1.0))
-            ops += self._words(row, y)
+            if self.line is None or self.line.row is not row:
+                ops += self._words(row, y)
+        if self.target is not None:
+            ops += self._draw_target()
+        if self.line is not None:
+            ops += self._draw_line()
         bar = self.bar()
         if bar is not None:
             ops.append(Box(view.width - BAR_W - 2.0, bar[0], view.width - 2.0, bar[0] + bar[1], BAR, BAR))
         return ops
+
+    # Show where pulled rows would go: a line between rows, or a frame around one.
+    def _draw_target(self) -> list:
+        row, how = self.target
+        x, y = self.sign_x(row), self.y_of(self._place(row))
+        if how == "into":
+            return [Box(x - 2.0, y, self.view.width - RIGHT, y + self.row_h, NOTHING, CURSOR, 1.5)]
+        if how == "behind":
+            y += self.row_h
+            x += self._step if row.size and row.key not in self.folded else 0.0
+        return [Box(x, y - 1.0, self.view.width - RIGHT, y + 1.0, CURSOR, CURSOR)]
+
+    # Draw the line in which a row is typed, and what is suggested for it.
+    def _draw_line(self) -> list:
+        line, view, y = self.line, self.view, self.line_y()
+        outer = line.row.depth if line.row is not None else line.outer.depth + 1 if line.outer is not None else 0
+        x, end = LEFT + (outer + 1) * self._step, view.width - RIGHT
+        # In a very narrow window the line begins at the left.
+        x = x if end - x > 12 * view.letter_w else LEFT
+        if not self.above <= y <= view.height - self.row_h:
+            return []
+        ops = [Box(0.0, y, view.width, y + self.row_h, PAPER, PAPER)] if line.row is None else []
+        ops += line.draw(x, y, end, self.row_h, view.size, view.letter_w)
+        return ops + line.draw_offered(y, self.row_h, view.size, view.letter_w, view.width, view.height)
 
     # Write the sign for folding and the words of a row, as far as there is room.
     def _words(self, row: Row, y: float) -> Iterator[Words]:

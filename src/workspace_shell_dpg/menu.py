@@ -1093,19 +1093,33 @@ def build_text_menu(chosen: bool, writable: bool, code: bool = False) -> MenuMod
 
 
 # Build the menu of a text that is seen as a nested list.
-def build_list_menu(chosen: bool) -> MenuModel:
+def build_list_menu(chosen: bool, writable: bool = True) -> MenuModel:
     # Build one entry that the editor does.
     def do(name: str, label: str, enabled: bool = True) -> MenuItem:
         return _entry(name, label, lambda: _request(name), enabled=enabled)
 
     return MenuModel(sections=(
+        MenuSection("change", "Change", (
+            do("change_row", "Change   Enter", chosen and writable),
+            do("new_row", "New row below   Ctrl Enter", writable),
+            do("new_inside", "New row inside   Ctrl Shift Enter", chosen and writable),
+            do("take_out", "Take out   Delete", chosen and writable),
+        )),
+        MenuSection("move", "Move", (
+            do("move_up", "Up   Alt ↑", chosen and writable),
+            do("move_down", "Down   Alt ↓", chosen and writable),
+            do("move_in", "Into the row above   Alt →", chosen and writable),
+            do("move_out", "Out of its row   Alt ←", chosen and writable),
+        )),
         MenuSection("rows", "Rows", (
+            do("cut", "Cut   Ctrl X", chosen and writable),
             do("copy", "Copy   Ctrl C", chosen),
-            do("only_this", "Only this row, without what is in it", chosen),
+            do("paste", "Paste below   Ctrl V", writable),
+            do("only_this", "Only this row itself", chosen),
             do("all", "Choose all   Ctrl A"),
         )),
         MenuSection("look", "Look", (do("unfold_all", "Unfold everything"), do("fold_all", "Fold everything"), do("list", "Show as text"))),
-        MenuSection("file", "File", (do("find", "Find…   Ctrl F"), do("close", "Close   Esc"))),
+        MenuSection("file", "File", (do("find", "Find…   Ctrl F"), do("save", "Save   Ctrl S", writable), do("close", "Close   Esc"))),
     ))
 
 

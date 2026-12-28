@@ -256,7 +256,7 @@ class ShellWindow:
     # A button went up. This counts everywhere, so a drag can end outside the canvas.
     def on_release(self, _sender, button) -> None:
         if self.editor is not None:
-            self.editor.release()
+            self.act(self.editor.release)
         if self.editor is not None and self.note is None:
             return
         self.act(lambda: self.pointer.release(button, *self._at()))
@@ -430,6 +430,9 @@ class ShellWindow:
             return
         # Letters typed just before belong in front of this.
         editor.type(self.field.take())
+        # A row that is being typed is kept first, or it stays open with the reason.
+        if what not in ("undo", "redo", "cut", "copy", "paste", "all") and not editor.finish_row():
+            return
         if self.note is not None and what in ("save", "close"):
             self.save_note() if what == "save" else self.finish_note()
             return
@@ -448,6 +451,11 @@ class ShellWindow:
             "copy": editor.copy,
             "paste": editor.paste,
             "all": editor.select_all,
+            "change_row": editor.change_row,
+            "new_row": editor.new_row,
+            "new_inside": lambda: editor.new_row(inside=True),
+            "take_out": editor.take_out,
+            **{f"move_{way}": lambda way=way: editor.move_rows(way) for way in ("up", "down", "in", "out")},
             "only_this": lambda: editor.list.only_this(),
             "fold_all": lambda: editor.list.fold_all(True),
             "unfold_all": lambda: editor.list.fold_all(False),
@@ -465,15 +473,17 @@ class ShellWindow:
             else:
                 editor.size_letters(_LETTER_KEYS[key])
             return
-        # Without the search Enter is a letter like others, and so is Tab without Shift.
-        if name is None or (name == "enter" and not editor.searching) or (name == "tab" and not shift):
+        # Without the search Enter is a letter like others, and so is Tab without Shift. With Ctrl it makes a new row in a list.
+        alt = dpg.is_key_down(dpg.mvKey_LAlt) or dpg.is_key_down(dpg.mvKey_RAlt)
+        new_row = name == "enter" and control and self.note is None and editor.list is not None
+        if name is None or (name == "enter" and not editor.searching and not new_row) or (name == "tab" and not shift):
             return
         # The field pastes and cuts too, and that must not count as typed.
-        if not control:
+        if not control or new_row:
             editor.type(self.field.take())
         self.field.skip()
         self.session.message = ""
-        wanted = editor.key(name, shift, control)
+        wanted = editor.key(name, shift, control, alt) if self.note is None else editor.key(name, shift, control)
         if wanted is not None:
             self.do_in_text(wanted)
 
@@ -490,12 +500,15 @@ class ShellWindow:
                 editor.press(*self._in_editor(), shift=shift, control=control)
         elif button == dpg.mvMouseButton_Right and self.note is None and editor.list is not None:
             # The menu is about the row under the pointer.
+            if not editor.finish_row():
+                return
+            editor.list.follow()
             row = editor.list.row_at(self._in_editor()[1])
             if row is not None and row.number not in editor.list.chosen:
                 editor.list.choose(row)
             elif row is not None:
                 editor.list.current = row
-            self.dialogs.show_menu(build_list_menu(bool(editor.list.chosen)), lambda action: self.act(lambda: self.do_in_text(action.id)))
+            self.dialogs.show_menu(build_list_menu(bool(editor.list.chosen), editor.file.writable), lambda action: self.act(lambda: self.do_in_text(action.id)))
         elif button == dpg.mvMouseButton_Right:
             chosen = editor.buffer.selection() is not None
             menu = build_writing_menu(chosen) if self.note is not None else build_text_menu(chosen, editor.file.writable, editor.code)
@@ -525,6 +538,7 @@ class ShellWindow:
             self.finish_note()
         elif self.editor is not None:
             self.editor.type(self.field.take())
+            self.editor.finish_row()
             self.session.keep_draft(self.editor)
             self.editor.close()
 

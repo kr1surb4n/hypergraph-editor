@@ -33,9 +33,9 @@ def test_copy_rows(page, world):
     page.wait_for(lambda: page.sees("2 chosen"), "two rows")
     page.key("ctrl+c")
     page.wait_for(lambda: page.sees("Copied 2 rows"), "the copy")
-    # Letters change nothing here.
+    # Letters alone change nothing here.
     page.type("x")
-    page.wait_for(lambda: page.sees("press the button Text"), "the hint")
+    page.wait_for(lambda: page.sees("Press Enter to change"), "the hint")
     page.press("Text")
     page.wait_for(lambda: page.sees("alpha.html · line 4 of 8"), "the text")
     page.key("ctrl+End")
@@ -59,3 +59,54 @@ def test_menu_and_memory(page):
     page.key("ctrl+f")
     page.type("shop")
     page.wait_for(lambda: page.sees("row 4 of 5"), "the found row")
+
+
+# Change a row, take a suggestion, add a row, move it, and save. The canvas takes it all back.
+def test_change_rows(page, world):
+    path = world / "alpha.html"
+    page.choose(90, 90, "Open as nested list")
+    page.wait_for(lambda: page.sees("5 rows"), "the list")
+    page.click(200, 34 + 19)
+    page.wait_for(lambda: page.sees("row 3 of 5"), "the chosen row")
+    page.key("Return")
+    page.wait_for(lambda: page.sees("Changing a row"), "the open row")
+    for _letter in "Home>":
+        page.key("Left")
+    # The Tab arrives between the letters.
+    page.type(" cl\ton")
+    page.key("Return")
+    page.wait_for(lambda: page.sees("unsaved") and page.sees("row 3 of 5"), "the changed row")
+    page.key("ctrl+Return")
+    page.wait_for(lambda: page.sees("A new row"), "the new row")
+    page.type("New")
+    page.key("Return")
+    page.wait_for(lambda: page.sees("row 4 of 6"), "one row more")
+    page.key("alt+Down")
+    page.wait_for(lambda: page.sees("row 5 of 6"), "the moved row")
+    page.key("ctrl+s")
+    items = '    <li class="on">Home</li>\n    <li>Shop</li>\n    <li>New</li>\n'
+    changed = PAGE.replace("    <li>Home</li>\n    <li>Shop</li>\n", items)
+    page.wait_for(lambda: path.read_text() == changed, "the saved file")
+    page.key("ctrl+shift+Return")
+    page.wait_for(lambda: page.sees("A new row"), "a row inside")
+    page.key("Escape")
+    page.wait_for(lambda: page.sees("row 5 of 6"), "the list as before")
+    page.key("Escape")
+    page.wait_for(lambda: page.sees("cards"), "the canvas")
+    page.key("ctrl+z")
+    page.wait_for(lambda: path.read_text() == PAGE, "the first text")
+
+
+# Pull a chosen row above another one, and take a row out with the menu.
+def test_pull_a_row(page, world):
+    path = world / "alpha.html"
+    page.choose(90, 90, "Open as nested list")
+    page.wait_for(lambda: page.sees("5 rows"), "the list")
+    page.click(200, 34 + 38)
+    page.wait_for(lambda: page.sees("row 4 of 5"), "the chosen row")
+    page.drag((200, 34 + 38), (200, 34 + 11))
+    page.wait_for(lambda: page.sees("row 3 of 5") and page.sees("unsaved"), "the pulled row")
+    page.choose(200, 34 + 38, "Take out   Delete")
+    page.wait_for(lambda: page.sees("of 4"), "one row less")
+    page.key("ctrl+s")
+    page.wait_for(lambda: path.read_text() == PAGE.replace("    <li>Home</li>\n", ""), "the saved file")

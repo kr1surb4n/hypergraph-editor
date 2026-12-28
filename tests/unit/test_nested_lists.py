@@ -133,16 +133,11 @@ def test_nothing_to_copy(tmp_path):
     editor.draw()
 
 
-# The list changes nothing: typing, cutting and pasting are refused in words.
-def test_the_list_changes_nothing(tmp_path):
+# Letters alone change nothing, and say what to press.
+def test_letters_alone(tmp_path):
     editor = listed(tmp_path)
     editor.type("x")
-    for name in ("x", "v"):
-        editor.key(name, control=True)
-        assert "Text" in editor.message
-    editor.key("delete")
-    editor.key("backspace")
-    assert editor.buffer.text() == PAGE and not editor.buffer.changed
+    assert "Press Enter" in editor.message and editor.buffer.text() == PAGE and not editor.buffer.changed
 
 
 # The place is kept when going to the list and back.

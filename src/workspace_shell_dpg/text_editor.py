@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
+import re
+from collections.abc import Callable
 from typing import Protocol
 
+from hypergraph_library.arranging import Arranged, CannotArrange
 from hypergraph_library.pieces import NoPieces
 from workspace_shell_dpg.code_colours import lexer_for
 from workspace_shell_dpg.colouring import Colouring
 from workspace_shell_dpg.drawing import BRIGHT, INDENT, WARN, Box, Color, Words
 from workspace_shell_dpg.indenting import CLOSING, after_enter, indent_of, moved, one_step_less, to_next_step, unit_of
-from workspace_shell_dpg.piece_list import PieceList
+from workspace_shell_dpg.piece_list import PieceList, Row
 from workspace_shell_dpg.text_buffer import TextBuffer
 from workspace_shell_dpg.text_files import NO_LIST, TextFile, may_list
 from workspace_shell_dpg.text_view import BAR_W, LEFT, NORMAL_SIZE, TextView
@@ -23,7 +26,7 @@ SEARCH_BOX: Color = (48, 51, 60, 255)
 WHEEL_ROWS = 3
 LETTER_STEP = 1.15
 
-ONLY_SEEN = "The list only shows and copies so far. To change something, press the button Text."
+HOW_TO_TYPE = "Press Enter to change this row, Ctrl+Enter for a new one"
 MAY_NOT = "This file may not be changed. You can read, search and copy."
 
 
@@ -49,6 +52,9 @@ class TextEditor:
         self.searching = False
         self._began = (0, 0)
         self._began_row = 0
+        # The chosen row on which the mouse went down.
+        self._pressed_row: Row | None = None
+        self._pulled = False
         # Whether the mouse is pulling a selection or the bar at the side.
         self.dragging = False
         self._pulling = False
@@ -91,6 +97,8 @@ class TextEditor:
 
     # Show the words again, with the cursor at the row that was used last.
     def show_text(self) -> None:
+        if not self.finish_row():
+            return
         self.close_search()
         shown, self.list = self.list, None
         if shown is not None and shown.current is not None:
@@ -105,7 +113,7 @@ class TextEditor:
     def _key_in_list(self, name: str, shift: bool, control: bool) -> None:
         shown = self.list
         if name in ("backspace", "delete"):
-            self.message = ONLY_SEEN
+            self.take_out()
         elif name in ("up", "down", "pageup", "pagedown"):
             rows = 1 if name in ("up", "down") else max(1, shown.rows_seen - 1)
             shown.move(rows if name in ("down", "pagedown") else -rows, shift)
@@ -116,15 +124,95 @@ class TextEditor:
         elif name == "left":
             shown.go_out()
 
+    # Do something with the list, and say in words when it makes no sense. Say whether it worked.
+    def _try(self, action: Callable[[], object]) -> bool:
+        if not self._may_change():
+            return False
+        self.list.follow()
+        try:
+            action()
+        except (CannotArrange, NoPieces) as reason:
+            self.message = str(reason)
+            return False
+        return True
+
+    # Take over a changed text as one step, and choose what is new in it.
+    def _take_over(self, new: Arranged) -> None:
+        self.list.line = None
+        self.buffer.become(new.text)
+        self.list.follow()
+        self.list.choose_between(new.start, new.end)
+
+    # Begin to type in the row that was used last.
+    def change_row(self) -> None:
+        if self.finish_row():
+            self._try(self.list.type_in_row)
+
+    # Begin to type a new row, below the one that was used last or in it.
+    def new_row(self, inside: bool = False) -> None:
+        if self.finish_row():
+            self._try(lambda: self.list.type_new_row(inside))
+
+    # Keep what was typed in a row. Say no when it cannot be kept; then the line stays open.
+    def finish_row(self) -> bool:
+        if self.list is None or self.list.line is None:
+            return True
+
+        # Put the typed words into the text, unless nothing was typed.
+        def keep() -> None:
+            new = self.list.typed_text() if self.list.line is not None else None
+            if new is not None:
+                self._take_over(new)
+            self.list.line = None
+
+        return self._try(keep)
+
+    # Enter was typed: take the suggestion that was picked, keep the row, or begin with one.
+    def _enter_in_list(self) -> None:
+        line = self.list.line
+        if line is None:
+            self.change_row()
+        elif not (line.picked and self.list.take_offered()):
+            self.finish_row()
+
+    # Take the chosen rows out. The next row is chosen then.
+    def take_out(self) -> None:
+        # Change the text and choose what stands there now.
+        def act() -> None:
+            text, first = self.list.text_without(), min(self.list.chosen)
+            self.buffer.become(text)
+            self.list.follow()
+            self.list.choose_near(first)
+
+        self._try(act)
+
+    # Move the chosen rows "up", "down", "in" or "out".
+    def move_rows(self, way: str) -> None:
+        if self.finish_row():
+            self._try(lambda: self._take_over(self.list.text_moved(way)))
+
     # The left button went down on the list.
     def _press_list(self, x: float, y: float, shift: bool, control: bool) -> None:
         shown = self.list
-        row = shown.row_at(y)
+        row, line = shown.row_at(y), shown.line
+        if line is not None and shown.line_y() <= y < shown.line_y() + shown.row_h:
+            line.press(x, self.view.letter_w, shift)
+            return
+        if not self.finish_row() or row is None:
+            return
+        # Keeping what was typed may have made new rows.
+        row = next((one for one in shown.rows if one.key == row.key), None) or shown.row_at(y)
         if row is None:
             return
         sign = shown.sign_x(row)
         if row.size and sign - 4.0 <= x < sign + INDENT - 2.0:
             shown.fold(row, row.key not in shown.folded)
+            return
+        if row.number in shown.chosen and not shift and not control:
+            # Chosen rows can be pulled. Without pulling this is an ordinary click.
+            self._pressed_row = row
+            shown.current = row
+            self.dragging = True
             return
         shown.choose(row, adding=control, up_to=shift)
         self.dragging = not control
@@ -174,6 +262,7 @@ class TextEditor:
     def status(self) -> str:
         if self.list is not None:
             self.list.follow()
+            self.message, self.list.message = self.message or self.list.message, ""
             parts = [self.file.path.name, *self.list.about(), "unsaved" if self.buffer.changed else "saved"]
             return " · ".join(parts) + (f" — {self.message}" if self.message else "")
         line, column = self.buffer.cursor
@@ -189,9 +278,7 @@ class TextEditor:
     def _may_change(self) -> bool:
         if not self.file.writable:
             self.message = MAY_NOT
-        elif self.list is not None:
-            self.message = ONLY_SEEN
-        return self.file.writable and self.list is None
+        return self.file.writable
 
     # Take typed letters, for the search or for the text.
     def type(self, text: str) -> None:
@@ -202,6 +289,18 @@ class TextEditor:
             # Enter means the next place, and that comes as a key.
             self.words += "".join(sign for sign in text if sign.isprintable())
             self._search_from_beginning()
+        elif self.list is not None:
+            self.list.follow()
+            # Enter and Tab arrive among the letters, so everything happens in the order in which it was typed.
+            for part in re.findall(r"\n|\t|[^\n\t]+", text):
+                if part == "\n":
+                    self._enter_in_list()
+                elif self.list.line is None:
+                    self.message = self.message or HOW_TO_TYPE
+                elif part == "\t":
+                    self.list.take_offered()
+                else:
+                    self.list.line.type(part)
         elif self._may_change():
             # One by one, so that undo goes word by word.
             for sign in text if len(text) < 200 else [text]:
@@ -264,8 +363,18 @@ class TextEditor:
     # ---- keys ----
 
     # Do what a key means. Give "save" or "close" when that is something for the window.
-    def key(self, name: str, shift: bool = False, control: bool = False) -> str | None:
+    def key(self, name: str, shift: bool = False, control: bool = False, alt: bool = False) -> str | None:
         self.message = ""
+        if self.list is not None and not self.searching:
+            self.list.follow()
+            if control and name == "enter":
+                self.new_row(inside=shift)
+                return None
+            if alt and name in ("up", "down", "left", "right"):
+                self.move_rows({"right": "in", "left": "out"}.get(name, name))
+                return None
+            if self.list.line is not None and self._key_in_line(name, shift, control):
+                return None
         if name == "escape":
             if not self.searching:
                 return "close"
@@ -324,8 +433,30 @@ class TextEditor:
             self.view.show_cursor()
         return None
 
+    # Do what a key means while a row is typed. Say whether it meant something there.
+    def _key_in_line(self, name: str, shift: bool, control: bool) -> bool:
+        line = self.list.line
+        if name == "escape":
+            self.list.line = None
+        elif control and name in ("c", "x"):
+            if line.buffer.selected():
+                self.clip.set(line.buffer.selected())
+                if name == "x":
+                    line.buffer.delete(-1)
+        elif control and name == "v":
+            line.type(self.clip.get())
+        elif control and name in ("s", "f"):
+            # These are for the whole file, so the row has to be kept first.
+            return not self.finish_row()
+        else:
+            line.key(name, shift, control)
+        return True
+
     # Take a step back, or make it again.
     def step(self, redo: bool = False) -> None:
+        if self.list is not None and self.list.line is not None:
+            self.list.line.key("y" if redo else "z", False, True)
+            return
         if not (self.buffer.redo() if redo else self.buffer.undo()):
             self.message = f"Nothing to {'redo' if redo else 'undo'}"
         self._moved()
@@ -356,6 +487,9 @@ class TextEditor:
     # Copy the selection and take it out.
     def cut(self) -> None:
         if self._may_change() and self.copy():
+            if self.list is not None:
+                self.take_out()
+                return
             self.buffer.delete(-1)
             self._moved()
 
@@ -364,7 +498,10 @@ class TextEditor:
         text = self.clip.get().replace("\r\n", "\n").replace("\r", "\n").replace("\0", "")
         if self.searching:
             self.type(text.split("\n")[0])
-        elif self._may_change() and text:
+        elif self.list is not None:
+            if self.finish_row():
+                self._try(lambda: self._take_over(self.list.text_with(text)))
+        elif text and self._may_change():
             self.buffer.insert(text)
             self._moved()
 
@@ -507,6 +644,12 @@ class TextEditor:
         # Beyond the edge the text moves along.
         if y < shown.above or y > self.view.height:
             shown.scroll(-1 if y < shown.above else 1)
+        if self._pressed_row is not None:
+            if self.list.row_at(y) is not self._pressed_row and self._may_change():
+                self._pulled = True
+            if self._pulled:
+                self.list.aim(y)
+            return
         if self.list is not None:
             row = self.list.row_at(max(shown.above + 7.0, min(y, self.view.height - 3.0)))
             if row is not None and row is not self.list.current:
@@ -518,7 +661,15 @@ class TextEditor:
 
     # The button went up.
     def release(self) -> None:
+        row, pulled = self._pressed_row, self._pulled
+        self._pressed_row, self._pulled = None, False
         self.dragging = self._pulling = False
+        if self.list is None or row is None:
+            return
+        if not pulled:
+            self.list.choose(row)
+        elif self.list.target is not None:
+            self._try(lambda: self._take_over(self.list.text_dropped()))
 
     # Two quick clicks take a word. In the list they fold a row or unfold it.
     def double_click(self, x: float, y: float) -> None:
@@ -526,7 +677,7 @@ class TextEditor:
             row = self.list.row_at(y)
             if row is not None and not self._pulling and x >= self.list.sign_x(row) + INDENT - 2.0:
                 self.list.fold(row, row.key not in self.list.folded)
-            self.release()
+            # The button is still down, and chosen rows may be pulled now.
             return
         if y >= self.view.above and not self._pulling:
             self.buffer.select_word(self.view.spot_at(x, y))
@@ -542,6 +693,7 @@ class TextEditor:
     def draw(self) -> list:
         if self.list is not None:
             self.list.follow()
+            self.message, self.list.message = self.message or self.list.message, ""
             ops = self.list.draw(set(self.list.find(self.words)) if self.searching else set())
         else:
             ops = self.view.draw(self.buffer.find(self.words) if self.searching else [], self.colours.lines if self.colours is not None else None)
