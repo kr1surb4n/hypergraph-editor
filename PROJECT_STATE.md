@@ -10,6 +10,7 @@
 | Six ways to show a card; text stays inside | `test_drawing.py` |
 | Safe saving: damaged, foreign and unwritable save files; renamed and vanished files | `test_safe_saving.py`, `test_session.py` |
 | Portals: enter, come back, look inside, nested, loops stopped | `test_session.py`, `test_portal_window.py` |
+| Links to other canvases | `test_canvas_links.py`, `test_canvas_links_window.py` |
 | Links, read-only until allowed, real copies | `test_links.py`, `test_links_window.py` |
 | Titles follow the height, letters sized with keys; names stay readable when zoomed out | `test_drawing.py`, `test_letters.py`, `test_letters_window.py` |
 | Levels: which card lies on top | `test_levels.py`, `test_canvas_window.py` |

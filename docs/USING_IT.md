@@ -17,6 +17,7 @@ Arranging cards never changes your files. A real file changes only when you unlo
 | Ctrl+click or Shift+click | add a card to the selection, or take it out |
 | Shift+drag | select everything a rectangle touches (Ctrl+drag from an empty place adds to the selection) |
 | Right-click | menu |
+| Click a canvas link | go to that canvas; the trail at the top leads back |
 | Double-click | enter a folder or portal, edit a note or a command, answer a running program, fold or unfold a group, change the word of a relation |
 
 ## Keys
@@ -62,6 +63,17 @@ Right-click a script → **Run**. Its card shows what it said last, when, and ho
 - **Answer a program:** while it runs, double-click its card, or right-click → *Send a line…*. *End the input* tells it that nothing more comes. A program that repeats takes no input.
 - It is no full terminal: `htop`, `vim` and password questions do not work.
 - The output is never saved. *Represent as…* → *Preview* shows the source again.
+
+## Canvas links
+
+A canvas link is a small card with an underlined name that leads to another canvas.
+
+1. Right-click an empty place → **Add canvas link…**, then type a folder, click a suggested one, or *Browse*.
+2. **Click** it to go there. **Right-click** → *Open in new window* to have both.
+
+- Drag it to move it. To choose it without following it, use Ctrl+click or right-click.
+- A portal can be turned into a link and back: right-click → *Show as a link* / *Show as a portal*.
+- When the folder is gone, the link says so. It works again when the folder returns.
 
 ## Portals and links
 
