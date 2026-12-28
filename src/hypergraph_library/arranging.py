@@ -335,6 +335,11 @@ def _checked(old: Pieces, new: Arranged, kind: str = "", outer: Piece | None = N
     return new
 
 
+# Say no when a whole new text is worse than the old one.
+def still_whole(old: Pieces, text: str) -> None:
+    _checked(old, Arranged(text, 0, 0))
+
+
 # ---- changing ----
 
 
