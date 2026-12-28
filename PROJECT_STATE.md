@@ -16,6 +16,7 @@
 | Editing text files | `test_editing_text.py`, `test_editing_window.py` |
 | Coloured code, line numbers, indenting | `test_code_editing.py`, `test_editing_window.py` |
 | Rich notes, written on the card | `test_rich_notes.py`, `test_writing_notes_window.py` |
+| Pieces of files, patches (inside) | `test_pieces.py`, `test_patches.py` |
 | The library as commands, changes that go back | `test_library_commands.py`, `test_sending_back.py`, `test_library_window.py` |
 | Your own views | `test_saved_views.py`, `test_views_window.py` |
 | Your own kinds of arrows | `test_kinds.py`, `test_kinds_window.py` |

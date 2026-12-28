@@ -93,7 +93,7 @@ Approved by the user on 2026-12-28. Why and how: `design/2026-12-28-perspectives
 
 | Step | What you can do after it |
 |---|---|
-| 38 | (inside) pieces of files and patches |
+| 38 ✅ 2026-12-28 | (inside) pieces of files and patches |
 | 39 | open HTML, YAML and JSON as lists in lists; copy only the chosen rows, with indentation |
 | 40 | change, add and move rows; HTML attributes with suggestions |
 | 41 | do the same with Python, JavaScript and CSS, moving blocks as in Scratch |

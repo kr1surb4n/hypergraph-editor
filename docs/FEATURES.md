@@ -117,6 +117,7 @@
 | ✅ | A relation that points at another relation | – | |
 | ✅ | Relations from parent folders also show below | code | paler, changed only where written |
 | ✅ | The relations of another folder on your canvas, live; what you change goes back | folder, portal | – |
+| ✅ | List the pieces of a file: `hypergraph pieces FILE` (HTML, CSS, JavaScript, Python, JSON, YAML, Markdown) | in scripts and commands | – |
 | ✅ | The hypergraph library as a command: get, find, watch, change | in scripts and commands | – |
 | ✅ | Your own views: form, kinds, names, relations, columns, colours; for any folder | – | V |
 | ✅ | Your own kinds of arrows: line, head, colour, roles, a filter | – | a kind belongs to its word |

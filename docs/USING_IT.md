@@ -222,6 +222,7 @@ Good to know:
 |---|---|
 | `hypergraph find --words` | the relations of this folder as sentences |
 | `hypergraph find --about app.py --above` | what is said about one file, also in the folders above |
+| `hypergraph pieces app.py` | of what a file consists: classes, functions, elements, paragraphs, with their lines |
 | `hypergraph watch ../design` | the relations of a folder, and every change |
 | `printf 'app.py\timplements\tplan.md\n' \| hypergraph change` | a new relation |
 
