@@ -84,7 +84,7 @@
 |---|---|---|---|
 | ✅ | Enter a folder and come back along the trail | 🟡 | tabs instead of a trail |
 | ✅ | Look into another folder on this canvas (portal), also nested; loops are stopped | 🟡 | a floating window instead |
-| ✅ | Pipes: an arrow `\|` sends what one script or command says to the next; they run and stop together | – | filters on the arrow and notes at the ends come next |
+| ✅ | Pipes: an arrow `\|` sends what one script or command says to the next; they run and stop together | – | with filters on the arrow (`\| grep error`), notes and files as source, notes as screen |
 | ✅ | Unix links: see where they lead, follow them, make new ones | – | they are not corrected when the file they lead to is renamed |
 | ✅ | Links to other canvases: click to follow, right-click for a new window | – | asked for on 2026-12-28 |
 | ⬜ | Several folders open in tabs | yes | wanted (2026-12-28); a window still shows one at a time |

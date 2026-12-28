@@ -77,7 +77,21 @@ A pipe sends what one card says to the next, like `A | B` in a shell. It is a gr
 - Error messages stay on their own card and are not sent on.
 - "Ended with its reader" means that the reader had enough, as with `yes | head`. It is no error.
 - While it runs, you can type to the first card of a flow, not to those that are fed.
-- Only scripts and commands can be connected so far. A circle is refused, and the cards in it are named.
+- A circle is refused, and the cards in it are named.
+- The menu of the arrow can run and stop the flow too.
+
+**A filter on the arrow:** type `| grep error` instead of `|`, or double-click the word of a pipe to change it. Only what the filter lets through arrives. When a filter fails, its arrow turns orange; right-click it → *Whole output…* shows why.
+
+**Notes and files at the ends:**
+
+| | Sends | Receives |
+|---|---|---|
+| Note | its words | shows what arrives below its own words, the latest lines |
+| File | its contents | no; use a command such as `tee file` |
+
+- A note in the middle passes on what arrives, not its own words.
+- What a note shows is never saved. It goes when you remove the pipe.
+- A file that is a script is run instead of sent.
 
 ## Canvas links
 

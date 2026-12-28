@@ -10,7 +10,7 @@
 | Six ways to show a card; text stays inside | `test_drawing.py` |
 | Safe saving: damaged, foreign and unwritable save files; renamed and vanished files | `test_safe_saving.py`, `test_session.py` |
 | Portals: enter, come back, look inside, nested, loops stopped | `test_session.py`, `test_portal_window.py` |
-| Pipes between scripts and commands | `test_pipes.py`, `test_pipes_window.py` |
+| Pipes between scripts, commands, notes and files, with filters | `test_pipes.py`, `test_filters.py`, `test_pipes_window.py` |
 | Unix links | `test_unix_links.py`, `test_unix_links_window.py` |
 | Links to other canvases | `test_canvas_links.py`, `test_canvas_links_window.py` |
 | Links, read-only until allowed, real copies | `test_links.py`, `test_links_window.py` |
@@ -39,6 +39,7 @@ What is still missing: `docs/FEATURES.md`.
 - A file that is renamed and edited within the same half second counts as gone and new.
 - Between cards that touch, there is no room for the arrow; only the word shows. Move the cards apart.
 - Relations are read from the folders above up to the home folder.
+- When a group becomes a folder with its notes as files, a note that was the screen of a pipe is a file then, and the pipe is refused.
 - Unix links are not corrected when the file they lead to is renamed; they say "Cannot be reached".
 - The trash works only for files on the same disk as the home folder; others are refused.
 - When one window removes a note it just made with Ctrl+Z, changes another window made to that note go with it.

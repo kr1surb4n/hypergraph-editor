@@ -64,7 +64,7 @@ Approved by the user on 2026-12-28. Why and how: `design/2026-12-28-perspectives
 | Step | What you can do after it |
 |---|---|
 | 23 ✅ 2026-12-28 | connect two script or command cards with a pipe and run them together |
-| 24 | put a filter on the arrow; split and merge; use notes as source and as screen |
+| 24 ✅ 2026-12-28 | put a filter on the arrow; split and merge; use notes as source and as screen |
 | 25 | run a whole flow continuously, see what passes, stop it |
 | 26 | show output as a number, a bar or a line over time: a system monitor on a canvas |
 | 27 | plug a program into a group or canvas, so that its lines become cards and relations |
