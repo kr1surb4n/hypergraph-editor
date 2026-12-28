@@ -382,6 +382,8 @@ class SceneState:
         # A relation from a folder above has one home, and only there can it be changed.
         for card in targets:
             if OF_CODE in card.extra:
+                if card.placement_id.startswith("code:joined:"):
+                    return refuse(f"What “{Path(card.written_in).name}” says makes this arrow. Remove the card at its other end, or change its words.")
                 stop = "Right-click it and choose Stop extending." if card.extra[OF_CODE] == "extends" else "Change the attribute, and it changes too."
                 return refuse(f"The code in “{Path(card.written_in).name}” says this. {stop}")
             if card.written_in is not None:
@@ -906,10 +908,13 @@ class SceneState:
 
     # Put cards that were read from a file on the canvas, all in one step.
     def _add_things(self, payload: dict) -> bool:
-        cards = payload.get("cards") or ()
+        cards, more, index = payload.get("cards") or (), payload.get("more") or {}, self.scene.index()
         names = {card.placement_id for card in cards}
-        if not cards or len(names) != len(cards) or names & self.scene.index().keys():
+        if not (cards or more) or len(names) != len(cards) or names & index.keys() or more.keys() - index.keys():
             return False
+        # Cards of pieces that are here already may get more of them in the same step.
+        for name, records in more.items():
+            index[name].extra = {**index[name].extra, PIECES: list(records)}
         self.scene.cards += [copy.copy(card) for card in cards]
         return True
 

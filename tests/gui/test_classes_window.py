@@ -65,3 +65,14 @@ def test_change_the_code(code, world):
     code.key("ctrl+z")
     code.key("ctrl+z")
     code.wait_for(lambda: (world / "alpha.py").read_text() == CODE, "the old code")
+
+
+# The test of a file comes to its card with an arrow, and can be edited there.
+def test_tests_beside_the_code(code, world):
+    (world / "test_alpha.py").write_text("from alpha import Shop\n\n\ndef test_shop():\n    Shop()\n")
+    code.choose(90, 90, "Show its tests and documents")
+    code.wait_for(lambda: code.sees("no test uses Thing"), "the message")
+    code.wait_for(lambda: any(card["kind"] == "pieces" for card in (code.saved() or {}).get("cards", [])), "the card of the test")
+    card = next(card for card in code.saved()["cards"] if card["kind"] == "pieces")
+    code.double_click(card["x"] + 60, card["y"] + 60)
+    code.wait_for(lambda: code.sees("test_shop in test_alpha.py"), "the test alone")

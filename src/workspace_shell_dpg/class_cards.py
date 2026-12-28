@@ -22,8 +22,8 @@ OF_CODE = "of_code"
 # More classes than this make no picture that anybody can read.
 MOST_CLASSES = 150
 
-# How arrows look: to a class that is extended, and to one that an attribute has as its type.
-LOOKS = {"extends": Kind("extends", head="hollow"), "has": Kind("has", head="open")}
+# How arrows look: to a class that is extended, to one that an attribute has as its type, and to code from what belongs to it.
+LOOKS = {"extends": Kind("extends", head="hollow"), "has": Kind("has", head="open")} | {word: Kind(word, line="dashed", head="open") for word in ("tests", "sets up", "describes")}
 
 SIZE = 13.0
 TITLE = 17.0

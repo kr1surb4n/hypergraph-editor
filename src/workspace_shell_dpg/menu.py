@@ -17,6 +17,7 @@ from workspace_core.representations import (
     set_representation_command,
 )
 from workspace_shell_dpg.class_cards import CLASS, OF_CODE, diagram_in, source_of
+from workspace_shell_dpg.joined_cards import subject_of
 from workspace_shell_dpg.piece_cards import PIECES
 from workspace_shell_dpg.portal_projection import is_portal_projection_open
 from workspace_shell_dpg.sending import changes_in
@@ -204,8 +205,9 @@ def tidy_graph_command() -> Command:
 
 
 # Put cards that were read from a file on the canvas.
-def add_things_command(cards: list[Any]) -> Command:
-    return _view_command("add_things", cards=tuple(cards))
+# "more" gives cards of pieces that are here already their new pieces, by their ids.
+def add_things_command(cards: list[Any], more: dict[str, list[dict]] | None = None) -> Command:
+    return _view_command("add_things", cards=tuple(cards), more=more or {})
 
 
 # Take notes, portals, links or group frames off the canvas.
@@ -671,6 +673,8 @@ def _kind_items(card: Any, placement_id: str) -> list[MenuItem]:
         items.append(_show_library_item(placement_id))
     if source_of(card) is not None:
         items.append(_entry("show_uml", "Show classes as UML", lambda: _request("show_uml", placement_id=placement_id)))
+    if subject_of(card) is not None:
+        items.append(_entry("show_joined", "Show its tests and documents", lambda: _request("show_joined", placement_id=placement_id)))
     if kind == CLASS:
         items.append(_entry("edit_class", "Edit its code", lambda: _request("edit_class", placement_id=placement_id)))
     if diagram_in(card) is not None:

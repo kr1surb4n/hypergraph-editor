@@ -18,6 +18,7 @@ from workspace_core.representations import set_representation_command
 from hypergraph_library import Kind
 from hypergraph_library.gathered import Gathered
 from hypergraph_library.gathered import Place as SomePlace
+from hypergraph_library.joined import Joined
 from hypergraph_library.marks import mark_of
 from hypergraph_library.model import NotPossible, word_key
 from hypergraph_library.pieces import pieces_of
@@ -31,6 +32,7 @@ from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.class_cards import CLASS, GONE, MOST_CLASSES, class_id, code_relations, diagram_in, diagram_of, follow_code, has_classes, info_of, member_at, source_of
 from workspace_shell_dpg.folder_scene import build_folder_scene
+from workspace_shell_dpg.joined_cards import MOST_CARDS, MOST_PIECES, card_for, has_joined, joined_relations, joined_to, places_for, subject_of
 from workspace_shell_dpg.hif import NotUsable, export_document, read_document, read_text, write_new_file
 from workspace_shell_dpg.hittest import select_many, select_only
 from workspace_shell_dpg.materialize import real_files
@@ -190,6 +192,9 @@ class CanvasSession:
         # Up to which version of the code the diagrams were brought.
         self._followed: dict[Path, int] = {}
         self._class_changes: PythonChanges | None = None
+        # What belongs to the code of each folder, and up to which version the arrows know it.
+        self._joined_code: dict[Path, Joined] = {}
+        self._followed_joins: dict[Path, int] = {}
         self.piece_areas.clear()
         if self.pages is not None and self.pages.folder != folder:
             self._end_pages()
@@ -422,9 +427,67 @@ class CanvasSession:
             self._followed[folder] = 0
         return self._classes[folder]
 
+    # Know the tests, fixtures and documents of a folder. They are read only when a card asks for them.
+    def joined_in(self, folder: Path) -> Joined:
+        if folder not in self._joined_code:
+            names = self.class_names if folder == self.folder else PythonNames(self.classes_in(folder))
+            self._joined_code[folder] = Joined(names)
+            self._followed_joins[folder] = 0
+        return self._joined_code[folder]
+
+    # Show the tests, fixtures and documents of some code beside its card. What is here already stays as it is.
+    def show_joined(self, card: SceneCard) -> CommandResult:
+        subject = subject_of(card)
+        if subject is None:
+            return self._refuse("Only Python files and classes have tests and documents to show")
+        joined = self.joined_in(self.folder)
+        joined.news()
+        joins = joined.about(*subject)
+        if not joins:
+            return self._refuse(f"No test and no document speaks of “{card.label}”")
+        mine = [one for one in self.scene.cards if joined_to(one) == card.placement_id]
+        shown = {self.gathered.look(self.folder, place).place for one in mine for place in places_of(one)}
+        found = places_for(self.folder, joins)
+        new = {file: [place for place in places if place not in shown] for file, places in found.items()}
+        new = {file: places for file, places in new.items() if places}
+        if not new:
+            return self._refuse(f"Everything that belongs to “{card.label}” is here already")
+        more, fresh, left = {}, [], 0
+        with self.scene.seen_as("canvas"):
+            x, y, w, _h = self.scene.bounds(card.placement_id)
+            taken: list[SceneCard] = []
+            for file, places in new.items():
+                old = next((one for one in mine if places_of(one) and places_of(one)[0].file == file), None)
+                room = MOST_PIECES - (len(places_of(old)) if old is not None else 0)
+                if old is None and len(fresh) == MOST_CARDS:
+                    room = 0
+                left += len(places) - len(places[: max(0, room)])
+                if room <= 0:
+                    continue
+                if old is not None:
+                    more[old.placement_id] = records_of([*places_of(old), *places[:room]])
+                    continue
+                # They stand in a column beside the code, wherever there is room for each.
+                top = max([y, *(one.y + one.h + 30.0 for one in taken)])
+                one = card_for(places[:room], card.placement_id, *self.scene.free_spot(x + w + 140.0, top, PIECES_W, PIECES_H), PIECES_W, PIECES_H)
+                taken.append(one)
+                fresh.append(one)
+        if not more and not fresh:
+            return self._refuse(f"The cards beside “{card.label}” are full; {left} more belong to it")
+        result = self.run(add_things_command(fresh, more))
+        if result.ok:
+            parts = [f"{left} more did not fit"] if left else []
+            untested = joined.untested(subject[0]) if not subject[1] else []
+            if untested:
+                parts.append(f"no test uses {', '.join(untested[:5])}{' and more' if len(untested) > 5 else ''}")
+            count = sum(len(places) for places in new.values()) - left
+            self.message = " · ".join([f"{_count(count, 'piece')} belong{'s' if count == 1 else ''} to “{card.label}”", *parts])
+        return result
+
     # Make the arrows that the code asks for between the class cards of a canvas.
     def _code_relations(self, folder: Path, scene: Scene) -> list[SceneCard]:
-        return code_relations(scene, self.classes_in(folder)) if has_classes(scene) else []
+        found = code_relations(scene, self.classes_in(folder)) if has_classes(scene) else []
+        return found + joined_relations(scene, self.joined_in(folder), lambda place: self.gathered.look(folder, place)) if has_joined(scene) else found
 
     # Let the class diagrams follow the code. Say whether to draw again.
     def _watch_classes(self) -> bool:
@@ -434,9 +497,14 @@ class CanvasSession:
             if classes.version != self._followed[folder]:
                 self._followed[folder] = classes.version
                 news.append(folder)
+        for folder, joined in self._joined_code.items():
+            joined.news()
+            if joined.version != self._followed_joins[folder]:
+                self._followed_joins[folder] = joined.version
+                news += [folder] if folder not in news else []
         if not news:
             return False
-        if self.folder in news and has_classes(self.scene):
+        if self.folder in news and (has_classes(self.scene) or has_joined(self.scene)):
             # It is no step of the user, so there is nothing to take back.
             if follow_code(self.scene, self.classes_in(self.folder)):
                 self._changed_by_arrivals()
@@ -682,7 +750,7 @@ class CanvasSession:
             self._changed_at = self.clock()
             self.message = ""
             self._catch_up()
-            if self._above or self.scene.far or self.scene.inherited or has_classes(self.scene):
+            if self._above or self.scene.far or self.scene.inherited or has_classes(self.scene) or has_joined(self.scene):
                 self._show_inherited()
             else:
                 dress(self.scene, self.kinds)
@@ -1311,7 +1379,7 @@ class CanvasSession:
         # What keeps arriving must not put off saving again and again.
         if self._changed_at is None:
             self._changed_at = self.clock()
-        if self._above or has_classes(self.scene):
+        if self._above or has_classes(self.scene) or has_joined(self.scene):
             self._show_inherited()
         else:
             dress(self.scene, self.kinds)
