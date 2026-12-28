@@ -195,6 +195,12 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 - The arrows "tests", "sets up" and "describes" follow the words in the files.
 - Choose it again to add what is new. For a file, the message names what no test uses.
 
+**What stands out:** right-click the canvas, *Analyse the relations…*. After a few seconds a list of sentences opens.
+
+- Click a sentence to see its things. *What the analysis found…* in the same menu opens the list again.
+- *Keep it as a note* writes the sentences on the canvas.
+- It needs two more libraries: `pip install hypernetx xgi`. Everything else works without them.
+
 **In the browser:** right-click a page → *Open in browser*. What you save shows there at once. Only this computer can see it, and only while the canvas is open.
 
 ## Scripts

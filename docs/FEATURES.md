@@ -56,6 +56,7 @@
 | ✅ | Edit text files: select, copy, paste, undo, search; unsaved words survive a crash | – | up to 5 MB |
 | ✅ | See HTML, YAML and JSON as nested lists that fold; copy only the chosen rows, with indentation | – | |
 | ✅ | Change, add, move and take out rows of HTML, YAML and JSON; HTML names, attributes and values are suggested | – | |
+| ✅ | Say in plain words what stands out among the relations: parts, what holds them together, close groups, repetitions | Right-click the canvas, *Analyse the relations…* | |
 | ✅ | The tests, fixtures and documents of a Python file or class beside it, with arrows that follow the words | Right-click, *Show its tests and documents* | |
 | ✅ | Change Python code through its UML diagram: members, names everywhere, bases, new and deleted classes | Double-click a line, or right-click a class | |
 | ✅ | Python classes as a UML diagram that follows the code | Right-click a Python file or folder | |
