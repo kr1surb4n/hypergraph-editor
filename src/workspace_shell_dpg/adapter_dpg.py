@@ -46,6 +46,7 @@ from workspace_shell_dpg.menu import (
     trash_file_command,
     ungroup_command,
 )
+from workspace_shell_dpg.monitors import MONITORS
 from workspace_shell_dpg.navigation import breadcrumb_label, name_of_target, resolve_portal_target_folder
 from workspace_shell_dpg.painter_dpg import Painter
 from workspace_shell_dpg.persistence import load_shell_canvas
@@ -342,6 +343,7 @@ class ShellWindow:
             "ask_trash_file": lambda: self.ask_trash_file(card),
             "run_script": lambda: self.session.run_script(card),
             "ask_command": lambda: self.ask_command(None, (command.payload["x"], command.payload["y"])),
+            "ask_monitor": lambda: self.ask_monitor((command.payload["x"], command.payload["y"])),
             "edit_command": lambda: self.ask_command(card),
             "send_line": lambda: self.ask_line(card),
             "end_input": lambda: self.session.end_input(card),
@@ -576,6 +578,17 @@ class ShellWindow:
             lambda text: self.act(lambda: accept(text)),
             problem_with=lambda text: None if text.strip() else "Type a command, for example: df -h",
         )
+
+    # Ask which monitor to put on the canvas. It runs at once.
+    def ask_monitor(self, place: tuple[float, float]) -> None:
+
+        # Put it there and choose it.
+        def accept(number: int) -> None:
+            card = self.session.add_monitor(MONITORS[number], place)
+            if card is not None:
+                select_only(self.session.scene, card.placement_id)
+
+        self.dialogs.show_list("Add which monitor?", [one.name for one in MONITORS], lambda number: self.act(lambda: accept(number)))
 
     # Ask for a line to send to a running program, and show what it said last.
     def ask_line(self, card: SceneCard) -> None:

@@ -20,6 +20,9 @@ from typing import BinaryIO, Callable, ContextManager, Hashable
 # Keep at most this many bytes of what a script says; older ones are dropped.
 MOST_OUTPUT = 65536
 
+# How many earlier runs of a repeated program are remembered by their last line.
+MOST_PAST = 300
+
 # How long a script may take to end after it was asked to, in seconds.
 STOP_AFTER = 2.0
 # The longest line that can be sent to a program, in bytes. Up to this length the system takes a line whole or not at all.
@@ -146,6 +149,9 @@ class Run:
     complained: bool = False
     # The run before, when this one only repeats it.
     before: Run | None = None
+    # Whether it is one of many runs, and the last lines of those before it.
+    repeats: bool = False
+    past: list[str] = field(default_factory=list)
     # What was handed to the readers: how many line breaks, and the latest of it.
     _breaks: int = 0
     _passed: bytearray = field(default_factory=bytearray)
@@ -388,7 +394,9 @@ class Runner:
     # Start programs that belong together, senders before readers. Give back the reason when that does not work.
     # The readers of a program are given by key; what it says is passed on to them.
     # When a flow only repeats, its last results stay in sight until there are new ones.
-    def start(self, jobs: list[Job], readers: dict[Hashable, tuple[Hashable, ...]] | None = None, again: bool = False) -> str | None:
+    def start(
+        self, jobs: list[Job], readers: dict[Hashable, tuple[Hashable, ...]] | None = None, again: bool = False, repeats: bool = False
+    ) -> str | None:
         readers = readers or {}
         for job in jobs:
             if job.key in self.runs and self.runs[job.key].running:
@@ -411,9 +419,11 @@ class Runner:
         inlets = {key: Inlet(run.process, senders[key]) for key, run in started.items() if run.fed}
         mates = list(started.values())
         for key, run in started.items():
-            run.mates = mates
+            run.mates, run.repeats = mates, repeats
             if again and key in self.runs:
-                run.before = self.runs[key].shown
+                last = self.runs[key]
+                run.past = [*last.past, *(last.lines[-1:] if not last.failed else ())][-MOST_PAST:]
+                run.before = last.shown
                 # Only one is remembered, not all since the beginning.
                 run.before.before = None
             mine = readers.get(key, ())

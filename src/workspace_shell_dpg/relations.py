@@ -81,7 +81,9 @@ def address_of(folder: Path, card: SceneCard) -> Address:
 def short_name(card: SceneCard) -> str:
     # A note or a command is known by its first words, everything else by its name.
     first = (card.note_text or "").strip().split("\n")[0]
-    name = first if card.kind in ("note", "command") and first else card.label or card.source_path or card.placement_id
+    # A command that was given a name goes by that.
+    wordy = card.kind == "note" or (card.kind == "command" and not card.label)
+    name = first if wordy and first else card.label or card.source_path or card.placement_id
     return name if len(name) <= 40 else name[:39] + "…"
 
 

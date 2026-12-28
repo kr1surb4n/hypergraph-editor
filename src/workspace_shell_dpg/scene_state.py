@@ -434,7 +434,7 @@ class SceneState:
         if payload.get("kind") == "command" and not str(payload.get("note_text") or "").strip():
             return refuse("Type a command first")
         x, y, w, h = geometry
-        source_path, note_text = payload.get("source_path"), payload.get("note_text")
+        source_path, note_text, every = payload.get("source_path"), payload.get("note_text"), _number(payload, "every")
         self.scene.cards.append(
             SceneCard(
                 placement_id=str(payload["placement_id"]),
@@ -450,6 +450,7 @@ class SceneState:
                 note_text="" if note_text is None else str(note_text),
                 source_path=None if source_path is None else str(source_path),
                 origin=payload.get("origin"),
+                every=every if every is not None and every >= 1 else None,
             )
         )
         return True

@@ -17,6 +17,7 @@ from workspace_shell_dpg.rows import HEADER_H, ROW_H, Cells, order, spans
 from workspace_shell_dpg.scene import (
     GROUP_PAD,
     GROUP_TITLE_H,
+    METER_LOOKS,
     Placed,
     Scene,
     SceneCard,
@@ -26,7 +27,8 @@ from workspace_shell_dpg.scene import (
     is_canvas_link,
     name_scale,
 )
-from workspace_shell_dpg.runner import Run
+from workspace_shell_dpg.meters import Value, end_of_scale, latest
+from workspace_shell_dpg.runner import MOST_PAST, Run
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.values import filled
 from workspace_shell_dpg.text_layout import layout_lines, line_pitch, shorten, text_width
@@ -67,6 +69,9 @@ LINKED: Color = (186, 146, 230, 255)
 # Pipes, here and from a folder above.
 PIPE_COLOR: Color = (110, 200, 120, 255)
 PALE_PIPE: Color = (110, 200, 120, 120)
+# The filled and the empty part of a meter.
+METER: Color = (66, 138, 108, 255)
+TRACK: Color = (24, 30, 28, 255)
 # Behind what is told about a pipe, and how wide that may get.
 TOLD_BOX: Color = (37, 37, 38, 220)
 MOST_TOLD = 220.0
@@ -226,12 +231,12 @@ class _Pen:
             self.ops.append(Words(left, top, text, size, color))
 
     # Add a line given in canvas units, cut at the edges of the visible part.
-    def line(self, x1: float, y1: float, x2: float, y2: float, color: Color) -> None:
+    def line(self, x1: float, y1: float, x2: float, y2: float, color: Color, thickness: float = 1.0) -> None:
         left, top, _right, _bottom = self.view.rect(x1, y1, 0, 0)
         right, bottom, _right, _bottom = self.view.rect(x2, y2, 0, 0)
         seen = clip_line((left, top, right, bottom), self.view.clip)
         if seen is not None:
-            self.ops.append(Line(*seen, color))
+            self.ops.append(Line(*seen, color, thickness))
 
     # Add a block of text that wraps and ends inside the given area.
     def block(self, x: float, y: float, w: float, h: float, text: str, color: Color = BRIGHT) -> None:
@@ -413,7 +418,7 @@ def _title(card: SceneCard) -> str:
     if card.kind == "folder":
         return f"{name}/"
     if card.kind == "command":
-        return "$ " + " ".join(card.note_text.split())
+        return card.label or "$ " + " ".join(card.note_text.split())
     if is_canvas_link(card):
         return name
     if card.kind == "portal":
@@ -564,6 +569,9 @@ def _draw_body(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
     elif look == "output":
         _draw_output(pen, session, card, folder, area)
         return
+    elif look in METER_LOOKS:
+        _draw_meter(pen, session, card, folder, area)
+        return
     else:
         text = ""
     pen.block(x + PAD, y, w - 2 * PAD, h - PAD, text, DIM if look == "path_name" else BRIGHT)
@@ -591,6 +599,98 @@ def _draw_output(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Pat
     # A line without end would take long to wrap, and nobody could see it anyway.
     text = "\n".join(line[:2000] for line in lines)
     pen.block(x + PAD, y + pitch, w - 2 * PAD, h - PAD - pitch, text)
+
+
+# Draw the numbers in what a script said, or that arrived at a note. Without any, and after an error, show its words.
+def _draw_meter(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path, area: Rect) -> None:
+    x, y, w, h = area
+    run = session.output_at(card, folder) if card.kind != "note" else session.screen_of(card, folder)
+    if run is None and card.kind == "note":
+        pen.block(x + PAD, y, w - 2 * PAD, h - PAD, "Nothing has arrived yet", DIM)
+        return
+    seen = session.numbers_of(run) if run is not None else []
+    if run is None or run.shown.failed or not seen:
+        _draw_output(pen, session, card, folder, area)
+        return
+    # The line that says when it ran and whether it still does stays, so that an old number is not taken for a new one.
+    pitch = line_pitch(BODY_SIZE)
+    repeats = f" · every {card.every:g} s" if card.every else ""
+    pen.words(x + PAD, y, shorten(run.status + repeats, w - 2 * PAD, BODY_SIZE), BODY_SIZE, WARN if run.failed else DIM)
+    inside = (x + PAD, y + pitch + 2, w - 2 * PAD, h - pitch - 2 - PAD)
+    if inside[2] <= 0 or inside[3] <= 0:
+        return
+    if card.representation_id == "bars":
+        _draw_bars(pen, latest(run.shown.lines[-MOST_PAST:]), inside)
+    elif card.representation_id == "number":
+        _draw_number(pen, seen[-1], inside)
+    else:
+        # Other names have other numbers, and one line cannot tell them apart.
+        _draw_curve(pen, [value for value in seen if value.label == seen[-1].label], inside)
+
+
+# Draw one number as big as it fits, and its name below.
+def _draw_number(pen: _Pen, value: Value, area: Rect) -> None:
+    x, y, w, h = area
+    pitch = line_pitch(BODY_SIZE)
+    # The name needs its line only when there is one, and room for it.
+    named = bool(value.label) and h > 3 * pitch
+    room = h - pitch if named else h
+    size = min(room / line_pitch(1000.0) * 1000.0, w / max(text_width(value.shown, 1000.0), 1.0) * 1000.0) * 0.95
+    wide, high = text_width(value.shown, size), line_pitch(size)
+    pen.words(x + (w - wide) / 2, y + (room - high) / 2, value.shown, size, BRIGHT)
+    if named:
+        label = shorten(value.label, w, BODY_SIZE)
+        pen.words(x + (w - text_width(label, BODY_SIZE)) / 2, y + room, label, BODY_SIZE, DIM)
+
+
+# Draw a bar for every number, with its name on the left and itself on the right.
+def _draw_bars(pen: _Pen, values: list[Value], area: Rect) -> None:
+    x, y, w, h = area
+    least, pitch = line_pitch(BODY_SIZE) + 4, line_pitch(BODY_SIZE)
+    fitting = max(1, int(h // least))
+    # When not all fit, the last place says how many are missing.
+    shown = values if len(values) <= fitting else values[: max(1, fitting - 1)]
+    row = min(40.0, h / (len(shown) + (len(shown) < len(values))))
+    for value in shown:
+        share = max(0.0, min(1.0, value.number / end_of_scale(value, [one for one in values if one.most is None])))
+        pen.box(x, y, w, row - 3, TRACK, TRACK)
+        if share:
+            pen.box(x, y, w * share, row - 3, METER, METER)
+        middle = y + (row - 3 - pitch) / 2
+        number = shorten(value.shown, w - 8, BODY_SIZE)
+        wide = text_width(number, BODY_SIZE)
+        pen.words(x + w - 4 - wide, middle, number, BODY_SIZE, BRIGHT)
+        pen.words(x + 4, middle, shorten(value.label, w - wide - 16, BODY_SIZE), BODY_SIZE, BRIGHT)
+        y += row
+    if len(shown) < len(values):
+        pen.words(x + 4, y, f"and {len(values) - len(shown)} more", BODY_SIZE, DIM)
+
+
+# Draw numbers as a line from old to new. The latest is written above it.
+def _draw_curve(pen: _Pen, values: list[Value], area: Rect) -> None:
+    x, y, w, h = area
+    pitch, last = line_pitch(BODY_SIZE), values[-1]
+    pen.words(x, y, shorten(f"{last.label} {last.shown}".strip(), w, BODY_SIZE), BODY_SIZE, BRIGHT)
+    top, high = y + pitch + 2, h - pitch - 2
+    if high <= 4:
+        return
+    numbers = [value.number for value in values]
+    # With a known end the scale begins at nought, otherwise the line fills the height.
+    known = last.most is not None
+    low, up = (min(0.0, *numbers, 0.0), max(last.most, *numbers, 0.0)) if known else (min(numbers), max(numbers))
+    span = up - low
+    pen.box(x, top, w, high, TRACK, TRACK)
+    # Something that never changes runs through the middle.
+    heights = [top + high * (1 - ((number - low) / span if span else 0.5)) for number in numbers]
+    step = w / max(1, len(heights) - 1)
+    if len(heights) == 1:
+        heights *= 2
+    for place, (one, other) in enumerate(zip(heights, heights[1:])):
+        pen.line(x + place * step, one, x + (place + 1) * step, other, METER, 2.0)
+    # Between which numbers it moves is said where there is room.
+    if not known and span and high > 3 * pitch:
+        pen.words(x + 3, top, f"{up:g}", BODY_SIZE, DIM)
+        pen.words(x + 3, top + high - pitch, f"{low:g}", BODY_SIZE, DIM)
 
 
 # Draw an image file so that it fills the card below the title.

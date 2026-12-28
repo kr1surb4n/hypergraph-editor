@@ -21,7 +21,10 @@ _NAME_HEIGHTS = {"note": 120.0, "command": 130.0, "portal": 300.0}
 NAME_H = 26.0
 
 # The looks that show words of their own below the name. Their letters change only when the user says so.
-_WORDY_LOOKS = {"virtual_note", "preview", "properties", "properties_raw", "output"}
+# Three of them show numbers from what a program said, and together with its words they are what a program can look like.
+METER_LOOKS = ("number", "bars", "curve")
+RUN_LOOKS = ("output", *METER_LOOKS)
+_WORDY_LOOKS = {"virtual_note", "preview", "properties", "properties_raw", *RUN_LOOKS}
 
 # One step bigger, and how small and how big letters can get.
 LETTER_STEP = 1.25

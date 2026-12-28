@@ -16,7 +16,7 @@ from workspace_core.representations import (
     set_representation_command,
 )
 from workspace_shell_dpg.portal_projection import is_portal_projection_open
-from workspace_shell_dpg.scene import CANVAS_LINK, is_canvas_link
+from workspace_shell_dpg.scene import CANVAS_LINK, METER_LOOKS, is_canvas_link
 from workspace_shell_dpg.sources import READ_ONLY, READ_WRITE, may_edit_source
 
 
@@ -604,7 +604,7 @@ def _kind_items(card: Any, placement_id: str) -> list[MenuItem]:
         items.append(_entry("ask_values", "Values…", lambda: _request("ask_values", placement_id=placement_id)))
         make = lambda: _request("ask_make_folder", placement_id=placement_id)
         items.append(_entry("ask_make_folder", "Turn into a folder…", make))
-    if kind in ("group", "portal"):
+    if kind in ("group", "portal", "command"):
         items.append(_entry("rename", "Rename…", lambda: _request("rename", placement_id=placement_id)))
     return items
 
@@ -772,6 +772,7 @@ def build_canvas_menu(
     new = [
         MenuItem(id="add_note", label="Add note", action=note_action),
         _entry("ask_command", "Add command…", lambda: _request("ask_command", x=world_x, y=world_y)),
+        _entry("ask_monitor", "Add monitor…", lambda: _request("ask_monitor", x=world_x, y=world_y)),
         MenuItem(id="add_portal", label="Add portal placeholder", action=portal_action),
         _entry("ask_canvas_link", "Add canvas link…", lambda: _request("ask_canvas_link", x=world_x, y=world_y)),
         _entry("ask_unix_link", "Add Unix link…", lambda: _request("ask_unix_link", x=world_x, y=world_y)),
@@ -871,6 +872,10 @@ def build_context_menu(
         label="Represent as...",
         items=_represent_as_items(target, registry, placement_id, current_id),
     )
+    # Only a note at which something arrives can be a meter.
+    if getattr(_target_object(target), "kind", None) == "note" and script is None:
+        meters = {f"represent_as:{name}" for name in METER_LOOKS}
+        represent_as = replace(represent_as, items=tuple(item for item in represent_as.items if item.id not in meters or item.checked))
 
     # The actions of the current representation come first, inspect is always offered.
     action_items: list[MenuItem] = []

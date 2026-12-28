@@ -7,6 +7,7 @@ from typing import Any
 from workspace_core.representations import RepresentationRegistry, RepresentationSpec
 from workspace_shell_dpg.image_preview import is_image_candidate
 from workspace_shell_dpg.runner import PROGRAMS
+from workspace_shell_dpg.scene import RUN_LOOKS
 
 
 # Accept any object, used when a representation fits everything at all.
@@ -46,7 +47,12 @@ def _applies_to_scripts(obj: Any) -> bool:
         return True
     if getattr(obj, "kind", None) != "file" or not getattr(obj, "source_path", None):
         return False
-    return obj.source_path.lower().endswith(tuple(PROGRAMS)) or getattr(obj, "representation_id", None) == "output"
+    return obj.source_path.lower().endswith(tuple(PROGRAMS)) or getattr(obj, "representation_id", None) in RUN_LOOKS
+
+
+# Check that an object can be a meter. A note can when it is the screen of a pipe, which only the menu knows.
+def _applies_to_meters(obj: Any) -> bool:
+    return _applies_to_scripts(obj) or _applies_to_durable_notes(obj)
 
 
 # The plain card look that any object can fall back to.
@@ -140,6 +146,13 @@ OUTPUT_SPEC = RepresentationSpec(
 )
 
 
+# The looks that show the numbers in what a program said.
+METER_SPECS = tuple(
+    RepresentationSpec(id=name, label=label, applicable=_applies_to_meters, priority=5, is_fallback=False, view_kind="meter")
+    for name, label in (("number", "Big number"), ("bars", "Bars"), ("curve", "Line over time"))
+)
+
+
 # Build a fresh registry that holds the representations the demo shell ships with.
 def default_registry() -> RepresentationRegistry:
     registry = RepresentationRegistry()
@@ -152,6 +165,8 @@ def default_registry() -> RepresentationRegistry:
     registry.register(PROPERTIES_SPEC)
     registry.register(PROPERTIES_RAW_SPEC)
     registry.register(OUTPUT_SPEC)
+    for spec in METER_SPECS:
+        registry.register(spec)
     # Notes are drawn as virtual notes unless the user picks another representation.
     registry.set_context_default("note", "virtual_note")
     # File-backed file and folder cards are drawn with their path/name by default.

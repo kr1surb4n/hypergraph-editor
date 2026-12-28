@@ -20,8 +20,10 @@ from workspace_shell_dpg.folder_scene import build_folder_scene
 from workspace_shell_dpg.hif import NotUsable, export_document, read_document, read_text, write_new_file
 from workspace_shell_dpg.hittest import select_many, select_only
 from workspace_shell_dpg.materialize import real_files
-from workspace_shell_dpg.menu import add_link_command, add_note_command, add_things_command, repeat_command, set_note_text_command
+from workspace_shell_dpg.menu import add_command_command, add_link_command, add_note_command, add_things_command, repeat_command, set_note_text_command
 from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, filter_of, flow_of, is_pipe, pipes_of
+from workspace_shell_dpg.meters import Value, values_in
+from workspace_shell_dpg.monitors import Monitor
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
 from workspace_shell_dpg.persistence import CanvasFile, canvas_from, document_of, read_canvas
 from workspace_shell_dpg.relations import (
@@ -38,13 +40,16 @@ from workspace_shell_dpg.relations import (
 )
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.rows import HEADER_H, ROW_H, ROWS
-from workspace_shell_dpg.runner import Job, Run, Runner, command_line, command_of
-from workspace_shell_dpg.scene import Scene, SceneCard
+from workspace_shell_dpg.runner import MOST_PAST, Job, Run, Runner, command_line, command_of
+from workspace_shell_dpg.scene import RUN_LOOKS, Scene, SceneCard
 from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, refresh_links, source_folder, text_to_copy
 from workspace_shell_dpg.values import filled, values_around
 from workspace_shell_dpg.watch import FolderLook, Stamp, canvas_stamp, look_at_folder
+
+# Height of the card of a monitor.
+MONITOR_H = 170.0
 
 # How long the canvas rests after a change before it is saved, in seconds.
 SAVE_DELAY = 0.4
@@ -603,6 +608,23 @@ class CanvasSession:
         # An arrow that was drawn after the start carried nothing.
         return run if any(reader is not None and reader.fed and reader in run.mates for reader in readers) else None
 
+    # Give the numbers that a run said over time: one for each line, or for each run when it is repeated.
+    def numbers_of(self, run: Run) -> list[Value]:
+        run = run.shown
+        lines = [*run.past, *run.lines[-1:]] if run.repeats else run.lines
+        return values_in(lines[-MOST_PAST:])
+
+    # Put a ready-made monitor on the canvas and start it. Give its card, or None when that did not work.
+    def add_monitor(self, monitor: Monitor, place: tuple[float, float]) -> SceneCard | None:
+        command = add_command_command(*place, monitor.command)
+        command.payload |= {"label": monitor.name, "representation_id": monitor.look, "every": monitor.every, "h": MONITOR_H}
+        if not self.run(command).ok:
+            return None
+        card = self.scene.card_by_id(command.payload["placement_id"])
+        # Whoever asks for a monitor wants to see something, so this counts as pressing Run.
+        self.run_script(card)
+        return card
+
     # Give a title and the latest lines of what a card said or what passed through a pipe, or None when it never ran.
     def what_was_said(self, card: SceneCard) -> tuple[str, list[str]] | None:
         run = self.passing(card, self.folder) if is_pipe(card) else self.output_of(card)
@@ -662,7 +684,7 @@ class CanvasSession:
         # Notes, files and arrows keep their looks.
         cards = [one for one in map(self.scene.card_by_id, names) if one.ends is None]
         for one in cards:
-            if one.representation_id != "output" and self.is_script(one):
+            if one.representation_id not in RUN_LOOKS and self.is_script(one):
                 self.run(set_representation_command(one.placement_id, "output"))
         # The status line counts what runs, so nothing else has to be said.
         self.message = ""
@@ -687,7 +709,7 @@ class CanvasSession:
             return ()
         keys = {name: job.key for name, job in zip(cards, jobs)}
         readers = {keys[name]: tuple(keys[one] for one in others) for name, others in flow.readers.items()}
-        reason = self.runner.start(jobs, readers, again)
+        reason = self.runner.start(jobs, readers, again, repeats=bool(repeats))
         if reason is not None:
             self.message = reason
             return ()

@@ -222,7 +222,7 @@ def test_default_registry_resolves_virtual_note_for_note_card():
     registry = default_registry()
 
     assert registry.resolve_default(card).id == "virtual_note"
-    assert [spec.id for spec in registry.applicable_for(card)] == ["virtual_note", "fallback"]
+    assert [spec.id for spec in registry.applicable_for(card)] == ["virtual_note", "number", "bars", "curve", "fallback"]
 
 
 # Check that file-backed file and folder cards resolve to the path/name representation by default.
