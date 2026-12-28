@@ -12,7 +12,9 @@ from pathlib import Path
 from typing import Any
 
 import hypergraph_library
+from hypergraph_library import Damaged, Library
 from hypergraph_library.whole import Joined, Named, Whole, id_from
+from workspace_shell_dpg.across import FAR
 from workspace_shell_dpg.class_cards import diagram_in
 from workspace_shell_dpg.names import short_name
 from workspace_shell_dpg.flow import is_pipe
@@ -26,18 +28,28 @@ LONGEST_WAIT = 120.0
 # Bring together what is on a canvas now, saved or not.
 def whole_from(folder: Path, scene: Scene) -> Whole:
     edges, things = {}, {}
+    # Things without a card were written by other programs. The library knows their names.
+    unknown: set[str] = set()
     index = scene.index() | {card.placement_id: card for card in scene.inherited}
     for card in scene.everything():
         # A pipe says how a program gets its lines, and nothing about the things.
         # The frame of a class diagram is only a view of the code.
         if (card.ends is None and card.members is None) or is_pipe(card) or diagram_in(card) is not None:
             continue
-        ends = [id_from(folder, address_of(folder, index[name])) for name in card.ends or card.members if name in index]
+        joined = [name for name in card.ends or card.members if name in index or not name.startswith(FAR)]
+        unknown.update(name for name in joined if name not in index)
+        ends = [id_from(folder, address_of(folder, index[name])) if name in index else name for name in joined]
         ends += [id_from(folder, (Path(place), element)) for place, element, _shown in card.away]
         edges[card.placement_id] = Joined(card.label, "relation" if card.ends is not None else "group", tuple(dict.fromkeys(ends)))
         for name in card.ends or card.members:
             if name in index and index[name].ends is None:
                 things[id_from(folder, address_of(folder, index[name]))] = Named(short_name(index[name]), index[name].kind)
+    if unknown:
+        try:
+            things |= {one.id: Named(one.name, one.kind) for one in Library(folder).things() if one.id in unknown}
+        except Damaged:
+            # Their ids have to do.
+            pass
     return Whole(things, edges)
 
 

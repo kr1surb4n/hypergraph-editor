@@ -838,6 +838,7 @@ def build_canvas_menu(
     found: bool = False,
     relations: int = 0,
     in_database: bool = False,
+    without_card: int = 0,
 ) -> MenuModel:
     # The menu only carries the click position; the note id is generated when the action runs.
     def build_note_command(**_kwargs: Any) -> Command:
@@ -864,6 +865,8 @@ def build_canvas_menu(
     more.append(_entry("reload", "Reload folder", lambda: _request("reload")))
     more.append(_entry("fit", "Fit everything", lambda: _request("fit")))
     more.append(_entry("most_connected", "Most connected…", lambda: _request("most_connected")))
+    if without_card:
+        more.append(_entry("show_things", f"Show what programs wrote here ({without_card})", lambda: _request("show_things")))
     more.append(_entry("analyse", "Analyse the relations…", lambda: _request("analyse")))
     if found:
         more.append(_entry("findings", "What the analysis found…", lambda: _request("findings")))

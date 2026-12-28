@@ -22,6 +22,7 @@ from workspace_shell_dpg.relations import relation_size, shown_words
 from workspace_shell_dpg.flow import PIPE, is_pipe_word
 from workspace_shell_dpg.scene import (
     ARRIVED,
+    WRITTEN,
     LEAST_LETTERS,
     LETTER_STEP,
     MOST_LETTERS,
@@ -275,7 +276,7 @@ class SceneState:
         # Files may have come or gone since: newcomers stay, and what left is not missed.
         order = [name for name in change.order[side] if name in wanted]
         order += [name for name in wanted if name not in known]
-        before = {card.placement_id for card in self.scene.cards}
+        before = {card.placement_id for card in self.scene.cards} - self._views()
         self._become(wanted, tuple(order))
         # Relations and groups that came after this step may still name what it takes away.
         self._leave_groups(before - wanted.keys())
@@ -965,12 +966,16 @@ class SceneState:
         self._take_off({card.placement_id for card in cards})
         return True
 
+    # List the cards that are only a view of what another program wrote.
+    def _views(self) -> set[str]:
+        return {card.placement_id for card in self.scene.cards if card.extra.get(WRITTEN) is True}
+
     # Take cards off the canvas and out of everything that mentions them.
     def _take_off(self, gone: set[str]) -> None:
-        remembered = self._levels()
+        remembered, views = self._levels(), self._views()
         self.scene.cards[:] = [card for card in self.scene.cards if card.placement_id not in gone]
-        self._leave_groups(gone)
-        self._leave_relations(set(remembered))
+        self._leave_groups(gone - views)
+        self._leave_relations(set(remembered) - views)
         self._keep_levels(remembered)
 
     # Take removed cards out of the relations that joined them. A relation needs two ends to stay.

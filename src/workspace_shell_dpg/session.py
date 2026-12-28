@@ -15,7 +15,7 @@ from workspace_core.commands import Command, CommandResult, CommandScope
 from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
 from workspace_core.representations import set_representation_command
-from hypergraph_library import Damaged, Kind, Library
+from hypergraph_library import Damaged, Kind, Library, Thing
 from hypergraph_library.gathered import Gathered
 from hypergraph_library.gathered import Place as SomePlace
 from hypergraph_library.joined import Joined
@@ -27,14 +27,15 @@ from hypergraph_library.python_changes import PythonChanges
 from hypergraph_library.python_classes import PythonClasses
 from hypergraph_library.python_names import PythonName, PythonNames
 from hypergraph_library.shared_names import Name, SharedNames, Use, names_in
-from hypergraph_library.store import DATABASE_NAME, SIDECAR_DIR
+from hypergraph_library.store import DATABASE_NAME, SIDECAR_DIR, stamp_of
 from hypergraph_library.whole import Whole, folder_and_id
 from workspace_shell_dpg.analysing import Asking, whole_from
-from workspace_shell_dpg.across import End, begin_waiting, end_waiting, read_waiting, tell
+from workspace_shell_dpg.across import FAR, End, begin_waiting, end_waiting, read_waiting, tell
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.class_cards import CLASS, GONE, MOST_CLASSES, class_id, code_relations, diagram_in, diagram_of, follow_code, has_classes, info_of, member_at, source_of
 from workspace_shell_dpg.folder_scene import build_folder_scene
+from workspace_shell_dpg.graph import arrange
 from workspace_shell_dpg.joined_cards import MOST_CARDS, MOST_PIECES, card_for, has_joined, joined_relations, joined_to, places_for, subject_of
 from workspace_shell_dpg.hif import NotUsable, export_document, read_document, read_text, write_new_file
 from workspace_shell_dpg.hittest import select_many, select_only
@@ -45,6 +46,7 @@ from workspace_shell_dpg.menu import PIECES_H, PIECES_W, add_pieces_command, set
 from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, filter_of, flow_of, is_pipe, is_pipe_word, pipe_words, pipes_of
 from workspace_shell_dpg.meters import Value, values_in
 from workspace_shell_dpg.monitors import Monitor
+from workspace_shell_dpg.names import relation_size
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
 from workspace_shell_dpg.persistence import CanvasFile, canvas_from, document_of, read_canvas
 from workspace_shell_dpg.piece_cards import MOST_BELONGING, PIECES, PieceFile, belonging_piece, name_of, piece_step, places_of, records_of
@@ -65,7 +67,7 @@ from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.rows import HEADER_H, ROWS, columns_of, row_height
 from workspace_shell_dpg.saved_views import SavedView, view_problem, views_around, views_stamps
 from workspace_shell_dpg.runner import MOST_PAST, Job, Run, Runner, command_line, command_of
-from workspace_shell_dpg.scene import ARRIVED, GROUP_PAD, GROUP_TITLE_H, PLUG, RUN_LOOKS, Scene, SceneCard, gone_in, part_wanted
+from workspace_shell_dpg.scene import ARRIVED, GROUP_PAD, GROUP_TITLE_H, PLUG, RUN_LOOKS, Scene, SceneCard, WRITTEN, gone_in, part_wanted
 from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.sending import is_fixed, lines_out, look, note_changes
 from workspace_shell_dpg.serving import BROWSABLE, PageServer
@@ -133,6 +135,9 @@ class Look:
     # The folders passed on the way here, used to notice loops.
     chain: tuple[Path, ...] = field(default_factory=tuple)
 
+# So many things of other programs come onto the canvas in one step.
+MOST_AT_ONCE = 300
+
 
 @dataclass
 class _Plug:
@@ -195,6 +200,12 @@ class CanvasSession:
         # Up to which version of the code the diagrams were brought.
         self._followed: dict[Path, int] = {}
         self._class_changes: PythonChanges | None = None
+        # What programs wrote here, and for which version of the library's files that was found.
+        self._written: tuple[tuple, list[Thing]] | None = None
+        # Questions about the canvas that was left need no answer any more.
+        for asked in (getattr(self, "_analysing", None), getattr(self, "_placing", None)):
+            if asked is not None:
+                asked.stop()
         # What stands out among the relations: the question that is worked on, the last answer, and the folder it is about.
         self._analysing: Asking | None = None
         self.findings: list[dict[str, Any]] | None = None
@@ -1952,6 +1963,49 @@ class CanvasSession:
         counts = Counter(name for card in joins for name in card.ends if name in known)
         named = [(-count, name_of_end(name, known), name) for name, count in counts.items()]
         return [(f"{shown} — {-less} relation{'s' if less != -1 else ''}", name) for less, shown, name in sorted(named)]
+
+    # List what other programs wrote into this folder and what has no card yet.
+    @property
+    def without_card(self) -> list[Thing]:
+        stamps = tuple(stamp_of(path) for path in self._file.libraries)
+        # The file is only read again when somebody wrote it.
+        if self._written is None or self._written[0] != stamps:
+            try:
+                things = [one for one in Library(self.folder).things() if one.canvas is None and not one.id.startswith(("fs:", FAR))]
+            except Damaged:
+                things = []
+            self._written = (stamps, sorted(things, key=lambda one: (one.name.casefold(), one.id)))
+        if not self._written[1]:
+            return []
+        here = {card.placement_id for card in self.scene.cards}
+        return [one for one in self._written[1] if one.id not in here]
+
+    # Put what other programs wrote on the canvas: a note for each thing, arranged along the relations.
+    def show_things(self) -> CommandResult:
+        waiting = self.without_card
+        things = waiting[:MOST_AT_ONCE]
+        if not things:
+            return self._refuse("Everything that programs wrote here is on the canvas already")
+        sizes = {one.id: (200.0, 60.0) for one in things}
+        joins = {card.placement_id: card for card in self.scene.cards if card.ends is not None}
+        ends = {name: [end for end in card.ends if end in sizes or end in joins] for name, card in joins.items()}
+        # What joins none of them says nothing about their places.
+        ends = {name: some for name, some in ends.items() if any(end in sizes for end in some)}
+        ends = {name: tuple(end for end in some if end in sizes or end in ends) for name, some in ends.items()}
+        sizes |= {name: relation_size(joins[name].label) for name in ends}
+        places, (left, top) = arrange(ends, sizes), self.room_below()
+        # The word of a relation stands in the middle of all its ends, so with many ends on one side the columns need more room.
+        wide = min(3.0, max([1.0, *(0.35 * (len(some) + 1) for some in ends.values())]))
+        cards = [
+            SceneCard(one.id, left + places[one.id][0] * wide, top + places[one.id][1], *sizes[one.id], label=one.name, kind="note", representation_id="virtual_note", note_text=one.name, extra={WRITTEN: True})
+            for one in things
+        ]
+        result = self.run(add_things_command(cards))
+        if result.ok:
+            select_many(self.scene, [card.placement_id for card in cards])
+            more = f". {len(waiting) - len(things)} more are waiting" if len(waiting) > len(things) else ""
+            self.message = f"{_count(len(cards), 'note')} for what programs wrote here{more}"
+        return result
 
     # Count the relations and groups of this canvas.
     def count_joined(self) -> int:

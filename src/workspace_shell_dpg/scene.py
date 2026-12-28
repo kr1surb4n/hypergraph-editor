@@ -117,6 +117,8 @@ class SceneCard:
 
 # Under these names a card remembers that it was made from the lines of a program, and a group that it waits for lines.
 ARRIVED, PLUG = "arrived", "plug"
+# On the card of a thing that another program wrote. The card is only a view: without it the thing and its relations are still there.
+WRITTEN = "written"
 
 
 # Say whether a card was made from the lines of a program, which then decides about its words.

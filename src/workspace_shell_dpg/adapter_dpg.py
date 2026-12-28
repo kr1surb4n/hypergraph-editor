@@ -836,7 +836,7 @@ class ShellWindow:
             ]
             # Rows do not show places, so new cards go where there is room.
             place = session.room_below() if session.in_rows else request.place
-            menu = build_canvas_menu(*place, hidden_ids=hidden, perspective=session.perspective, running=session.running_count(), gone=session.gone_things(), found=bool(session.findings), relations=session.count_joined(), in_database=session.in_database)
+            menu = build_canvas_menu(*place, hidden_ids=hidden, perspective=session.perspective, running=session.running_count(), gone=session.gone_things(), found=bool(session.findings), relations=session.count_joined(), in_database=session.in_database, without_card=len(session.without_card))
             self.dialogs.show_menu(menu, lambda action: self.choose(action, None))
         elif request.kind == "card_menu":
             selected = session.scene.selected_ids()
@@ -942,6 +942,7 @@ class ShellWindow:
             "tidy": self.tidy,
             "perspective": lambda: self.switch_perspective(command.payload["to"]),
             "most_connected": self.list_most_connected,
+            "show_things": self.show_things,
             "analyse": self.analyse,
             "keep_library": lambda: self.session.keep_library_in(command.payload["to"]),
             "findings": self.list_findings,
@@ -1430,6 +1431,13 @@ class ShellWindow:
             lambda number: self.act(lambda: session.jump_to(entries[number][1], *self.canvas_size())),
         )
 
+    # Put what other programs wrote on the canvas and bring it into sight.
+    def show_things(self) -> None:
+        if self.session.show_things().ok:
+            told = self.session.message
+            self.session.look_at_cards(self.session.scene.selected_ids(), *self.canvas_size())
+            self.session.message = told
+
     # Begin the analysis. Its answer opens as a list when it comes.
     def analyse(self) -> None:
         self._waits_for_findings = self.session.analyse()
@@ -1588,6 +1596,8 @@ class ShellWindow:
             chosen += f" · letters {round(letters * 100)}%" if letters != 1.0 else ""
         if joins:
             chosen = f" · {joins} relation{'s' if joins != 1 else ''}{chosen}"
+        waiting = len(session.without_card)
+        chosen += f" · {waiting} thing{'s' if waiting != 1 else ''} without a card" if waiting else ""
         return f"{count} cards{chosen} · {zoom}{busy}"
 
     # Fit the drawing area into the window.
