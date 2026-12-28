@@ -327,10 +327,10 @@ def test_the_menu(session, world):
 
 # Many new previews do not hold up the window: what is not ready follows in the next pictures.
 def test_many_at_once(session, world, monkeypatch):
-    from workspace_shell_dpg import views
+    from workspace_shell_dpg import shelf
 
-    slow = views.read_page
-    monkeypatch.setattr(views, "read_page", lambda *args: time.sleep(0.03) or slow(*args))
+    slow = shelf.read_page
+    monkeypatch.setattr(shelf, "read_page", lambda *args: time.sleep(0.03) or slow(*args))
     for number in range(8):
         (world / f"n{number}.txt").write_text(f"words{number}")
     session.reload()

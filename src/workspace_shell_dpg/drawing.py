@@ -6,7 +6,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from workspace_shell_dpg.flow import is_pipe
-from workspace_shell_dpg.image_preview import image_fallback_lines, is_image_candidate
+from workspace_shell_dpg.image_preview import image_fallback_lines
 from workspace_shell_dpg.hittest import RESIZE_SQUARE_PX, fit_corner
 from workspace_shell_dpg.navigation import resolve_portal_target_folder
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect
@@ -21,6 +21,7 @@ from workspace_shell_dpg.scene import (
     METER_LOOKS,
     gone_in,
     has_arrived,
+    part_wanted,
     Placed,
     Scene,
     SceneCard,
@@ -32,6 +33,7 @@ from workspace_shell_dpg.scene import (
 )
 from workspace_shell_dpg.meters import Value, end_of_scale, latest
 from workspace_shell_dpg.runner import MOST_PAST, Run
+from workspace_shell_dpg.views import DRAWN
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.values import filled
 from workspace_shell_dpg.text_layout import layout_lines, line_pitch, shorten, text_width
@@ -596,7 +598,7 @@ def _draw_body(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
         y, h = y + line_pitch(BODY_SIZE), h - line_pitch(BODY_SIZE)
         area = (x, y, w, h)
     if look == "image":
-        _draw_picture(pen, card, folder, area)
+        _draw_picture(pen, folder / (card.source_path or ""), area)
         return
     if look in FILE_LOOKS:
         _draw_file(pen, session, card, folder, area)
@@ -737,34 +739,42 @@ def _draw_curve(pen: _Pen, values: list[Value], area: Rect) -> None:
 def _draw_file(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path, area: Rect) -> None:
     x, y, w, h = area
     # Letters that are too small to be read need no reading.
-    if BODY_SIZE * pen.view.zoom < SMALLEST_TEXT and not is_image_candidate(card.source_path, card.kind):
+    if BODY_SIZE * pen.view.zoom < SMALLEST_TEXT and not (card.source_path or "").lower().endswith(DRAWN):
         return
-    page = session.shelf.page(folder / (card.source_path or ""), card.representation_id)
+    page = session.shelf.page(folder / (card.source_path or ""), card.representation_id, part_wanted(card))
     if page is None:
         pen.words(x + PAD, y, "…", BODY_SIZE, DIM)
     elif page.picture:
-        _draw_picture(pen, card, folder, area, whole=True)
+        _draw_picture(pen, folder / (card.source_path or ""), area, whole=True)
+    elif page.image is not None:
+        # The facts get as much room as they need, but at most a third.
+        used = _draw_page(pen, page, (x + PAD, y, w - 2 * PAD, h / 3)) + 4.0
+        _draw_picture(pen, page.image, (x, y + used, w, h - used), whole=True)
     else:
         _draw_page(pen, page, (x + PAD, y, w - 2 * PAD, h - PAD))
 
 
-# Draw a page inside an area.
-def _draw_page(pen: _Pen, page: Page, area: Rect) -> None:
+# Draw a page inside an area. Give the height that its words take.
+def _draw_page(pen: _Pen, page: Page, area: Rect) -> float:
     x, y, w, h = area
+    used = 0.0
     if w <= 0 or h <= 0:
-        return
+        return used
     for shape in lay_out(page, w, h, BODY_SIZE):
         color = PAGE_COLORS[shape.style]
         if isinstance(shape, Patch):
             pen.box(x + shape.x, y + shape.y, shape.w, shape.h, color, color)
         else:
             pen.words(x + shape.x, y + shape.y, shape.text, shape.size, color, shape.font)
+            used = max(used, shape.y + line_pitch(shape.size))
+    return used
 
 
 # Draw an image file so that it fills the card below the title.
-def _draw_picture(pen: _Pen, card: SceneCard, folder: Path, area: Rect, whole: bool = False) -> None:
+def _draw_picture(pen: _Pen, path: Path, area: Rect, whole: bool = False) -> None:
     x, y, w, h = area
-    path = folder / (card.source_path or "")
+    if w <= 4 or h <= 4:
+        return
     try:
         info = path.stat()
     except OSError:

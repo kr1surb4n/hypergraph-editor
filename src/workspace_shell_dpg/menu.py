@@ -253,6 +253,11 @@ def repeat_command(placement_id: str, every: float | None) -> Command:
     return _view_command("set_every", placement_id=placement_id, every=every)
 
 
+# Show another page, sheet or table of a file.
+def set_part_command(placement_id: str, part: int) -> Command:
+    return _view_command("set_part", placement_id=placement_id, part=part)
+
+
 # Put a link to something on another canvas at a place on this one.
 def add_link_command(source: Any, canvas: str, element: str, x: float, y: float) -> Command:
     return _view_command(
@@ -887,6 +892,7 @@ def build_context_menu(
     connected: int = 1,
     scripted: bool = True,
     gone: list[str] | None = None,
+    part: tuple[int, int, str] | None = None,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
     placement_id = _placement_id(target)
@@ -908,6 +914,11 @@ def build_context_menu(
     action_items: list[MenuItem] = []
     if current_spec is not None:
         action_items.extend(_representation_action_items(current_spec, target))
+    # A file with several pages, sheets or tables can be turned.
+    if placement_id is not None and part is not None and part[1] > 1:
+        now, count, word = part
+        action_items.append(_entry("next_part", f"Next {word}   PgDn", lambda: set_part_command(placement_id, now + 1), enabled=now < count))
+        action_items.append(_entry("previous_part", f"Previous {word}   PgUp", lambda: set_part_command(placement_id, now - 1), enabled=now > 1))
     # Notes get an editor entry so an existing note can be reopened without an add flow.
     if placement_id is not None and _is_note_target(target):
         card = _target_object(target)

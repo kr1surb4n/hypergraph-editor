@@ -81,6 +81,8 @@ _LETTER_KEYS = {
     dpg.mvKey_0: 0,
     dpg.mvKey_NumPad0: 0,
 }
+# DearPyGUI 2.3.1 has wrong numbers for these two keys (mvKey_Prior and mvKey_Next), so here are the ones it really sends.
+_PAGE_UP, _PAGE_DOWN = 517, 518
 _PERSPECTIVE_KEYS = {dpg.mvKey_C: "canvas", dpg.mvKey_G: "graph", dpg.mvKey_L: "list", dpg.mvKey_T: "table"}
 
 
@@ -256,6 +258,9 @@ class ShellWindow:
             self.act(lambda: self.switch_perspective(_PERSPECTIVE_KEYS[key]))
         elif key in (dpg.mvKey_Up, dpg.mvKey_Down) and session.in_rows:
             self.act(lambda: session.step(1 if key == dpg.mvKey_Down else -1))
+        elif key in (_PAGE_UP, _PAGE_DOWN) and len(selected) == 1:
+            card = session.scene.card_by_id(selected[0])
+            self.act(lambda: session.turn_page(card, 1 if key == _PAGE_DOWN else -1))
         elif key == dpg.mvKey_R and not control:
             self.act(self.ask_relation)
         elif key == dpg.mvKey_F5:
@@ -314,6 +319,7 @@ class ShellWindow:
                 hears=session.hears(request.card),
                 connected=session.connected_count(request.card),
                 scripted=session.is_script(request.card),
+                part=session.part_of(request.card),
                 gone=session.gone_things(request.card) if request.card.members is not None else None,
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))

@@ -115,6 +115,12 @@ def gone_in(card: SceneCard) -> bool:
     return has_arrived(card) and card.extra[ARRIVED].get("gone") is True
 
 
+# Say which page, sheet or table of its file a card shows.
+def part_wanted(card: SceneCard) -> int:
+    part = card.extra.get("part")
+    return part if isinstance(part, int) and part > 0 else 1
+
+
 # The look of a portal that is only a link to another canvas.
 CANVAS_LINK = "canvas_link"
 

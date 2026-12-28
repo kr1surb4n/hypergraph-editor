@@ -20,4 +20,6 @@ mouse, keys ── adapter_dpg ── interaction ── command ── session 
 | `persistence.py`, `folder_scene.py` | the save file, and matching it with the folder |
 | `sources.py` | links: find, read and write the original |
 | `views.py`, `markdown.py`, `page.py` | what a file is, read into a page of words, tables or bytes, and laid out for a card |
+| `documents.py`, `databases.py`, `media.py` | office documents, SQLite, and PDF, video and sound with the help of other programs |
+| `shelf.py` | keeps the pages that were read; slow files are read in the background |
 | `properties.py`, `image_preview.py` | facts about files; pictures, SVG and samples of fonts |

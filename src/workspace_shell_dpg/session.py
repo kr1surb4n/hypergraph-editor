@@ -21,7 +21,7 @@ from workspace_shell_dpg.hif import NotUsable, export_document, read_document, r
 from workspace_shell_dpg.hittest import select_many, select_only
 from workspace_shell_dpg.materialize import real_files
 from workspace_shell_dpg.arrivals import Arrivals, Told, lines_of
-from workspace_shell_dpg.menu import add_command_command, add_link_command, add_note_command, add_things_command, repeat_command, set_note_text_command
+from workspace_shell_dpg.menu import add_command_command, add_link_command, add_note_command, add_things_command, repeat_command, set_note_text_command, set_part_command
 from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, filter_of, flow_of, is_pipe, pipes_of
 from workspace_shell_dpg.meters import Value, values_in
 from workspace_shell_dpg.monitors import Monitor
@@ -42,12 +42,12 @@ from workspace_shell_dpg.relations import (
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.rows import HEADER_H, ROW_H, ROWS
 from workspace_shell_dpg.runner import MOST_PAST, Job, Run, Runner, command_line, command_of
-from workspace_shell_dpg.scene import ARRIVED, PLUG, RUN_LOOKS, Scene, SceneCard, gone_in
+from workspace_shell_dpg.scene import ARRIVED, PLUG, RUN_LOOKS, Scene, SceneCard, gone_in, part_wanted
 from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, refresh_links, source_folder, text_to_copy
 from workspace_shell_dpg.values import filled, values_around
-from workspace_shell_dpg.views import Shelf
+from workspace_shell_dpg.shelf import Shelf
 from workspace_shell_dpg.watch import FolderLook, Stamp, canvas_stamp, look_at_folder
 
 # Height of the card of a monitor.
@@ -127,6 +127,8 @@ class CanvasSession:
         # Asks the window to bring everything on screen, because only the window knows its size.
         self.wants_fit = False
         self.runner = Runner(clock)
+        # What was read of files. It stays when another canvas is opened.
+        self.shelf = Shelf()
         self._open(Path(folder).resolve())
         self.trail = [Place(self.folder, breadcrumb_label(self.folder))]
 
@@ -143,7 +145,7 @@ class CanvasSession:
         self._plugs: dict[str, _Plug] = {}
         # Look before reading, so a change in between is noticed rather than missed.
         self._start_watching()
-        self.shelf = Shelf()
+        self.shelf.forget_waiting()
         self._file = CanvasFile(folder)
         self._data = self._file.load()
         self._data.scene = build_folder_scene(folder, self._data.scene)
@@ -938,7 +940,7 @@ class CanvasSession:
         news = self.runner.tick()
         news = self._take_arrivals() or news
         # Previews that had to wait come with the next picture.
-        news = self.shelf.waiting or news
+        news = self.shelf.take_news() or news
         # A command whose card is gone or says something else could not be stopped by hand any more.
         for key, run in self.runner.runs.items():
             if run.running and isinstance(key, tuple):
@@ -961,6 +963,30 @@ class CanvasSession:
     def close(self) -> None:
         self.flush()
         self.runner.close()
+        self.shelf.close()
+
+    # ---- pages of files ----
+
+    # Say which part of its file a card shows, how many there are and what they are called, or None when that is not known.
+    def part_of(self, card: SceneCard) -> tuple[int, int, str] | None:
+        if card.representation_id != "preview" or card.kind != "file":
+            return None
+        page = self.shelf.shown(self.folder / (card.source_path or ""), card.representation_id)
+        return (page.part, page.parts, page.part_name) if page is not None else None
+
+    # Turn the pages of a file forwards or backwards. Say why when it does not work.
+    def turn_page(self, card: SceneCard, by: int) -> bool:
+        about = self.part_of(card)
+        if about is None or about[1] < 2:
+            self.message = "This card has no pages to turn"
+            return False
+        now, count, word = about
+        # Several steps may be asked for before the first page is there. A saved number may be too high by now.
+        now = min(max(1, part_wanted(card)), count)
+        if not 1 <= now + by <= count:
+            self.message = f"This is the {'last' if by > 0 else 'first'} {word}"
+            return False
+        return self.run(set_part_command(card.placement_id, now + by)).ok
 
     # ---- links ----
 

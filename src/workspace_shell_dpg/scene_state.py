@@ -608,6 +608,15 @@ class SceneState:
         card.every = every if every is not None and every >= 1 else None
         return True
 
+    # Show another page, sheet or table of a file.
+    def _set_part(self, payload: dict) -> bool:
+        card, part = self._target(payload), payload.get("part")
+        if card is None or card.kind != "file" or not isinstance(part, int) or part < 1:
+            return False
+        # A new dictionary, because remembered steps still hold the old one.
+        card.extra = {**card.extra, "part": part}
+        return True
+
     # Make letters a number of steps bigger or smaller; no steps means the normal size.
     def _size_letters(self, payload: dict) -> bool | CommandResult:
         cards, by = self._targets(payload), _number(payload, "by")
@@ -1244,6 +1253,7 @@ class SceneState:
         "set_label": _set_label,
         "set_values": _set_values,
         "set_every": _set_every,
+        "set_part": _set_part,
         "size_letters": _size_letters,
         "add_relation": _add_relation,
         "add_things": _add_things,

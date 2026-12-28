@@ -20,20 +20,19 @@ from pathlib import Path
 from typing import Any, BinaryIO, Iterable
 
 from workspace_shell_dpg.image_preview import FONT_EXTENSIONS, IMAGE_EXTENSIONS
+from workspace_shell_dpg.databases import MARK, read_database
+from workspace_shell_dpg.documents import OFFICE, NotADocument, read_document
 from workspace_shell_dpg.markdown import read_markdown
-from workspace_shell_dpg.page import Dump, Grid, Page, Row, Span
+from workspace_shell_dpg.media import MEDIA, PDF, NotDone, read_media, read_pdf
+from workspace_shell_dpg.page import Dump, Grid, Page, Row, Span, say
 
 # So much of a text is read, so many of its lines are shown, and so many names of an archive.
 MOST_BYTES = 16384
 MOST_LINES = 400
 MOST_NAMES = 300
 
-# Reading an archive may take so long, in seconds, and what is new in one picture of the canvas as well.
+# Reading an archive may take so long, in seconds.
 ARCHIVE_TIME = 0.25
-PICTURE_TIME = 0.05
-
-# So many pages are remembered.
-MOST_PAGES = 500
 
 GOES_ON = "… goes on"
 
@@ -47,11 +46,6 @@ _PACKED = {".gz": gzip.open, ".bz2": bz2.open, ".xz": lzma.open}
 # What reading damaged or unusual files can end with.
 _TROUBLE = (OSError, ValueError, EOFError, RuntimeError, NotImplementedError, zipfile.BadZipFile, tarfile.TarError, lzma.LZMAError, zlib.error, csv.Error)
 _UNSEEN = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u200e\u200f\u202a-\u202e\u2066-\u2069]")
-
-
-# Build a row of one kind of words.
-def _say(words: str, style: str = "dim", above: float = 0.0) -> Row:
-    return Row((Span(words, style),), above=above)
 
 
 # Write a number of bytes as people say it.
@@ -219,7 +213,7 @@ def _text_page(name: str, text: str, more: bool, look: str) -> list:
             # A table as text still wants letters of equal width.
             font = "mono" if name.endswith(TABLES) else "plain"
             blocks = [Row((Span(line, "text", font),)) for line in text.expandtabs(4).split("\n")]
-    return [*blocks, _say(GOES_ON, above=4.0)] if more else blocks
+    return [*blocks, say(GOES_ON, above=4.0)] if more else blocks
 
 
 # ---- archives ----
@@ -275,8 +269,8 @@ def _archive_page(found: list[tuple[str, int]], more: bool) -> list:
     title = f"Archive · at least {count}" if more else f"Archive · {count} · {_amount(sum(size for _name, size in found))} unpacked"
     rows = tuple((_clean(name).replace("\n", " "), _amount(size)) for name, size in found[:MOST_NAMES])
     left = len(found) - len(rows)
-    blocks = [_say(title), *([Grid(rows, header=False, above=4.0)] if rows else [])]
-    return [*blocks, _say(GOES_ON if more else f"and {left} more")] if more or left else blocks
+    blocks = [say(title), *([Grid(rows, header=False, above=4.0)] if rows else [])]
+    return [*blocks, say(GOES_ON if more else f"and {left} more")] if more or left else blocks
 
 
 # ---- any file ----
@@ -287,24 +281,70 @@ def _bytes_page(name: str, data: bytes, size: int, packed: bool = False) -> list
     kind = mimetypes.guess_type(name)[0]
     told = "bytes" if size < 1024 else f"bytes ({_amount(size)})"
     title = " · ".join(part for part in (kind, None if packed else f"{size} {told}") if part)
-    blocks = [_say(title or "Bytes"), Dump(data, above=4.0)]
-    return [*blocks, _say(GOES_ON)] if packed and len(data) >= MOST_BYTES or size > len(data) and not packed else blocks
+    blocks = [say(title or "Bytes"), Dump(data, above=4.0)]
+    return [*blocks, say(GOES_ON)] if packed and len(data) >= MOST_BYTES or size > len(data) and not packed else blocks
 
 
-# Read a file into a page. The look is "preview", "text" or "bytes".
-def read_page(path: Path, look: str) -> Page:
+# Files that become a picture, so that they are worth a look from far away.
+DRAWN = (*IMAGE_EXTENSIONS, *FONT_EXTENSIONS, *PDF, *MEDIA)
+
+
+# Say whether a file is a SQLite database. Their endings differ, so look inside.
+def _is_database(path: Path) -> bool:
+    try:
+        with open(path, "rb") as source:
+            return source.read(len(MARK)) == MARK
+    except OSError:
+        return False
+
+
+# Say whether reading a file takes long, so that it has to be done in the background.
+def is_slow(path: Path, look: str) -> bool:
+    if look != "preview":
+        return False
+    try:
+        # Not even the first bytes of a pipe may be asked for.
+        if not stat.S_ISREG(path.stat().st_mode):
+            return False
+    except (OSError, ValueError):
+        return False
+    return path.name.lower().endswith((*OFFICE, *PDF, *MEDIA)) or _is_database(path)
+
+
+# Read a file for which the quick ways are not enough, or give None when it is something else after all.
+def _read_slowly(path: Path, name: str, part: int, place: Path) -> Page | None:
+    if _is_database(path):
+        return read_database(path, part)
+    if name.endswith(OFFICE):
+        try:
+            return read_document(path, part)
+        except NotADocument:
+            # What is in it can still be listed.
+            return None
+    if name.endswith((*PDF, *MEDIA)):
+        try:
+            return (read_pdf if name.endswith(PDF) else read_media)(path, part, place)
+        except NotDone as reason:
+            return Page((say("Cannot show this file", "wrong"), say(str(reason))))
+    return None
+
+
+# Read a file into a page. The look is "preview", "text" or "bytes", and the part is a page, a sheet or a table.
+# Pictures that have to be made go to the given folder. Without one, slow files are not read.
+def read_page(path: Path, look: str, part: int = 1, place: Path | None = None) -> Page:
     try:
         about = path.stat()
         if stat.S_ISDIR(about.st_mode):
-            return Page((_say(f"Folder: {path.name}", "text"), _say("Enter it to see what is inside")))
+            return Page((say(f"Folder: {path.name}", "text"), say("Enter it to see what is inside")))
         # Reading a pipe or a device may wait forever.
         if not stat.S_ISREG(about.st_mode):
-            return Page((_say("This is no ordinary file, so it is not opened"),))
+            return Page((say("This is no ordinary file, so it is not opened"),))
         if not about.st_size:
-            return Page((_say("Empty file"),))
-        return _read_file(path, path.name.lower(), about.st_size, look)
+            return Page((say("Empty file"),))
+        slow = _read_slowly(path, path.name.lower(), part, place) if look == "preview" and place is not None else None
+        return slow or _read_file(path, path.name.lower(), about.st_size, look)
     except _TROUBLE as error:
-        return Page((_say("Cannot read file", "wrong"), _say(str(getattr(error, "strerror", None) or error))))
+        return Page((say("Cannot read file", "wrong"), say(str(getattr(error, "strerror", None) or error))))
 
 
 # Read an ordinary file that has something in it.
@@ -332,42 +372,6 @@ def _read_file(path: Path, name: str, size: int, look: str) -> Page:
     if text is None:
         return Page(tuple(_bytes_page(name, data, size, packed)))
     words, foreign = text
-    warning = [_say("not UTF-8, so some letters may be wrong")] if foreign else []
+    warning = [say("not UTF-8, so some letters may be wrong")] if foreign else []
     return Page((*warning, *_text_page(name, words, more, look)))
 
-
-class Shelf:
-    # Keeps the pages that were read, and sees to it that many new ones do not hold up the window.
-    def __init__(self):
-        self._pages: dict[tuple, Page] = {}
-        self._until = 0.0
-        self._read_one = False
-        # Whether a page was asked for that has to wait for the next picture.
-        self.waiting = False
-
-    # Note that a new picture of the canvas begins.
-    def begin(self) -> None:
-        self._until, self._read_one, self.waiting = time.monotonic() + PICTURE_TIME, False, False
-
-    # Forget everything when it got too much. An old page is never shown for a changed file, so there is no other need.
-    def tidy(self) -> None:
-        if len(self._pages) > MOST_PAGES:
-            self._pages.clear()
-
-    # Give the page of a file, or None when it has to wait.
-    def page(self, path: Path, look: str) -> Page | None:
-        try:
-            about = path.stat()
-            key = (str(path), about.st_mtime_ns, about.st_size, about.st_ino, look)
-        except (OSError, ValueError):
-            key = (str(path), None, look)
-        # What cannot be read now may be readable later without a change of its time.
-        if key in self._pages and key[1] is not None:
-            return self._pages[key]
-        if self._read_one and time.monotonic() > self._until:
-            self.waiting = True
-            return None
-        self._read_one = True
-        self.tidy()
-        self._pages[key] = read_page(path, look)
-        return self._pages[key]

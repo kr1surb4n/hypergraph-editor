@@ -5,6 +5,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Iterator
 
 from workspace_shell_dpg.text_layout import line_pitch, shorten, text_width
@@ -67,7 +68,18 @@ class Page:
     blocks: tuple[Row | Rule | Grid | Dump, ...] = ()
     # Whether the file is to be shown as a picture instead.
     picture: bool = False
+    # A picture that was made of the file and lies below the rows.
+    image: Path | None = None
+    # Which part of the file this is, how many there are, and what they are called.
+    part: int = 1
+    parts: int = 1
+    part_name: str = "page"
     _layouts: dict[tuple[float, float, float], tuple] = field(default_factory=dict, repr=False)
+
+
+# Build a row of one kind of words.
+def say(words: str, style: str = "dim", above: float = 0.0) -> Row:
+    return Row((Span(words, style),), above=above)
 
 
 @dataclass(frozen=True)
