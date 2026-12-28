@@ -16,6 +16,7 @@
 | Editing text files | `test_editing_text.py`, `test_editing_window.py` |
 | Coloured code, line numbers, indenting | `test_code_editing.py`, `test_editing_window.py` |
 | Rich notes, written on the card | `test_rich_notes.py`, `test_writing_notes_window.py` |
+| Own applications: easy library, every language, examples, seen in the editor | `test_easy.py`, `test_talking.py`, `test_examples.py`, `test_own_applications.py`, `test_own_application_window.py` |
 | Flying through everything in 3D | `test_space.py`, `test_flight.py`, `test_flight_window.py` |
 | Big libraries in a database | `test_database.py`, `test_library_in_database.py`, `test_database_window.py` |
 | What stands out among the relations, in plain words | `test_whole.py`, `test_analysis.py`, `test_analysing.py`, `test_analysis_window.py` |

@@ -195,6 +195,12 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 - The arrows "tests", "sets up" and "describes" follow the words in the files.
 - Choose it again to add what is new. For a file, the message names what no test uses.
 
+**Your own applications:** what a program writes into a folder shows up here by itself. Things that have no card yet are counted at the bottom.
+
+- Right-click the canvas, *Show what programs wrote here*: each thing becomes a note, arranged along its relations.
+- These notes are only a view. Taking one off the canvas never takes anything away from the program.
+- How to build one: [tutorials/build-your-own-application.md](tutorials/build-your-own-application.md).
+
 **Everything in 3D:** press `3`, or the button *3D*. You see all relations of this canvas and of the folders below.
 
 - Drag to turn, use the wheel to come nearer, and W A S D or the arrow keys to fly. Q and E go down and up. The middle button pushes everything sideways.

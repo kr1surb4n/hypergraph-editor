@@ -56,6 +56,7 @@
 | ✅ | Edit text files: select, copy, paste, undo, search; unsaved words survive a crash | – | up to 5 MB |
 | ✅ | See HTML, YAML and JSON as nested lists that fold; copy only the chosen rows, with indentation | – | |
 | ✅ | Change, add, move and take out rows of HTML, YAML and JSON; HTML names, attributes and values are suggested | – | |
+| ✅ | See what your own applications write: as notes with their relations | Right-click the canvas, *Show what programs wrote here*; see [the tutorial](tutorials/build-your-own-application.md) | |
 | ✅ | Fly through the whole hypergraph in 3D: turn, fly, find, choose, go to the canvas of a thing | Button *3D* or key `3`; also in a new window | |
 | ✅ | Keep a big library in a database (SQLite) and go back to text | From 2000 relations on: right-click the canvas, *Keep the relations in a database*; or `hypergraph store` | |
 | ✅ | Say in plain words what stands out among the relations: parts, what holds them together, close groups, repetitions | Right-click the canvas, *Analyse the relations…* | |
