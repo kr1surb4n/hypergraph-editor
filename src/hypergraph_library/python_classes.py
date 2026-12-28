@@ -57,6 +57,8 @@ class ClassInfo:
 class _File:
     # What one file says: its classes, each with the names in which it is defined, and what its imported names mean.
     classes: dict[str, ast.ClassDef] = field(default_factory=dict)
+    # The functions at the top of the file.
+    functions: dict[str, int] = field(default_factory=dict)
     # An imported name leads to (steps up, module, name in it); without a name it is the module itself.
     imports: dict[str, tuple[int, str, str]] = field(default_factory=dict)
     # Modules from which everything is taken, as (steps up, module).
@@ -93,6 +95,7 @@ def _read(text: str) -> _File:
                 add(one.body, f"{outer}{one.name}.")
 
     add(tree.body, "")
+    found.functions = {one.name: one.lineno for one in _statements(tree.body) if isinstance(one, (ast.FunctionDef, ast.AsyncFunctionDef))}
     for one in ast.walk(tree):
         if isinstance(one, ast.Import):
             for name in one.names:
@@ -244,6 +247,11 @@ def _about(node: ast.ClassDef, bases: list[str]) -> str:
 # ---- all files ----
 
 
+# Say whether a folder holds what others wrote, or what programs made.
+def is_skipped(name: str) -> bool:
+    return name.startswith(".") or name in SKIPPED or name.endswith(".egg-info")
+
+
 # Tell one state of a file from another.
 def _stamp(path: Path) -> Hashable:
     try:
@@ -257,6 +265,7 @@ class PythonClasses:
     # Knows the classes of all Python files in a folder and below. A file is read again only when it changed.
     def __init__(self, folder: Path):
         self.folder = Path(folder)
+        self._name = self.folder.resolve().name
         # Which files cannot be read as Python right now. Their last classes stay.
         self.broken: set[str] = set()
         self.too_many = False
@@ -279,7 +288,7 @@ class PythonClasses:
         found: list[str] = []
         self.too_many = False
         for folder, inside, names in os.walk(self.folder):
-            inside[:] = sorted(name for name in inside if not name.startswith(".") and name not in SKIPPED)
+            inside[:] = sorted(name for name in inside if not is_skipped(name))
             for name in sorted(names):
                 if name.endswith((".py", ".pyi")) and not name.startswith("."):
                     if len(found) == MOST_FILES:
@@ -356,6 +365,19 @@ class PythonClasses:
         self._refresh_once()
         return self._resolve(file, name, inside)
 
+    # The same for classes and functions.
+    def definition(self, file: str, name: str, inside: str = "") -> str | None:
+        self._refresh_once()
+        return self._resolve(file, name, inside, wide=True)
+
+    # List the classes and functions of a file in their order.
+    def names(self, file: str) -> list[str]:
+        self._refresh()
+        if file not in self._listed:
+            return []
+        known = self._file(file)
+        return sorted([*known.classes, *known.functions], key=lambda name: known.functions[name] if name in known.functions else known.classes[name].lineno)
+
     # Find a module as another file sees it.
     def module(self, seen_from: str, up: int, name: str) -> str | None:
         return self._module(seen_from, up, name)
@@ -405,6 +427,12 @@ class PythonClasses:
         if not parts:
             return None
         fitting = [(name, whole) for name, *whole in self._ends.get(parts[-1], ()) if tuple(whole[-len(parts) :]) == parts]
+        if not fitting and parts[0] == self._name:
+            # The folder may be a package itself, and its files know it by its name.
+            if len(parts) == 1:
+                return "__init__.py" if "__init__.py" in self._listed else None
+            stem = "/".join(parts[1:])
+            return next((name for name in (f"{stem}.py", f"{stem}/__init__.py", f"{stem}.pyi") if name in self._listed), None)
 
         # A module begins where no package is around it. Of several the nearest one counts.
         def rank(one: tuple[str, list[str]]) -> tuple:
@@ -415,8 +443,8 @@ class PythonClasses:
 
         return min(fitting, key=rank)[0] if fitting else None
 
-    # Find the class that a name means in a file, or in a class of it. None means that it is not in this project.
-    def _resolve(self, file: str, name: str, inside: str = "", steps: int = MOST_STEPS) -> str | None:
+    # Find the class that a name means in a file, or in a class of it; "wide" finds functions too. None means that it is not in this project.
+    def _resolve(self, file: str, name: str, inside: str = "", steps: int = MOST_STEPS, wide: bool = False) -> str | None:
         if steps == 0:
             return None
         known = self._file(file)
@@ -425,20 +453,20 @@ class PythonClasses:
             if f"{inside}.{name}" in known.classes:
                 return f"{file}:{inside}.{name}"
             inside = inside.rpartition(".")[0]
-        if name in known.classes:
+        if name in known.classes or (wide and name in known.functions):
             return f"{file}:{name}"
         first, *rest = name.split(".")
         if first not in known.imports:
             for up, module in known.stars:
                 there = self._module(file, up, module)
-                found = self._resolve(there, name, steps=steps - 1) if there is not None and there != file else None
+                found = self._resolve(there, name, steps=steps - 1, wide=wide) if there is not None and there != file else None
                 if found is not None:
                     return found
             return None
         up, module, called = known.imports[first]
         if called:
             there = self._module(file, up, module)
-            found = self._resolve(there, ".".join([called, *rest]), steps=steps - 1) if there is not None and there != file else None
+            found = self._resolve(there, ".".join([called, *rest]), steps=steps - 1, wide=wide) if there is not None and there != file else None
             if found is not None:
                 return found
             # What is imported may be a module itself.
@@ -447,5 +475,5 @@ class PythonClasses:
         for number in range(len(rest) - 1, -1, -1):
             there = self._module(file, up, ".".join([module, *rest[:number]]))
             if there is not None:
-                return self._resolve(there, ".".join(rest[number:]), steps=steps - 1)
+                return self._resolve(there, ".".join(rest[number:]), steps=steps - 1, wide=wide)
         return None

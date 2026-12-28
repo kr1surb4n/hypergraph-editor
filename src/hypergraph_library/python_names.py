@@ -8,7 +8,7 @@ import keyword
 import re
 import tokenize
 import warnings
-from collections.abc import Iterable, Iterator
+from collections.abc import Hashable, Iterable, Iterator
 from dataclasses import dataclass, field
 from functools import cached_property
 from pathlib import Path
@@ -16,7 +16,7 @@ from pathlib import Path
 from hypergraph_library.model import NotPossible
 from hypergraph_library.patches import Edit, Patch, edit_of
 from hypergraph_library.pieces import NoPieces, Pieces, open_pieces
-from hypergraph_library.python_classes import ClassInfo, PythonClasses, _dotted
+from hypergraph_library.python_classes import ClassInfo, PythonClasses, _dotted, _stamp
 from hypergraph_library.shared_names import Use
 
 _FUNCTIONS = (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)
@@ -223,17 +223,19 @@ class PythonNames:
     def __init__(self, classes: PythonClasses):
         self.classes = classes
         self.folder = classes.folder
-        self._read: dict[str, tuple[str, PythonFile]] = {}
+        self._read: dict[str, tuple[Hashable, PythonFile]] = {}
 
     # Read a file with all its places, or take it as it was read before.
     def file(self, name: str) -> PythonFile:
-        try:
-            pieces = open_pieces(self.folder / name)
-        except NoPieces as reason:
-            raise NotPossible(str(reason)) from None
-        known = self._read.get(name)
-        if known is None or known[0] != pieces.known:
-            self._read[name] = known = (pieces.known, PythonFile(name, pieces))
+        stamp, known = _stamp(self.folder / name), self._read.get(name)
+        if known is None or known[0] != stamp or stamp is None:
+            try:
+                pieces = open_pieces(self.folder / name)
+            except NoPieces as reason:
+                raise NotPossible(str(reason)) from None
+            # The same content needs no second reading, whatever its time says.
+            same = known is not None and known[1].pieces.known == pieces.known
+            self._read[name] = known = (stamp, known[1] if same else PythonFile(name, pieces))
         return known[1]
 
     # Describe a class, or say that it is gone.

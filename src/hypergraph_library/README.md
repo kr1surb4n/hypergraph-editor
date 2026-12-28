@@ -51,6 +51,7 @@ In the editor every script finds the command. Elsewhere it is `src/hypergraph_li
 | `choosing.py` | gives the words of only the chosen pieces, with indentation and commas |
 | `blocks.py`, `code_words.py` | where rows of code may stand and what they need; suggestions for them |
 | `arranging.py` | changes, adds, moves and takes out pieces; refuses what would break the file |
+| `joined.py` | finds the tests, fixtures and documents that belong to Python code |
 | `python_names.py` | finds every place of a class or a member in Python files, and renames it there only |
 | `python_changes.py` | changes members, bases and classes with as little other text as possible |
 | `python_classes.py` | reads the classes of Python files: members, what they extend and what they hold |

@@ -130,3 +130,20 @@ def test_news(project, tmp_path):
     assert "new.py:New" in {one.id for one in project.of(".")} and not project.news()
     os.utime(path, ns=(1, 1))
     assert project.news()
+
+
+# A folder that is a package itself may be opened too; its files import each other with its own name.
+def test_inside_a_package(tmp_path):
+    pack = tmp_path / "pack"
+    (pack / "sub").mkdir(parents=True)
+    for name, text in {"__init__": "", "base": "class A: pass\n", "sub/__init__": "", "sub/use": "from pack.base import A\nimport pack.base\nclass B(A): pass\nclass C(pack.base.A): pass\n"}.items():
+        (pack / f"{name}.py").write_text(text)
+    found = {one.name: one for one in PythonClasses(pack).of(".")}
+    assert found["B"].extends == found["C"].extends == ("base.py:A",)
+
+
+# What a package builder left behind is not the project.
+def test_left_behind(tmp_path):
+    (tmp_path / "x.egg-info").mkdir()
+    (tmp_path / "x.egg-info" / "a.py").write_text("class A: pass\n")
+    assert PythonClasses(tmp_path).of(".") == []
