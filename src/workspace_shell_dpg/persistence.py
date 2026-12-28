@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any
 
 from workspace_shell_dpg.canvas_state import ShellCanvasData
-from workspace_shell_dpg.scene import LEAST_LETTERS, MOST_LETTERS, Scene, SceneCard
+from workspace_shell_dpg.scene import CANVAS_LINK, LEAST_LETTERS, MOST_LETTERS, Scene, SceneCard
 
 # The namespaced folder that holds this shell's canvas sidecar.
 SIDECAR_DIR = ".canvas"
@@ -229,6 +229,9 @@ def _portal_card_to_record(card: SceneCard) -> dict[str, Any]:
         **({"hidden": True} if card.hidden else {}),
         **({"graph": list(card.graph)} if card.graph is not None else {}),
         **({"z": card.z} if card.z else {}),
+        **({"letters": card.letters} if card.letters != 1.0 else {}),
+        # An ordinary portal needs no word about its look.
+        **({"representation_id": card.representation_id} if card.representation_id == CANVAS_LINK else {}),
         "placement_id": card.placement_id,
         "x": card.x,
         "y": card.y,
@@ -277,6 +280,7 @@ def _portal_card_from_record(record: Any) -> SceneCard | None:
         portal=_normalized_portal_metadata(record.get("portal")),
         hidden=bool(record.get("hidden", False)),
         z=_level(record),
+        letters=_letters(record),
         graph=_graph_place(record),
         extra=_unknown_fields(record),
     )

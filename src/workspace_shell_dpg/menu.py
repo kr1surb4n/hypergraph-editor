@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import dataclass, replace
+from pathlib import Path
 from typing import Any, Callable
 
 from workspace_core.commands import Command, CommandScope
@@ -15,6 +16,7 @@ from workspace_core.representations import (
     set_representation_command,
 )
 from workspace_shell_dpg.portal_projection import is_portal_projection_open
+from workspace_shell_dpg.scene import CANVAS_LINK, is_canvas_link
 from workspace_shell_dpg.sources import READ_ONLY, READ_WRITE, may_edit_source
 
 
@@ -28,6 +30,9 @@ NOTE_PLACEHOLDER = "New note"
 # Default size and label of a freshly created portal placeholder frame.
 DEFAULT_PORTAL_W = 200.0
 DEFAULT_PORTAL_H = 140.0
+# A link to another canvas is as big as the card of a file.
+LINK_W = 160.0
+LINK_H = 80.0
 PORTAL_PLACEHOLDER_LABEL = "Portal"
 
 
@@ -157,6 +162,15 @@ def add_portal_command(
             },
         },
     )
+
+
+# Build the command that puts a link to another canvas on this one, named after the folder it leads to.
+def add_canvas_link_command(world_x: float, world_y: float, path: str, label: str | None = None, placement_id: str | None = None) -> Command:
+    name = label or Path(path).name or path
+    target = {"path": path, "kind": "folder_canvas"}
+    command = add_portal_command(world_x, world_y, placement_id, w=LINK_W, h=LINK_H, label=name, target=target)
+    command.payload["representation_id"] = CANVAS_LINK
+    return command
 
 
 # Build a reversible command that changes only this canvas.
@@ -740,6 +754,7 @@ def build_canvas_menu(
         MenuItem(id="add_note", label="Add note", action=note_action),
         _entry("ask_command", "Add command…", lambda: _request("ask_command", x=world_x, y=world_y)),
         MenuItem(id="add_portal", label="Add portal placeholder", action=portal_action),
+        _entry("ask_canvas_link", "Add canvas link…", lambda: _request("ask_canvas_link", x=world_x, y=world_y)),
     ]
     if perspective == "graph":
         new = [_entry("tidy", "Tidy up", lambda: _request("tidy"))]
@@ -843,8 +858,13 @@ def build_context_menu(
     if placement_id is not None and _is_portal_target(target):
         action_items.append(_enter_portal_item(placement_id))
         action_items.append(_new_window_item(placement_id))
-        action_items.append(_toggle_portal_projection_item(target, placement_id))
+        link = is_canvas_link(_target_object(target))
+        # A link only leads somewhere; to look inside it has to be a portal again.
+        if not link:
+            action_items.append(_toggle_portal_projection_item(target, placement_id))
         action_items.append(_set_portal_target_item(placement_id))
+        name, label, look = ("as_portal", "Show as a portal", "portal_frame") if link else ("as_link", "Show as a link", CANVAS_LINK)
+        action_items.append(_entry(name, label, lambda: set_representation_command(placement_id, look)))
     if placement_id is not None:
         action_items.extend(_kind_items(_target_object(target), placement_id))
         action_items.extend(_link_items(_target_object(target), placement_id))

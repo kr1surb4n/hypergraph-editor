@@ -22,6 +22,7 @@ from workspace_shell_dpg.scene import (
     STUB_PORTAL_TARGET,
     Scene,
     SceneCard,
+    is_canvas_link,
     portal_target_path,
 )
 from workspace_shell_dpg.persistence import SIDECAR_DIR
@@ -594,7 +595,7 @@ class SceneState:
         # Only the canvas shows what is inside a portal.
         looks_inside = self.scene.perspective == "canvas"
         opened = [card for card in fitting if looks_inside and card.portal is not None and is_portal_projection_open(card)]
-        fitting = [card for card in fitting if card.portal is None]
+        fitting = [card for card in fitting if card.portal is None or is_canvas_link(card)]
         if not fitting and not opened:
             return refuse("Open the portal on the canvas first. Then this sizes what is inside.")
         changed = False

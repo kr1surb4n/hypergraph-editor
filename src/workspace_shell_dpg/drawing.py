@@ -7,6 +7,7 @@ from pathlib import Path
 
 from workspace_shell_dpg.image_preview import image_fallback_lines
 from workspace_shell_dpg.hittest import RESIZE_SQUARE_PX, fit_corner
+from workspace_shell_dpg.navigation import resolve_portal_target_folder
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect
 from workspace_shell_dpg.preview import DEFAULT_PREVIEW_MAX_BYTES, DEFAULT_PREVIEW_MAX_LINES, cached_preview_lines_for_card
 from workspace_shell_dpg.properties import properties_lines_for_card
@@ -21,6 +22,7 @@ from workspace_shell_dpg.scene import (
     edge_point,
     portal_target_path,
     has_contents,
+    is_canvas_link,
     name_scale,
 )
 from workspace_shell_dpg.session import CanvasSession
@@ -48,6 +50,7 @@ STYLES: dict[str, tuple[Color, Color]] = {
     "note": ((92, 77, 44, 255), (206, 168, 88, 255)),
     "command": ((38, 50, 42, 255), (118, 170, 122, 255)),
     "portal": ((36, 68, 72, 255), (88, 188, 178, 255)),
+    "link": ((34, 46, 52, 255), (88, 188, 178, 255)),
     "group": ((255, 255, 255, 10), (150, 150, 165, 200)),
 }
 FOLDED_GROUP: tuple[Color, Color] = ((66, 62, 84, 255), (158, 146, 204, 255))
@@ -214,6 +217,14 @@ class _Pen:
         if text.strip():
             self.ops.append(Words(left, top, text, size, color))
 
+    # Add a line given in canvas units, cut at the edges of the visible part.
+    def line(self, x1: float, y1: float, x2: float, y2: float, color: Color) -> None:
+        left, top, _right, _bottom = self.view.rect(x1, y1, 0, 0)
+        right, bottom, _right, _bottom = self.view.rect(x2, y2, 0, 0)
+        seen = clip_line((left, top, right, bottom), self.view.clip)
+        if seen is not None:
+            self.ops.append(Line(*seen, color))
+
     # Add a block of text that wraps and ends inside the given area.
     def block(self, x: float, y: float, w: float, h: float, text: str, color: Color = BRIGHT) -> None:
         if BODY_SIZE * self.view.zoom < SMALLEST_TEXT:
@@ -364,6 +375,8 @@ def _title(card: SceneCard) -> str:
         return f"{name}/"
     if card.kind == "command":
         return "$ " + " ".join(card.note_text.split())
+    if is_canvas_link(card):
+        return name
     if card.kind == "portal":
         target = portal_target_path(card) or "no target"
         return f"→ {target}" if name == target else f"{name} → {target}"
@@ -385,7 +398,8 @@ def _draw_card(
     # Both are laid out at their normal size and then enlarged.
     pen = _Pen(ops, View(left, top, view.zoom * of_contents, view.clip))
     x, y, w, h = 0.0, 0.0, placed.w / of_contents, placed.h / of_contents
-    fill, border = STYLES.get(card.kind, STYLES["file"])
+    link = is_canvas_link(card)
+    fill, border = STYLES.get("link" if link else card.kind, STYLES["file"])
     if card.kind == "group" and card.collapsed:
         fill, border = FOLDED_GROUP
     if card.proxy is not None:
@@ -402,13 +416,15 @@ def _draw_card(
     else:
         # In portals and groups something fixed lies below the name, so the name has only that much room.
         whole = placed.h / of_name
-        room = {"portal": TITLE_H, "group": GROUP_TITLE_H + GROUP_PAD if open_group else whole}.get(card.kind, whole)
+        room = {"portal": TITLE_H, "group": GROUP_TITLE_H + GROUP_PAD if open_group else whole}.get("link" if link else card.kind, whole)
         name_pen = _Pen(ops, View(left, top, view.zoom * of_name, view.clip))
         name = f"unlocked · {_title(card)}" if unlocked else _title(card)
         # The margin does not grow, so that the name starts right above the contents.
         margin = PAD / of_name
-        title_h = _draw_name(name_pen, name, placed.w / of_name - 2 * margin, room, margin) * of_name / of_contents
-        if card.kind == "portal":
+        title_h = _draw_name(name_pen, name, placed.w / of_name - 2 * margin, room, margin, underlined=link) * of_name / of_contents
+        if link:
+            _draw_way(pen, card, chain[-1], (x, y + title_h, w, h - title_h))
+        elif card.kind == "portal":
             _draw_portal_inside(ops, session, placed, view, chain)
         elif card.missing:
             # Show the last known words, so a broken link is still useful.
@@ -427,7 +443,7 @@ def _draw_card(
 
 
 # Draw a card's name and give the height it takes. Far away it shrinks less than the card, to stay readable.
-def _draw_name(pen: _Pen, name: str, width: float, room: float, margin: float) -> float:
+def _draw_name(pen: _Pen, name: str, width: float, room: float, margin: float, underlined: bool = False) -> float:
     zoom = pen.view.zoom
     size = TITLE_SIZE
     if size * zoom < READABLE_NAME:
@@ -435,8 +451,22 @@ def _draw_name(pen: _Pen, name: str, width: float, room: float, margin: float) -
         size = max(size, min(READABLE_NAME / zoom, room / line_pitch(1000.0) * 1000.0 - 2 / zoom))
     height = line_pitch(size * zoom) / zoom
     top = min(5.0, max(0.0, (max(TITLE_H, height) - height) / 2))
-    pen.words(margin, top, shorten(name, width, size), size, BRIGHT)
+    shown = shorten(name, width, size)
+    pen.words(margin, top, shown, size, BRIGHT)
+    if underlined and shown and size * zoom >= SMALLEST_TEXT:
+        pen.line(margin, top + size * 1.2, margin + text_width(shown, size), top + size * 1.2, BRIGHT)
     return max(TITLE_H, top + height)
+
+
+# Say below the name of a link where it leads, or that nothing is there.
+def _draw_way(pen: _Pen, card: SceneCard, folder: Path, area: Rect) -> None:
+    x, y, w, h = area
+    path = portal_target_path(card)
+    there = bool(path) and resolve_portal_target_folder(folder, path).is_dir()
+    words = path if there else f"Folder not found: {path}" if path else "No target yet"
+    # The name says it already when the folder lies right here.
+    if words != card.label:
+        pen.block(x + PAD, y, w - 2 * PAD, h - PAD, words, DIM if there else WARN)
 
 
 # Draw what a file or folder card shows below its title.

@@ -10,7 +10,7 @@ from workspace_shell_dpg.hittest import hit_test, hit_test_resize_handle, select
 from workspace_shell_dpg.menu import collapse_command, set_portal_projection_command
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect, zoom_portal_camera_around_point
 from workspace_shell_dpg.rows import HEADER_H, ROW_H, spans
-from workspace_shell_dpg.scene import Scene, SceneCard
+from workspace_shell_dpg.scene import Scene, SceneCard, is_canvas_link
 from workspace_shell_dpg.scene_state import MIN_CARD_H, MIN_CARD_W
 from workspace_shell_dpg.session import MAX_ZOOM, MIN_ZOOM, CanvasSession
 
@@ -18,6 +18,9 @@ LEFT, RIGHT, MIDDLE = 0, 1, 2
 
 # A press that moves less than this many pixels is a click.
 CLICK_SLOP = 3.0
+
+# After a link was followed the left button rests this long, in seconds, for those who double-click by habit.
+REST_AFTER_LINK = 0.5
 
 # One notch of the wheel.
 WHEEL_STEP = 1.1
@@ -53,6 +56,8 @@ class CanvasInput:
     # Watch one session's canvas.
     def __init__(self, session: CanvasSession):
         self.session = session
+        # When a link was followed last, on the session's clock.
+        self._followed = float("-inf")
         self._forget()
 
     # Drop whatever gesture was running.
@@ -107,6 +112,10 @@ class CanvasInput:
         self._forget()
         return True
 
+    # Say whether a link was followed a moment ago, so that a click now still belongs to the canvas before.
+    def _just_followed(self) -> bool:
+        return self.session.clock() - self._followed < REST_AFTER_LINK
+
     # Report whether a mouse button is doing something right now.
     @property
     def busy(self) -> bool:
@@ -149,7 +158,7 @@ class CanvasInput:
         hit = self._hit(x, y)
         if button == RIGHT:
             return self._ask_for_menu(hit, x, y)
-        if button != LEFT:
+        if button != LEFT or self._just_followed():
             return None
         # A click on the title of a column sorts the table by it.
         if session.in_rows and y < HEADER_H:
@@ -273,6 +282,10 @@ class CanvasInput:
         # A plain click on one of several chosen cards chooses just that one.
         if clicked is not None:
             select_only(self.session.scene, clicked)
+            card = self.session.scene.card_by_id(clicked)
+            # A link is there to be followed.
+            if is_canvas_link(card) and self.session.enter_card(card):
+                self._followed = self.session.clock()
 
     # Drop a running gesture and put its preview back.
     def cancel(self) -> None:
@@ -284,6 +297,8 @@ class CanvasInput:
     def double_click(self, x: float, y: float) -> Request | None:
         self.cancel()
         session = self.session
+        if self._just_followed():
+            return None
         card = session.scene.find_card(self._hit(x, y))
         if card is None:
             return None

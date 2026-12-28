@@ -94,6 +94,15 @@ class SceneCard:
     extra: dict[str, Any] = field(default_factory=dict)
 
 
+# The look of a portal that is only a link to another canvas.
+CANVAS_LINK = "canvas_link"
+
+
+# Say whether a card is a link that leads to another canvas.
+def is_canvas_link(card: Any) -> bool:
+    return getattr(card, "kind", None) == "portal" and getattr(card, "representation_id", None) == CANVAS_LINK
+
+
 # Say whether a card shows words of its own below its name.
 def has_contents(card: SceneCard) -> bool:
     return card.members is None and card.portal is None and card.representation_id in _WORDY_LOOKS
@@ -104,9 +113,11 @@ def name_scale(card: SceneCard, w: float, h: float) -> float:
     if card.members is not None and not card.collapsed:
         # The frame is as high as its inside and its title together, and the title depends on the letters.
         return card.letters * _frame_scale((_GROUP_INSIDE[0], _GROUP_INSIDE[1] + GROUP_TITLE_H * card.letters), w, h)
-    grown = max(1.0, h / _NAME_HEIGHTS.get(card.kind, _FILE_HEIGHT))
+    # A link is a small card like a file, though it is kept as a portal.
+    link = is_canvas_link(card)
+    grown = max(1.0, h / (_FILE_HEIGHT if link else _NAME_HEIGHTS.get(card.kind, _FILE_HEIGHT)))
     # Above contents the name grows more slowly, because a tall card is there for its contents.
-    if has_contents(card) or card.portal is not None:
+    if has_contents(card) or (card.portal is not None and not link):
         return grown**0.5
     if card.representation_id == "image":
         grown = grown**0.5

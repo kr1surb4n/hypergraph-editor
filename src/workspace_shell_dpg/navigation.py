@@ -29,6 +29,12 @@ def portal_target_path_value(portal: Any) -> str | None:
     return None
 
 
+# Name a link after the folder it leads to.
+def name_of_target(canvas_folder: str | Path, target_path: str) -> str:
+    # The last word of a path with ${values} stands for itself; only the values are not known here.
+    return breadcrumb_label(resolve_portal_target_folder(canvas_folder, target_path))
+
+
 # Build a readable label for one navigation breadcrumb from a folder path.
 def breadcrumb_label(folder: str | Path) -> str:
     # Use the folder name so breadcrumbs stay compact; fall back to the full path for roots.

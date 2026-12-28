@@ -6,7 +6,7 @@ import math
 from pathlib import Path
 from typing import Any
 
-from workspace_shell_dpg.scene import SceneCard, name_scale
+from workspace_shell_dpg.scene import SceneCard, is_canvas_link, name_scale
 from workspace_shell_dpg.navigation import portal_target_path_value, resolve_portal_target_folder
 
 
@@ -59,6 +59,9 @@ def _portal_mapping(card_or_portal: Any) -> dict[str, Any]:
 
 # Return the normalized projection state stored on a portal card or mapping.
 def get_portal_projection(card_or_portal: Any) -> dict[str, Any]:
+    # A link shows nothing of the other canvas, whatever it remembers from being a portal.
+    if is_canvas_link(card_or_portal):
+        return default_portal_projection(open=False)
     # Read view state defensively because portal metadata may be missing or malformed.
     portal = _portal_mapping(card_or_portal)
     view_state = portal.get("view_state")

@@ -20,6 +20,7 @@ from workspace_shell_dpg.files import bad_name
 from workspace_shell_dpg.hittest import select_only
 from workspace_shell_dpg.interaction import CanvasInput, Request
 from workspace_shell_dpg.menu import (
+    add_canvas_link_command,
     add_command_command,
     build_canvas_menu,
     build_context_menu,
@@ -43,7 +44,7 @@ from workspace_shell_dpg.menu import (
     trash_file_command,
     ungroup_command,
 )
-from workspace_shell_dpg.navigation import breadcrumb_label
+from workspace_shell_dpg.navigation import breadcrumb_label, name_of_target, resolve_portal_target_folder
 from workspace_shell_dpg.painter_dpg import Painter
 from workspace_shell_dpg.persistence import load_shell_canvas
 from workspace_shell_dpg.relations import short_name
@@ -315,6 +316,7 @@ class ShellWindow:
             "edit_note": lambda: self.edit_note(card),
             "edit_portal_target": lambda: self.ask_target(card),
             "rename": lambda: self.ask_name(card),
+            "ask_canvas_link": lambda: self.ask_canvas_link((command.payload["x"], command.payload["y"])),
             "enter_portal": lambda: self.session.enter_card(card),
             "open_beside": lambda: self.open_beside(command.payload["to"]),
             "open_window": lambda: self.open_window(card),
@@ -413,6 +415,34 @@ class ShellWindow:
             lambda text: self.act(lambda: self.session.run(set_portal_target_command(card.placement_id, text))),
             browse_from=folder,
             browsed=lambda chosen: os.path.relpath(chosen, folder),
+        )
+
+    # Ask where a new link should lead, and put it on the canvas.
+    def ask_canvas_link(self, place: tuple[float, float]) -> None:
+        folder = self.session.folder
+
+        # Say what is wrong with a path. One with ${values} can only be checked where the link lies.
+        def problem(text: str) -> str | None:
+            path = text.strip()
+            fine = "${" in path or (path and resolve_portal_target_folder(folder, path).is_dir())
+            return None if fine else f"Folder not found: {path or '(nothing was typed)'}"
+
+        # Put the link there and choose it.
+        def accept(text: str) -> None:
+            path = text.strip()
+            command = add_canvas_link_command(*place, path, name_of_target(folder, path))
+            if self.session.run(command).ok:
+                select_only(self.session.scene, command.payload["placement_id"])
+
+        self.dialogs.ask_text(
+            "Link to which canvas?  (a folder; .. is the folder above)",
+            "",
+            lambda text: self.act(lambda: accept(text)),
+            browse_from=folder,
+            browsed=lambda chosen: os.path.relpath(chosen, folder),
+            suggestions=self._folders_to_offer(),
+            yes="Add",
+            problem_with=problem,
         )
 
     # List the folders on this canvas, and the one above, as places to put a file.
