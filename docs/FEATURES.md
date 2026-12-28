@@ -26,7 +26,7 @@
 | ✅ | Undo and redo | – | |
 | ✅ | Hide cards and show them again | code | |
 | ✅ | Levels: move a card up or down the pile | – | |
-| ✅ | Text grows with its box | – | |
+| ✅ | Titles follow the height of the card; letters of the contents are sized with Ctrl + and Ctrl − | – | changed by the user on 2026-12-28; before, all text grew with its box |
 | ✅ | Colour per kind of card | yes | |
 | ⬜ | Choose the colour or style of one card | – | |
 

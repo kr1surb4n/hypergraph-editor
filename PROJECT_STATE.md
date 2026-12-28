@@ -7,11 +7,11 @@
 | Works | Proven by |
 |---|---|
 | Move, resize, delete, hide, undo, redo | `test_scene_commands.py`, `test_canvas_window.py` |
-| Six ways to show a card; text scales and stays inside | `test_drawing.py` |
+| Six ways to show a card; text stays inside | `test_drawing.py` |
 | Safe saving: damaged, foreign and unwritable save files; renamed and vanished files | `test_safe_saving.py`, `test_session.py` |
 | Portals: enter, come back, look inside, nested, loops stopped | `test_session.py`, `test_portal_window.py` |
 | Links, read-only until allowed, real copies | `test_links.py`, `test_links_window.py` |
-| Text grows with its box; names stay readable when zoomed out | `test_drawing.py` |
+| Titles follow the height, letters sized with keys; names stay readable when zoomed out | `test_drawing.py`, `test_letters.py`, `test_letters_window.py` |
 | Levels: which card lies on top | `test_levels.py`, `test_canvas_window.py` |
 | Relations: write, follow, search; shown in the folders below | `test_relations.py`, `test_relation_drawing.py`, `test_relations_window.py` |
 | The graph: arranging, moving there, most connected | `test_graph.py`, `test_graph_window.py` |

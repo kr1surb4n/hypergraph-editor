@@ -31,6 +31,7 @@ Arranging cards never changes your files. A real file changes only when you unlo
 | R | relate the selected cards |
 | Ctrl+G / Ctrl+Shift+G | group the selected cards / take them out of their group, or remove a group's frame |
 | Delete | remove notes, portals, links, relations and group frames; on one unlocked file, ask to move it to the trash. Locked files are refused |
+| Ctrl + / Ctrl − / Ctrl 0 | bigger letters / smaller letters / the normal size, on everything selected |
 | ] / [ | move the selected cards up / down one level |
 | Shift+] / Shift+[ | put them on top of everything / below everything |
 | Home / F5 / Esc | fit everything / read the folder again / close and deselect |
@@ -42,7 +43,9 @@ Arranging cards never changes your files. A real file changes only when you unlo
 Right-click → *Represent as…* shows a file as its name, a preview, a picture or its properties.
 *Hide* takes a card away; right-click the empty canvas → *Show hidden* brings it back.
 
-**Text grows with its box.** Twice the box, twice the letters. The tighter side decides, so making a card only wider or only taller shows more text instead. A name stays readable when you zoom out, as long as its card has room for it.
+**Titles.** A taller card has a bigger title. A title that does not fit ends with `…`; make the card wider to see all of it. Above contents it grows more slowly, so there is room for them. A name stays readable when you zoom out, as long as its card has room for it.
+
+**Letters.** A bigger card shows more of its contents, in the same letters. To change them, select one or more things and press **Ctrl +** or **Ctrl −**; **Ctrl 0** is the normal size. The right-click menu has the same under *Letters*. On cards that only show a name, and on groups, this sizes the name. On an open portal it sizes everything inside.
 
 **Levels.** Everything starts on level 0; between equals, the newer card lies on top. Move cards with the keys above, the *Up one* and *Down one* buttons, or the menu. The line at the bottom shows the level of the selected card. A group moves up and down with everything in it.
 

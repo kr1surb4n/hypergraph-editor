@@ -121,7 +121,7 @@ Not tried yet: HyperNetX, XGI, any database, 3D.
 
 ## Decisions in this proposal
 
-1. **Sizes.** The title's letters grow with the card's height; the width only decides where it is cut with `…`. Contents keep their own letter size, changed with Ctrl+wheel over a chosen card.
+1. **Sizes.** The title's letters grow with the card's height; the width only decides where it is cut with `…`. Contents keep their own letter size, changed with Ctrl + and Ctrl − on whatever is selected, or from the menu (the user's idea, 2026-12-28).
 2. **Links to canvases** are small cards. Click follows, dragging moves, right-click offers *Open in new window*. Folders and portals keep the double-click.
 3. **Unix links** show where they lead. Removing one never touches what it leads to. Circles are stopped.
 4. **Saving.** Ctrl+S in the text editor; Enter in lists, properties and diagrams. Ctrl+Z takes back both.
