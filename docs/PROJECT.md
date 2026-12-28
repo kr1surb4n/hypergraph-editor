@@ -19,6 +19,9 @@ It shows the file system and the operating system, and lets you work inside them
 - **Its goal is perspectives.** You define your own work canvases, views and interfaces, so that data is shown the way you need it and the way you think.
 - **It starts with the file system** because that is a tree everybody already has. The links that Unix and Linux allow in it make a richer structure, similar to a hypergraph. Canvases and the connections between them are something like a hypergraph too.
 - **It has graphs, diagrams, relations and arrows that you define yourself**, and to which you can attach functions.
+- **It can be programmed by drawing**, like a node editor but simpler: cards are programs, arrows are Unix pipes, and an arrow can carry a filter. It runs when you want, once or continuously. First use: canvases that control and watch the system. This is a small first taste of what hypergraphs will do; it stays within one canvas.
+- **Cards and canvases have inputs** that the outputs of the second part can be plugged into.
+- **It offers building blocks, not ready arrangements.** Which windows stand side by side, and what each shows, is up to the user when they need it.
 - **A card is an object with many ways of presenting its information.** That is the foundation for using cards as hyperedges.
 
 ### Second part: the hypergraph library and the universal interface
