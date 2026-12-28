@@ -100,6 +100,21 @@ Right-click → *Represent as…* shows a file as its name, a preview, a picture
 - Text files up to 5 MB can be edited. The card needs no unlocking for that.
 - Unsaved words are kept in the hidden folder `.canvas/drafts`, and only as long as they are unsaved.
 
+### Code
+
+Code opens in colour and with line numbers. The button *Plain* or *Code* above the text switches; ordinary text and Markdown begin as plain.
+
+| Keys | What they do in code |
+|---|---|
+| Enter | the new line begins where the last one did, and one step deeper after `(`, `[`, `{`, or after `:` in Python and YAML |
+| Tab / Shift+Tab | one step in / out; with several selected lines, all of them |
+| Backspace at the beginning of a line | one step out |
+| Home | the first letter of the line, then its very beginning |
+| a click on a line number | selects the line |
+
+- The step (tabs, or so many spaces) is taken from the file. The line below the text shows it.
+- Colours of new words come a moment after you type them. Files up to 1 MB are coloured.
+
 ## Scripts
 
 ![A script and its output](pictures/9-live-card.png)
