@@ -115,7 +115,10 @@ class ShellWindow:
     def widgets(self) -> list[dict]:
         self.process.stdin.write("widgets\n")
         self.process.stdin.flush()
-        return json.loads(self.process.stdout.readline())
+        answer = self.process.stdout.readline()
+        # No answer means that the program ended. A negative number names the signal that ended it.
+        assert answer, f"the shell ended with {self.process.wait(timeout=5)}: {self.error_text()}"
+        return json.loads(answer)
 
     # Find one visible widget by its text or its alias.
     def widget(self, text: str | None = None, alias: str | None = None) -> dict | None:
