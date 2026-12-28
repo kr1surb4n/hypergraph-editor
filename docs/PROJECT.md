@@ -8,6 +8,35 @@ A desktop program that shows a folder as an **infinite canvas**. Files, folders,
 
 It is a **perspective editor**: each window shows one perspective, and several windows together show the whole, like the views of a technical drawing.
 
+## The two parts of the project
+
+*Stated by the user on 2026-12-28.*
+
+### First part: the universal editor
+
+It shows the file system and the operating system, and lets you work inside them and leave notes. It turns the system into a home.
+
+- **Its goal is perspectives.** You define your own work canvases, views and interfaces, so that data is shown the way you need it and the way you think.
+- **It starts with the file system** because that is a tree everybody already has. The links that Unix and Linux allow in it make a richer structure, similar to a hypergraph. Canvases and the connections between them are something like a hypergraph too.
+- **It has graphs, diagrams, relations and arrows that you define yourself**, and to which you can attach functions.
+- **A card is an object with many ways of presenting its information.** That is the foundation for using cards as hyperedges.
+
+### Second part: the hypergraph library and the universal interface
+
+Its goal is to make hypergraphs less difficult, better understood and easier to work with for a large audience. Today's libraries are mostly made for science.
+
+- **It starts from the libraries used today** to change and analyse hypergraphs.
+- **It ends in a universal interface**, with tools and ways of showing and relating data that do not exist today.
+- **It alone holds hypergraphs**, also the hidden ones, for example that of a software project.
+- **It alone talks to databases** that are suitable for storing hypergraphs.
+- **It is given to people to build their own applications.** The universal editor is the example of what can be done with it.
+
+### How they belong together
+
+The editor comes first because the second part needs it. The editor shows and changes; the library holds and connects. The library never needs the editor, so other applications can use it alone.
+
+**Today (2026-12-28)** only the first part exists as a program of its own. Relations, groups and the exchange with other hypergraph programs (HIF) still live inside the editor and have to move to the library.
+
 ## Why
 
 - Tools for hypergraphs ask you to learn graph theory before you can connect two things. People understand *places* and *objects* first. A graph that grows out of a canvas you arranged yourself is one you can read.

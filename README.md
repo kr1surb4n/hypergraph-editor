@@ -1,5 +1,7 @@
 # Hypergraph Workspace
 
+A universal editor for your files and your system, and the first of two parts: the second is a library that makes hypergraphs easy to use ([both explained](docs/PROJECT.md#the-two-parts-of-the-project)).
+
 Open any folder as an infinite canvas. Place, resize, preview, group and connect what is in it, without touching the files.
 
 ```bash
