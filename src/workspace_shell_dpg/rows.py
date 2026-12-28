@@ -8,6 +8,7 @@ from collections import Counter
 from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
+from workspace_shell_dpg.class_cards import CLASS, class_id
 from workspace_shell_dpg.note_lines import plain_words
 from workspace_shell_dpg.properties import format_human_size
 from workspace_shell_dpg.piece_cards import PIECES, name_of, places_of
@@ -42,7 +43,7 @@ COLUMNS = {
 }
 
 # The order of kinds in the list.
-_KINDS = ("group", "portal", "folder", "file", "pieces", "command", "note")
+_KINDS = ("group", "portal", "folder", "file", "pieces", "class", "command", "note")
 
 
 # Say which columns are shown, as (key, title, share of the width). The name is always the first one.
@@ -116,6 +117,8 @@ class Cells:
             words = " ".join(said.split())
             # A short note is said completely by its name.
             return words if words != short_name(card) else ""
+        if class_id(card) is not None:
+            return f"in {card.extra[CLASS]['file']}"
         if card.kind == PIECES:
             return ", ".join(f"{name_of(place)} in {place.file}" for place in places_of(card))
         if card.portal is not None:

@@ -16,6 +16,7 @@ from workspace_core.representations import (
     RepresentationSpec,
     set_representation_command,
 )
+from workspace_shell_dpg.class_cards import CLASS, diagram_in, source_of
 from workspace_shell_dpg.piece_cards import PIECES
 from workspace_shell_dpg.portal_projection import is_portal_projection_open
 from workspace_shell_dpg.sending import changes_in
@@ -668,6 +669,13 @@ def _kind_items(card: Any, placement_id: str) -> list[MenuItem]:
         items.append(_new_window_item(placement_id))
         items.append(_entry("open_as_portal", "Open as portal", lambda: _portal_beside_command(card)))
         items.append(_show_library_item(placement_id))
+    if source_of(card) is not None:
+        items.append(_entry("show_uml", "Show classes as UML", lambda: _request("show_uml", placement_id=placement_id)))
+    if kind == CLASS:
+        items.append(_entry("edit_class", "Edit its code", lambda: _request("edit_class", placement_id=placement_id)))
+    if diagram_in(card) is not None:
+        items.append(_entry("show_classes", "Show all classes again", lambda: show_classes_command(placement_id)))
+        items.append(_entry("remove_diagram", "Remove this diagram", lambda: remove_command([placement_id, *(name for name in card.members if name.startswith("class:"))])))
     if kind == "group":
         items.append(_entry("enter_card", "Enter", lambda: _request("enter_card", placement_id=placement_id)))
         items.append(_new_window_item(placement_id))
@@ -730,7 +738,7 @@ def _take_away_items(card: Any, placement_id: str) -> list[MenuItem]:
     kind = getattr(card, "kind", None)
     items = [_entry("hide", "Hide", lambda: hide_command([placement_id]))]
     # Removing a link never touches the original, so links to files may go too.
-    if kind in ("note", "command", "portal", PIECES) or getattr(card, "proxy", None) is not None:
+    if kind in ("note", "command", "portal", PIECES, CLASS) or getattr(card, "proxy", None) is not None:
         items.append(_entry("remove", "Remove from canvas", lambda: remove_command([placement_id])))
     return items
 
@@ -1199,3 +1207,11 @@ def _piece_items(card: Any, placement_id: str, piece: tuple[int, str, int, list[
     if count > 1:
         items.append(_entry("drop_piece", f"Take “{name}” off this card", lambda: set_pieces_command(placement_id, [*records[:number], *records[number + 1 :]])))
     return items
+
+
+# ---- class diagrams ----
+
+
+# Let a diagram show all classes again.
+def show_classes_command(placement_id: str) -> Command:
+    return _view_command("show_classes", placement_id=placement_id)

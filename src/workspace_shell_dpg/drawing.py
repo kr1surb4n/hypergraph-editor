@@ -8,6 +8,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Iterable, Iterator
 
 from hypergraph_library import Kind
+from workspace_shell_dpg.class_cards import CLASS, GONE, class_lines, info_of, line_height
+from workspace_shell_dpg.class_cards import ROOM as CLASS_ROOM
+from workspace_shell_dpg.class_cards import SIZE as CLASS_TEXT
+from workspace_shell_dpg.class_cards import TITLE as CLASS_TITLE
 from workspace_shell_dpg.flow import is_pipe
 from workspace_shell_dpg.kinds import color_of
 from workspace_shell_dpg.image_preview import image_fallback_lines
@@ -72,6 +76,7 @@ STYLES: dict[str, tuple[Color, Color]] = {
     "note": ((92, 77, 44, 255), (206, 168, 88, 255)),
     "command": ((38, 50, 42, 255), (118, 170, 122, 255)),
     "pieces": ((40, 44, 54, 255), (122, 142, 196, 255)),
+    "class": ((44, 40, 56, 255), (166, 142, 206, 255)),
     "portal": ((36, 68, 72, 255), (88, 188, 178, 255)),
     "link": ((34, 46, 52, 255), (88, 188, 178, 255)),
     "group": ((255, 255, 255, 10), (150, 150, 165, 200)),
@@ -629,6 +634,9 @@ def _draw_card(
     if card.kind == "note" and card.representation_id == "virtual_note" and card.proxy is None:
         # A note is all words; it needs no title.
         _draw_note(pen, session, card, chain[-1], (x + PAD, y + PAD, inner_w, h - 2 * PAD), editor)
+    elif card.kind == CLASS and card.representation_id == CLASS and card.proxy is None:
+        # UML writes the name of a class in the middle, so it is drawn with the rest.
+        _draw_class(pen, session, card, chain[-1], w, h)
     else:
         # In portals and groups something fixed lies below the name, so the name has only that much room.
         whole = placed.h / of_name
@@ -803,6 +811,35 @@ def _draw_body(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
     else:
         text = ""
     pen.block(x + PAD, y, w - 2 * PAD, h - PAD, text, DIM if look == "path_name" else BRIGHT)
+
+
+# Draw a class as UML does: its name in the middle, then its attributes and its methods, with strokes between them.
+def _draw_class(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path, w: float, h: float) -> None:
+    info = info_of(card, session.classes_in(folder))
+    lines = class_lines(info) if info is not None else [(card.label, "title"), ("", "line"), (GONE, "gone")]
+    y, bottom = CLASS_ROOM, h - 2.0
+    if CLASS_TITLE * pen.view.zoom < READABLE_NAME:
+        # From far away only the name can be read, so it gets the room of all the rest.
+        name = info.name if info is not None else card.label
+        size = max(CLASS_TITLE, min(READABLE_NAME / pen.view.zoom, h / line_pitch(1000.0) * 1000.0))
+        shown = shorten(name, w - 2 * CLASS_ROOM, size)
+        pen.words((w - text_width(shown, size)) / 2, max(0.0, (h - line_pitch(size)) / 2), shown, size, BRIGHT if info is not None else WARN)
+        return
+    for number, (words, style) in enumerate(lines):
+        high = line_height(style)
+        if y + high > bottom or (number + 1 < len(lines) and y + 2 * high > bottom and style == "member"):
+            # There is more than fits.
+            pen.words(w / 2 - 4.0, min(y, bottom - high), "…", CLASS_TEXT, DIM)
+            return
+        if style == "line":
+            pen.box(0.0, y + high / 2, w, 1.0, STYLES[CLASS][1], STYLES[CLASS][1])
+        elif style == "member":
+            pen.words(CLASS_ROOM, y, words[: max(0, int((w - 2 * CLASS_ROOM) / text_width("n", CLASS_TEXT, "mono")))], CLASS_TEXT, BRIGHT, "mono")
+        else:
+            size = CLASS_TITLE if style == "title" else CLASS_TEXT
+            words = shorten(words, w - 2 * CLASS_ROOM, size)
+            pen.words((w - text_width(words, size)) / 2, y, words, size, {"title": BRIGHT, "gone": WARN}.get(style, DIM))
+        y += high
 
 
 # Draw the pieces of files on a card, each below a line that says where it is. Remember where they stand, for the mouse.

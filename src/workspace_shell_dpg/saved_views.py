@@ -22,7 +22,7 @@ VIEWS_NAME = "views.json"
 VERSION = 1
 
 # The kinds of things a view can leave out, relations last.
-THINGS = ("file", "folder", "note", "command", "pieces", "group", "portal", "link")
+THINGS = ("file", "folder", "note", "command", "pieces", "class", "group", "portal", "link")
 RELATION = "relation"
 KINDS = (*THINGS, RELATION)
 FORMS = ("canvas", "graph", "list", "table")

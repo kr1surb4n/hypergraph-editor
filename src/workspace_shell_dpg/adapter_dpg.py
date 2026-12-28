@@ -17,6 +17,7 @@ from hypergraph_library.marks import mark_of
 from hypergraph_library.shared_names import Name, Use
 from hypergraph_library import Kind
 from hypergraph_library.model import word_key
+from workspace_shell_dpg.class_cards import OF_CODE
 from workspace_shell_dpg.across import End
 from workspace_shell_dpg.dialogs_dpg import Dialogs
 from workspace_shell_dpg.drawing import draw_band, draw_canvas
@@ -359,6 +360,10 @@ class ShellWindow:
     def edit_piece(self, card: SceneCard, number: int) -> None:
         self._show_text(self.session.open_piece(card, number), False)
 
+    # Show the code of a class in place of the canvas.
+    def edit_class(self, card: SceneCard) -> None:
+        self._show_text(self.session.open_class(card), False)
+
     # Show the whole file of a piece, with the piece chosen.
     def show_in_file(self, card: SceneCard, number: int) -> None:
         opened = self.session.open_file_of(card, number)
@@ -667,6 +672,8 @@ class ShellWindow:
             self.edit_text(request.card)
         elif request.kind == "edit_piece":
             self.edit_piece(request.card, session.piece_at(request.card, request.place[1]))
+        elif request.kind == "edit_class":
+            self.edit_class(request.card)
         elif request.kind == "edit_command":
             self.ask_command(request.card)
         elif request.kind == "send_line":
@@ -729,6 +736,8 @@ class ShellWindow:
             "edit_text": lambda: self.edit_text(card, as_list=False),
             "edit_piece": lambda: self.edit_piece(card, command.payload["number"]),
             "piece_in_file": lambda: self.show_in_file(card, command.payload["number"]),
+            "show_uml": lambda: self.session.show_uml(card),
+            "edit_class": lambda: self.edit_class(card),
             "add_belonging": lambda: self.session.add_what_belongs(card, command.payload["number"]),
             "open_browser": lambda: self.session.open_in_browser(card),
             "open_list": lambda: self.edit_text(card, as_list=True),
@@ -773,7 +782,7 @@ class ShellWindow:
             "go_away": lambda: self.session.follow_tag(card, *self.canvas_size(), command.payload["number"]),
             "relations": lambda: self.list_relations(card),
             "go_to_card": lambda: self.session.look_at_card(command.payload["placement_id"], *self.canvas_size()),
-            "go_to_home": lambda: self.session.go_home_of(card, *self.canvas_size()),
+            "go_to_home": lambda: self.edit_class(self.session.scene.card_by_id(card.ends[0])) if OF_CODE in card.extra else self.session.go_home_of(card, *self.canvas_size()),
             "reload": self.session.reload,
             "stop_all": self.session.stop_everything,
             "fit": self.fit,

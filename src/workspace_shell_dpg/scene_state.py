@@ -33,6 +33,7 @@ from workspace_shell_dpg.scene import (
     is_canvas_link,
     portal_target_path,
 )
+from workspace_shell_dpg.class_cards import DIAGRAM, class_id, diagram_in
 from workspace_shell_dpg.persistence import SIDECAR_DIR
 from workspace_shell_dpg.piece_cards import PIECES, follow_files, renamed_path
 from workspace_shell_dpg.saved_views import ViewStep, view_problem
@@ -909,6 +910,16 @@ class SceneState:
         self.scene.cards += [copy.copy(card) for card in cards]
         return True
 
+    # Let a diagram show all classes again, also those that were taken away.
+    def _show_classes(self, payload: dict) -> bool:
+        group = self._target(payload, "group")
+        if group is None or diagram_in(group) is None:
+            return False
+        index = self.scene.index()
+        here = [class_id(index[name]) for name in group.members if name in index and class_id(index[name]) is not None]
+        group.extra = {**group.extra, DIAGRAM: {**diagram_in(group), "known": here}}
+        return True
+
     # Point a portal at a folder, or clear it when the path is empty.
     def _set_portal_target(self, payload: dict) -> bool:
         card = self._target(payload, "portal")
@@ -1421,6 +1432,7 @@ class SceneState:
         "set_every": _set_every,
         "set_part": _set_part,
         "set_pieces": _set_pieces,
+        "show_classes": _show_classes,
         "size_letters": _size_letters,
         "add_relation": _add_relation,
         "relate_across": _relate_across,

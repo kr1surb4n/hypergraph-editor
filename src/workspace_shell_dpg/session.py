@@ -20,10 +20,13 @@ from hypergraph_library.gathered import Gathered
 from hypergraph_library.gathered import Place as SomePlace
 from hypergraph_library.marks import mark_of
 from hypergraph_library.model import NotPossible, word_key
+from hypergraph_library.pieces import pieces_of
+from hypergraph_library.python_classes import PythonClasses
 from hypergraph_library.shared_names import Name, SharedNames, Use, names_in
 from workspace_shell_dpg.across import End, begin_waiting, end_waiting, read_waiting, tell
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.canvas_state import ShellCanvasData
+from workspace_shell_dpg.class_cards import GONE, MOST_CLASSES, class_id, code_relations, diagram_in, diagram_of, follow_code, has_classes, info_of, source_of
 from workspace_shell_dpg.folder_scene import build_folder_scene
 from workspace_shell_dpg.hif import NotUsable, export_document, read_document, read_text, write_new_file
 from workspace_shell_dpg.hittest import select_many, select_only
@@ -54,7 +57,7 @@ from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.rows import HEADER_H, ROWS, columns_of, row_height
 from workspace_shell_dpg.saved_views import SavedView, view_problem, views_around, views_stamps
 from workspace_shell_dpg.runner import MOST_PAST, Job, Run, Runner, command_line, command_of
-from workspace_shell_dpg.scene import ARRIVED, PLUG, RUN_LOOKS, Scene, SceneCard, gone_in, part_wanted
+from workspace_shell_dpg.scene import ARRIVED, GROUP_PAD, GROUP_TITLE_H, PLUG, RUN_LOOKS, Scene, SceneCard, gone_in, part_wanted
 from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.sending import is_fixed, lines_out, look, note_changes
 from workspace_shell_dpg.serving import BROWSABLE, PageServer
@@ -179,6 +182,8 @@ class CanvasSession:
         self.gathered.forget()
         # The names that the pages, styles and scripts here share. They are read when somebody asks.
         self.names = SharedNames(folder)
+        # The Python classes that diagrams here, or seen through portals, show.
+        self._classes: dict[Path, PythonClasses] = {}
         self.piece_areas.clear()
         if self.pages is not None and self.pages.folder != folder:
             self._end_pages()
@@ -203,6 +208,9 @@ class CanvasSession:
         self._above = statements_above(folder)
         self.kinds = kinds_around(folder)
         self._views_stamps, self.views = views_stamps(folder), views_around(folder)
+        # The code may have changed while nobody looked. That is no change of this canvas by the user.
+        if has_classes(self.scene):
+            follow_code(self.scene, self.classes_in(folder))
         self._show_inherited()
         self._joined = self._has_joins()
         if self._file.problem:
@@ -396,10 +404,76 @@ class CanvasSession:
     # Work out which relations from above fit what is on this canvas now.
     def _show_inherited(self) -> None:
         chosen = {card.placement_id for card in self.scene.inherited if card.selected}
-        self.scene.inherited = inherited_relations(self.folder, self.scene, self._above)
+        self.scene.inherited = inherited_relations(self.folder, self.scene, self._above) + self._code_relations(self.folder, self.scene)
         for card in self.scene.inherited:
             card.selected = card.placement_id in chosen
         dress(self.scene, self.kinds)
+
+    # Know the Python classes of a folder. Each folder is read only when a diagram asks for it.
+    def classes_in(self, folder: Path) -> PythonClasses:
+        if folder not in self._classes:
+            self._classes[folder] = PythonClasses(folder)
+        return self._classes[folder]
+
+    # Make the arrows that the code asks for between the class cards of a canvas.
+    def _code_relations(self, folder: Path, scene: Scene) -> list[SceneCard]:
+        return code_relations(scene, self.classes_in(folder)) if has_classes(scene) else []
+
+    # Let the class diagrams follow the code. Say whether to draw again.
+    def _watch_classes(self) -> bool:
+        news = [folder for folder, classes in self._classes.items() if classes.news()]
+        if not news:
+            return False
+        if self.folder in news and has_classes(self.scene):
+            # It is no step of the user, so there is nothing to take back.
+            if follow_code(self.scene, self.classes_in(self.folder)):
+                self._changed_by_arrivals()
+            else:
+                self._show_inherited()
+        if any(folder != self.folder for folder in news):
+            self._looks.clear()
+        return True
+
+    # Show the classes of a Python file or of a folder as a diagram beside its card.
+    def show_uml(self, card: SceneCard) -> CommandResult:
+        source = source_of(card)
+        if source is None:
+            return self._refuse("Only Python files and folders have classes to show")
+        classes = self.classes_in(self.folder)
+        found = classes.of(source)
+        if not found:
+            return self._refuse(f"“{card.label}” has no classes" if source not in classes.broken else f"“{card.label}” cannot be read as Python right now")
+        if len(found) > MOST_CLASSES:
+            return self._refuse(f"“{card.label}” has {len(found)} classes; a diagram can show {MOST_CLASSES}. Choose a file or a smaller folder.")
+        with self.scene.seen_as("canvas"):
+            x, y, w, _h = self.scene.bounds(card.placement_id)
+            cards = diagram_of(source, f"Classes of {card.label}", found, 0.0, 0.0)
+            wide, high = (max(one.x + one.w for one in cards), max(one.y + one.h for one in cards))
+            # The frame of the group needs some room around the cards.
+            x, y = self.scene.free_spot(x + w + 60.0, y, wide + 2 * GROUP_PAD, high + GROUP_TITLE_H + 2 * GROUP_PAD)
+        for one in cards:
+            one.x, one.y = one.x + x + GROUP_PAD, one.y + y + GROUP_TITLE_H + GROUP_PAD
+        return self.run(add_things_command(cards))
+
+    # Open the code of a class alone.
+    def open_class(self, card: SceneCard) -> PieceFile | None:
+        self.message = ""
+        info = info_of(card, self.classes_in(self.folder))
+        try:
+            if info is None:
+                raise NotText(f"“{card.label}” is {GONE}")
+            whole = open_text(self.folder / info.file)
+            found = pieces_of(whole.path, whole.text)
+            # The place of a class is where its name stands; decorators may be above it.
+            piece = next((one for one in found.all() if one.kind == "class" and one.name == info.name.rpartition(".")[2] and one.line <= info.line <= one.line + found.text_of(one).count("\n")), None)
+            if piece is None:
+                raise NotText(f"“{card.label}” is {GONE}")
+            file = read_piece(self.folder, card.placement_id, 0, SomePlace(info.file, mark_of(found, piece)))
+        except NotText as reason:
+            self.message = str(reason)
+            return None
+        file.draft = read_draft(self.folder, file.draft_path)
+        return file
 
     # Say whether anything here is tied to other canvases or could show on them.
     def _has_joins(self) -> bool:
@@ -413,6 +487,8 @@ class CanvasSession:
             return self._change_file(command)
         there = {card.placement_id for card in self.scene.cards} if self.own_view is not None else set()
         result = self._after(self._step(lambda: self.dispatcher.dispatch(command)))
+        if result.ok and command.name == "show_classes" and follow_code(self.scene, self.classes_in(self.folder)):
+            self._changed_by_arrivals()
         if result.ok and self.own_view is not None:
             fits = self.scene.in_view()
             if fits is not None and any(card.placement_id not in there | fits for card in self.scene.cards):
@@ -462,7 +538,14 @@ class CanvasSession:
 
     # Take back the last step.
     def undo(self) -> CommandResult:
-        return self._after_replay(self._step(self.dispatcher.undo))
+        diagrams = {card.placement_id: card.members for card in self.scene.cards if diagram_in(card) is not None}
+        result = self._step(self.dispatcher.undo)
+        # When the making of a diagram is taken back, the cards that came later by themselves go too.
+        index = self.scene.index()
+        late = {name for group, members in diagrams.items() if group not in index for name in members if name in index and class_id(index[name]) is not None}
+        if late:
+            self.scene.cards[:] = [card for card in self.scene.cards if card.placement_id not in late]
+        return self._after_replay(result)
 
     # Bring back the last undone step.
     def redo(self) -> CommandResult:
@@ -472,6 +555,9 @@ class CanvasSession:
     def _after_replay(self, result: CommandResult) -> CommandResult:
         if result.ok:
             self._take_over_folder()
+            # So may a class be, whose code has changed since.
+            if has_classes(self.scene):
+                follow_code(self.scene, self.classes_in(self.folder))
         return self._after(result, files_may_differ=True)
 
     # Note that something changed, or why it did not.
@@ -480,7 +566,7 @@ class CanvasSession:
             self._changed_at = self.clock()
             self.message = ""
             self._catch_up()
-            if self._above or self.scene.far or self.scene.inherited:
+            if self._above or self.scene.far or self.scene.inherited or has_classes(self.scene):
                 self._show_inherited()
             else:
                 dress(self.scene, self.kinds)
@@ -557,7 +643,7 @@ class CanvasSession:
             return any(news)
         started = time.perf_counter()
         # Each part must run, so no shortcut between them.
-        news += [self._watch_folder(), self._watch_others(), self._watch_above(), self._watch_views(), self._read_facts(), self.gathered.news()]
+        news += [self._watch_folder(), self._watch_others(), self._watch_above(), self._watch_views(), self._read_facts(), self.gathered.news(), self._watch_classes()]
         self._next_look = self.clock() + max(WATCH_EVERY, WATCH_REST * (time.perf_counter() - started))
         return any(news)
 
@@ -1109,7 +1195,7 @@ class CanvasSession:
         # What keeps arriving must not put off saving again and again.
         if self._changed_at is None:
             self._changed_at = self.clock()
-        if self._above:
+        if self._above or has_classes(self.scene):
             self._show_inherited()
         else:
             dress(self.scene, self.kinds)
@@ -1415,7 +1501,7 @@ class CanvasSession:
             places = places_of(card) if card is not None else []
             if file.number < len(places):
                 places[file.number] = place
-            if not self.run(write_text_command(file.card, file.path.name, step, pieces=records_of(places))).ok:
+            if not self.run(write_text_command(file.card, file.path.name, step, **({PIECES: records_of(places)} if places else {}))).ok:
                 return "failed"
         self.drop_draft(editor)
         fresh = read_piece(self.folder, file.card, file.number, place)
@@ -2034,7 +2120,7 @@ class CanvasSession:
             scene = build_folder_scene(folder, CanvasFile(folder).load().scene)
             refresh_links(folder, scene)
             # This canvas may hold relations about that folder which are not saved yet.
-            scene.inherited = inherited_relations(folder, scene, statements_above(folder, {self.folder: self.scene}))
+            scene.inherited = inherited_relations(folder, scene, statements_above(folder, {self.folder: self.scene})) + self._code_relations(folder, scene)
             dress(scene, kinds_around(folder))
             self._looks[folder] = scene
         return self._looks[folder]

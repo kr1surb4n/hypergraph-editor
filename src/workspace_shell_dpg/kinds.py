@@ -11,6 +11,7 @@ from pathlib import Path
 from hypergraph_library import Kind, Library
 from hypergraph_library.library import folders_above
 from hypergraph_library.model import Damaged, word_key
+from workspace_shell_dpg.class_cards import LOOKS, OF_CODE
 from workspace_shell_dpg.across import changing
 from workspace_shell_dpg.flow import is_pipe_word
 from workspace_shell_dpg.names import relation_size
@@ -52,7 +53,8 @@ def kinds_around(folder: Path) -> dict[str, Kind]:
 def dress(scene: Scene, kinds: dict[str, Kind]) -> None:
     for card in scene.everything():
         if card.ends is not None:
-            card.arrow = kinds.get(word_key(card.label))
+            # An arrow that the code asks for looks as UML wants it, whatever its word is.
+            card.arrow = LOOKS[card.extra[OF_CODE]] if OF_CODE in card.extra else kinds.get(word_key(card.label))
             # A filter that comes with the kind stands on the arrow too, and needs room.
             card.w, card.h = relation_size(relation_text(card))
 

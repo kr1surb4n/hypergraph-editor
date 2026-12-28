@@ -33,6 +33,16 @@ def records_of(places: list[Place]) -> list[dict[str, Any]]:
 
 # Let a card follow files that are elsewhere now. "moved" gives the new path of a file, or None.
 def follow_files(card: Any, moved: Callable[[str], str | None]) -> None:
+    extra = getattr(card, "extra", {})
+    # A card of a class and a diagram follow in the same way.
+    kept, diagram = extra.get("class"), extra.get("classes")
+    if isinstance(kept, dict) and moved(str(kept.get("file"))) is not None:
+        card.extra = {**card.extra, "class": {**kept, "file": moved(str(kept["file"]))}}
+    if isinstance(diagram, dict) and isinstance(diagram.get("known"), list):
+        known = [f"{moved(file) or file}:{name}" for file, _sign, name in (str(one).rpartition(":") for one in diagram["known"])]
+        source = str(diagram.get("source"))
+        if known != diagram["known"] or moved(source) is not None:
+            card.extra = {**card.extra, "classes": {**diagram, "source": moved(source) or source, "known": known}}
     places = places_of(card)
     now = [replace(place, file=moved(place.file) or place.file) for place in places]
     if now != places:

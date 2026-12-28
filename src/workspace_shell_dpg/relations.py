@@ -7,6 +7,7 @@ from pathlib import Path
 
 from hypergraph_library import Address, Statement
 from hypergraph_library.library import folders_above
+from workspace_shell_dpg.class_cards import OF_CODE
 from workspace_shell_dpg.flow import is_pipe, is_pipe_word, pipe_words
 from workspace_shell_dpg.names import WORD_H, WORD_PAD, WORD_SIZE, relation_size, short_name, shown_words
 from workspace_shell_dpg.persistence import CanvasFile
@@ -45,7 +46,8 @@ def relation_text(card: SceneCard) -> str:
     # What will run must be seen, also when it comes with the kind.
     if is_pipe(card) and not is_pipe_word(card.label):
         words = shown_words(f"{words} {pipe_words(card)}")
-    return words if card.written_in is None else f"{words} · from {Path(card.written_in).name or card.written_in}"
+    # An arrow that the code asks for needs no origin: it lies between the classes that say it.
+    return words if card.written_in is None or OF_CODE in card.extra else f"{words} · from {Path(card.written_in).name or card.written_in}"
 
 
 # Find where a card really lives. A link counts as its original.

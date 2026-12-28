@@ -17,7 +17,7 @@ from workspace_shell_dpg.saved_views import FORMS, KINDS, LETTERS, THINGS, Saved
 NAMES, RELATIONS = "view_names", "view_relations"
 WIDTH, HEIGHT = 730, 390
 # How the kinds are called when there are many of them.
-_MANY = {"file": "files", "folder": "folders", "note": "notes", "command": "commands", "pieces": "pieces of files", "group": "groups", "portal": "portals", "link": "canvas links", "relation": "relations"}
+_MANY = {"file": "files", "folder": "folders", "note": "notes", "command": "commands", "pieces": "pieces of files", "class": "classes", "group": "groups", "portal": "portals", "link": "canvas links", "relation": "relations"}
 
 
 # Ask what a view shows. An old one is changed where it is kept; a new one is kept everywhere unless the tick is taken away.
