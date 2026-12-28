@@ -39,7 +39,7 @@ from workspace_shell_dpg.saved_views import ViewStep, view_problem
 from workspace_shell_dpg.sending import arrived_id, changes_in, common_way, is_fixed, put_contents, remember
 from workspace_shell_dpg.two_files import FOLDED_H, FOLDED_W
 from workspace_shell_dpg.sharing import make_groups_sound, merge_members
-from workspace_shell_dpg.text_files import TextStep
+from workspace_shell_dpg.text_files import FilesStep, TextStep
 from workspace_shell_dpg.values import filled, name_problem
 from workspace_shell_dpg.sources import (
     FILE_ID_PREFIX,
@@ -136,7 +136,7 @@ def _pour(source: SceneCard, target: SceneCard) -> None:
 
 
 # What a step can change outside this canvas.
-Edit = SourceEdit | FileStep | FolderStep | TextStep | EdgeStep | KindStep | ViewStep
+Edit = SourceEdit | FileStep | FolderStep | TextStep | FilesStep | EdgeStep | KindStep | ViewStep
 
 
 @dataclass
@@ -286,7 +286,7 @@ class SceneState:
         return CommandResult(ok=True)
 
     # Take a file change back (0) or make it again (1). Give back the reason when it was not done.
-    def _replay_file(self, step: FileStep | FolderStep | TextStep, side: int) -> str | None:
+    def _replay_file(self, step: FileStep | FolderStep | TextStep | FilesStep, side: int) -> str | None:
         locked = step.locked(self.scene.unlocked) if side else []
         if locked:
             return f"“{', '.join(locked)}” is locked again. Unlock it first."
@@ -308,7 +308,7 @@ class SceneState:
         return None
 
     # An unlocked card stays unlocked under its other name.
-    def _pass_lock_on(self, step: FileStep | FolderStep | TextStep, side: int) -> None:
+    def _pass_lock_on(self, step: FileStep | FolderStep | TextStep | FilesStep, side: int) -> None:
         if isinstance(step, FolderStep):
             # What moved into a new folder is locked again, there and when it comes back.
             self.scene.unlocked -= {card for card, _source in step.moves}
@@ -1184,7 +1184,7 @@ class SceneState:
         return card, path
 
     # Change the file last, after the cards: when it fails, the dispatcher puts the cards back.
-    def _do_file_step(self, step: FileStep | FolderStep | TextStep) -> CommandResult:
+    def _do_file_step(self, step: FileStep | FolderStep | TextStep | FilesStep) -> CommandResult:
         if step.target is not None and os.path.lexists(step.target):
             return refuse(f"There is already something called “{step.target.name}”. Nothing was changed.")
         try:
@@ -1200,7 +1200,7 @@ class SceneState:
     # Save the new text of a file. Its card stays as it is.
     def _write_text(self, payload: dict) -> CommandResult:
         step, card = payload.get("step"), self._target(payload)
-        if not isinstance(step, TextStep):
+        if not isinstance(step, (TextStep, FilesStep)):
             return refuse("There is no text to write")
         if card is not None and card.proxy is not None:
             return refuse("This file lives in another folder. Go to the source to change it.")

@@ -8,6 +8,9 @@ from typing import Protocol
 
 from hypergraph_library.arranging import Arranged, CannotArrange
 from hypergraph_library.pieces import NoPieces
+from hypergraph_library.choosing import content
+from hypergraph_library.pieces import language_of
+from hypergraph_library.shared_names import Name, names_in
 from workspace_shell_dpg.code_colours import lexer_for
 from workspace_shell_dpg.colouring import Colouring
 from workspace_shell_dpg.drawing import BRIGHT, INDENT, WARN, Box, Color, Words
@@ -258,6 +261,33 @@ class TextEditor:
             return ["no colours for this kind of file", step]
         return [self._lexer.name, step, *([self.colours.problem] if self.colours.problem else [])]
 
+    # Go to a line, counted from 1, or to the row that stands there.
+    def go_to_line(self, line: int) -> None:
+        if self.list is not None:
+            self.list.follow()
+            rows = [row for row in self.list.rows if row.piece.line <= line]
+            if rows:
+                self.list.choose_at(rows[-1].piece.start)
+            return
+        self.buffer.go((min(line, len(self.buffer.lines)) - 1, 0))
+        self.view.show_cursor()
+
+    # List the names under the cursor that other files may share, or those of the chosen row without what is in it.
+    def names_here(self) -> list[Name]:
+        text, language = self.buffer.text(), language_of(self.file.path) or ""
+        if self.list is None:
+            line, column = self.buffer.cursor
+            place = sum(len(one) + 1 for one in self.buffer.lines[:line]) + column
+            return names_in(text, language, place, place)
+        self.list.follow()
+        row = self.list.current
+        if row is None:
+            return []
+        piece = row.piece
+        # The place where the inside begins is not part of the row any more.
+        ends = [piece.end, *(first - 1 for first, _last in [piece.spans.get("inside", (piece.end + 1, 0))]), *(one.start - 1 for one in content(piece))]
+        return names_in(text, language, piece.start, max(piece.start, min(ends)))
+
     # Say what stands in the line below the text.
     def status(self) -> str:
         if self.list is not None:
@@ -383,6 +413,8 @@ class TextEditor:
             self.search_next(-1 if shift else 1)
         elif control and name == "s":
             return "save"
+        elif name in ("f2", "f12"):
+            return "rename_name" if name == "f2" else "where_name"
         elif control and name == "f":
             self.open_search()
         elif control and name == "z":

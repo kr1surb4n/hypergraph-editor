@@ -10,6 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 
 from hypergraph_library.languages import SUFFIXES
+from hypergraph_library.patches import Edit
 from hypergraph_library.texts import Change, change_between, decode_all, digest
 from workspace_shell_dpg.persistence import SIDECAR_DIR
 from workspace_shell_dpg.views import MOST_BYTES, decode_start
@@ -137,6 +138,38 @@ class TextStep(Change):
     # Say the change in a few words.
     def words(self) -> str:
         return f"edited {str(self.source)!r}"
+
+
+@dataclass
+class FilesStep:
+    # One change in several text files at once: all of them or none.
+    edit: Edit
+    about: str
+    # It belongs to no card.
+    card: str = ""
+    card_after: str | None = None
+    target: Path | None = None
+
+    # Editing text needs no unlocking.
+    def locked(self, _unlocked: set[str]) -> list[str]:
+        return []
+
+    # Follow files that were renamed outside. Only those directly in the folder of a canvas get other names there.
+    def renamed(self, names: dict[str, str]) -> FilesStep:
+        changes = tuple(replace(one, source=one.source.with_name(names[f"fs:{one.source.name}"].rpartition(":")[2])) if f"fs:{one.source.name}" in names else one for one in self.edit.changes)
+        return replace(self, edit=replace(self.edit, changes=changes))
+
+    # Say the change in a few words.
+    def words(self) -> str:
+        return f"{self.about} in {', '.join(repr(str(one.source)) for one in self.edit.changes)}"
+
+    # Write all changes.
+    def do(self) -> None:
+        self.edit.do()
+
+    # Take all changes back.
+    def undo(self) -> None:
+        self.edit.undo()
 
 
 # Work out the step from one content to another.

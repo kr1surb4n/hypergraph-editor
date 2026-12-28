@@ -11,11 +11,13 @@ from typing import Any
 from hypergraph_library.arranging import CannotArrange
 from hypergraph_library.gathered import Place, Seen, find_place, put_back
 from hypergraph_library.marks import mark_of
-from hypergraph_library.pieces import pieces_of
+from hypergraph_library.pieces import Piece, Pieces, pieces_of
 from workspace_shell_dpg.text_files import NotText, TextFile, TextStep, digest, open_text, text_step
 
 # The kind and the look of such a card, and under which name it keeps its pieces.
 PIECES = "pieces"
+# No more than so many pieces are added at once.
+MOST_BELONGING = 12
 
 
 # List the places a card shows. Damaged ones are left out.
@@ -48,6 +50,17 @@ def renamed_path(path: str, names: dict[str, str]) -> str | None:
 def name_of(place: Place) -> str:
     name = " ".join((place.mark.name or place.mark.words or place.mark.kind).split())
     return name if len(name) <= 40 else name[:39] + "…"
+
+
+# Find the piece that is worth showing for a name at a place: a rule, an element, or the function around it.
+def belonging_piece(found: Pieces, place: int) -> Piece | None:
+    piece = found.at(place)
+    if piece is None:
+        return None
+    around = [piece, *piece.around()]
+    wanted = ("function", "class") if any(one.kind == "function" for one in around) else ("rule", "at-rule", "element")
+    # In a script outside of any function the whole statement counts.
+    return next((one for one in around if one.kind in wanted), around[-1])
 
 
 # Share the lines of a card among its pieces: each gets what it needs, or the same as the others.

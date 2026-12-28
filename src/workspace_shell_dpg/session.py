@@ -18,7 +18,9 @@ from workspace_core.representations import set_representation_command
 from hypergraph_library import Kind
 from hypergraph_library.gathered import Gathered
 from hypergraph_library.gathered import Place as SomePlace
-from hypergraph_library.model import word_key
+from hypergraph_library.marks import mark_of
+from hypergraph_library.model import NotPossible, word_key
+from hypergraph_library.shared_names import Name, SharedNames, Use, names_in
 from workspace_shell_dpg.across import End, begin_waiting, end_waiting, read_waiting, tell
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.canvas_state import ShellCanvasData
@@ -34,7 +36,7 @@ from workspace_shell_dpg.meters import Value, values_in
 from workspace_shell_dpg.monitors import Monitor
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
 from workspace_shell_dpg.persistence import CanvasFile, canvas_from, document_of, read_canvas
-from workspace_shell_dpg.piece_cards import PIECES, PieceFile, name_of, piece_step, places_of, records_of
+from workspace_shell_dpg.piece_cards import MOST_BELONGING, PIECES, PieceFile, belonging_piece, name_of, piece_step, places_of, records_of
 from workspace_shell_dpg.piece_cards import open_piece as read_piece
 from workspace_shell_dpg.relations import (
     COMMON_WORDS,
@@ -58,7 +60,7 @@ from workspace_shell_dpg.sending import is_fixed, lines_out, look, note_changes
 from workspace_shell_dpg.serving import BROWSABLE, PageServer
 from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, refresh_links, source_folder, text_to_copy
-from workspace_shell_dpg.text_files import NotText, TextFile, digest, looks_like_text, may_list, open_text, read_draft, remove_draft, text_step, write_draft
+from workspace_shell_dpg.text_files import FilesStep, NotText, TextFile, digest, looks_like_text, may_list, open_text, read_draft, remove_draft, text_step, write_draft
 from workspace_shell_dpg.values import filled, values_around
 from workspace_shell_dpg.shelf import Shelf
 from workspace_shell_dpg.watch import FolderLook, Stamp, canvas_stamp, look_at_folder, stamp
@@ -175,6 +177,8 @@ class CanvasSession:
         self.generation += 1
         self._looks: dict[Path, Scene] = {}
         self.gathered.forget()
+        # The names that the pages, styles and scripts here share. They are read when somebody asks.
+        self.names = SharedNames(folder)
         self.piece_areas.clear()
         if self.pages is not None and self.pages.folder != folder:
             self._end_pages()
@@ -1322,6 +1326,38 @@ class CanvasSession:
         seen = self.gathered.look(self.folder, places[number])
         return number, name_of(seen.place), len(places), [(line, words, place.as_record()) for line, words, place in seen.choices]
 
+    # Add the pieces of other files that share a name with a piece: rules and scripts of an element, or the elements of a rule.
+    def add_what_belongs(self, card: SceneCard, number: int) -> CommandResult:
+        seen = self.gathered.look(self.folder, places_of(card)[number])
+        if seen.piece is None:
+            return self._refuse(seen.problem)
+        own = self.folder / seen.place.file
+        names = names_in(seen.found.text, seen.found.language, seen.piece.start, seen.piece.end)
+        found: list[SomePlace] = []
+        for name in names:
+            for use in self.names.find(self.names.known_as(own, name)) if name.kind != "file" else ():
+                pieces = self.names.pieces(use.path) if use.sure and use.path != own else None
+                piece = belonging_piece(pieces, use.start) if pieces is not None else None
+                if piece is not None:
+                    found.append(SomePlace(os.path.relpath(use.path, self.folder), mark_of(pieces, piece)))
+        new = list(dict.fromkeys(found))[:MOST_BELONGING]
+        if not new:
+            return self._refuse("No other file shares a class, an id or a variable with it")
+        return self.add_pieces(card.placement_id, new)
+
+    # Give a name another word in the chosen places of all files, in one step. Say whether it worked.
+    def rename_everywhere(self, name: Name, new: str, uses: list[Use]) -> bool:
+        try:
+            edit = self.names.rename(name, new, uses)
+        except NotPossible as reason:
+            return self._refuse(str(reason)).ok
+        places, files = len(uses), len(edit.changes)
+        if not self.run(write_text_command("", "", FilesStep(edit, f"renamed {name.shown} to {new!r}"))).ok:
+            return False
+        if not self.message.startswith("Not saved"):
+            self.message = f"Renamed {places} place{'s' if places != 1 else ''} in {files} file{'s' if files != 1 else ''}. Ctrl+Z on the canvas takes it back."
+        return True
+
     # Read one piece of a card for editing. Say why when it does not work.
     def open_piece(self, card: SceneCard, number: int) -> PieceFile | None:
         places = places_of(card)
@@ -1348,6 +1384,18 @@ class CanvasSession:
         own = self.scene.find_card(f"{FILE_ID_PREFIX}{seen.place.file}")
         file.card, file.draft = (own or card).placement_id, read_draft(self.folder, file.draft_path)
         return file, seen.piece.start if seen.piece is not None else None
+
+    # Read a file for editing that may have no card here. Say why when it does not work.
+    def open_path(self, path: Path) -> TextFile | None:
+        self.message = ""
+        try:
+            file = open_text(path)
+        except NotText as reason:
+            self.message = str(reason)
+            return None
+        own = self.scene.find_card(f"{FILE_ID_PREFIX}{os.path.relpath(path, self.folder)}")
+        file.card, file.draft = own.placement_id if own is not None else "", read_draft(self.folder, file.draft_path)
+        return file
 
     # Put the edited words of a piece into its file. Everything else in the file stays, also what changed meanwhile.
     def _save_piece(self, editor: TextEditor, sure: bool, as_utf8: bool) -> str:

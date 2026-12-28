@@ -25,6 +25,8 @@ from workspace_shell_dpg.sources import READ_ONLY, READ_WRITE, may_edit_source
 # The size of a new card with pieces of files, and how many such cards are offered in a list.
 PIECES_W, PIECES_H = 380.0, 220.0
 MOST_CARDS = 6
+# For so many names of one row there are entries.
+MOST_NAMES = 5
 
 
 # Default size of a freshly created note, large enough for the placeholder text.
@@ -1085,13 +1087,24 @@ def build_context_menu(
     return MenuModel(target_id=placement_id, sections=tuple(sections))
 
 
+# Build the entries for names that files share. The keys mean the first name.
+def _name_section(names: list[Any], do: Callable[[str, str], MenuItem]) -> tuple[MenuSection, ...]:
+    items = []
+    for number, name in enumerate(names[:MOST_NAMES]):
+        items.append(do(f"where:{number}", f"Where is {name.shown}?" + "   F12" * (number == 0)))
+        if name.kind != "file":
+            items.append(do(f"rename:{number}", f"Rename {name.shown} everywhere…" + "   F2" * (number == 0)))
+    return (MenuSection("names", "Names", tuple(items)),) if items else ()
+
+
 # Build the menu of a text that is being edited.
-def build_text_menu(chosen: bool, writable: bool, code: bool = False) -> MenuModel:
+def build_text_menu(chosen: bool, writable: bool, code: bool = False, names: list[Any] | None = None) -> MenuModel:
     # Build one entry that the editor does.
     def do(name: str, label: str, enabled: bool = True) -> MenuItem:
         return _entry(name, label, lambda: _request(name), enabled=enabled)
 
     return MenuModel(sections=(
+        *_name_section(names or [], do),
         MenuSection("text", "Text", (
             do("cut", "Cut   Ctrl X", chosen and writable),
             do("copy", "Copy   Ctrl C", chosen),
@@ -1105,7 +1118,7 @@ def build_text_menu(chosen: bool, writable: bool, code: bool = False) -> MenuMod
 
 # Build the menu of a text that is seen as a nested list.
 # "cards" are the cards of the canvas that can take the chosen rows, as (id, name); None means that none can.
-def build_list_menu(chosen: bool, writable: bool = True, cards: list[tuple[str, str]] | None = None) -> MenuModel:
+def build_list_menu(chosen: bool, writable: bool = True, cards: list[tuple[str, str]] | None = None, names: list[Any] | None = None) -> MenuModel:
     # Build one entry that the editor does.
     def do(name: str, label: str, enabled: bool = True) -> MenuItem:
         return _entry(name, label, lambda: _request(name), enabled=enabled)
@@ -1113,6 +1126,7 @@ def build_list_menu(chosen: bool, writable: bool = True, cards: list[tuple[str, 
     onto = tuple(do(f"onto:{name}", f"Add to “{label}”", chosen) for name, label in (cards or [])[:MOST_CARDS])
     canvas = (MenuSection("canvas", "Canvas", (do("on_canvas", "Show on the canvas", chosen), *onto)),) if cards is not None else ()
     return MenuModel(sections=(
+        *_name_section(names or [], do),
         *canvas,
         MenuSection("change", "Change", (
             do("change_row", "Change   Enter", chosen and writable),
@@ -1145,6 +1159,7 @@ def build_writing_menu(chosen: bool) -> MenuModel:
         return _entry(name, label, lambda: _request(name), enabled=enabled)
 
     return MenuModel(sections=(
+        *_name_section(names or [], do),
         MenuSection("text", "Text", (
             do("cut", "Cut   Ctrl X", chosen),
             do("copy", "Copy   Ctrl C", chosen),
@@ -1180,6 +1195,7 @@ def _piece_items(card: Any, placement_id: str, piece: tuple[int, str, int, list[
     ]
     items.append(_entry("edit_piece", f"Edit “{name}”", lambda: _request("edit_piece", placement_id=placement_id, number=number), enabled=not choices))
     items.append(_entry("piece_in_file", "Show it in its file", lambda: _request("piece_in_file", placement_id=placement_id, number=number)))
+    items.append(_entry("add_belonging", "Add what belongs to it", lambda: _request("add_belonging", placement_id=placement_id, number=number), enabled=not choices))
     if count > 1:
         items.append(_entry("drop_piece", f"Take “{name}” off this card", lambda: set_pieces_command(placement_id, [*records[:number], *records[number + 1 :]])))
     return items

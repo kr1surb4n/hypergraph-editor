@@ -14,6 +14,7 @@ from workspace_core.commands import Command
 from workspace_core.representations import ActionDescriptor
 from hypergraph_library.gathered import Place
 from hypergraph_library.marks import mark_of
+from hypergraph_library.shared_names import Name, Use
 from hypergraph_library import Kind
 from hypergraph_library.model import word_key
 from workspace_shell_dpg.across import End
@@ -64,6 +65,7 @@ from workspace_shell_dpg.persistence import load_shell_canvas
 from workspace_shell_dpg.flow import is_pipe_word
 from workspace_shell_dpg.kinds import describe
 from workspace_shell_dpg.kind_dialog_dpg import ask_kind
+from workspace_shell_dpg.rename_dialog_dpg import ask_new_name
 from workspace_shell_dpg.relations import short_name
 from workspace_shell_dpg.saved_views import SavedView, views_around
 from workspace_shell_dpg.saved_views import describe as describe_view
@@ -72,7 +74,7 @@ from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.scene_state import ARRIVED_REASON
 from workspace_shell_dpg.sources import READ_ONLY_REASON, may_edit_source
 from workspace_shell_dpg.text_editor import TextEditor
-from workspace_shell_dpg.text_files import TextFile, may_list
+from workspace_shell_dpg.text_files import TextFile, looks_like_text, may_list
 from workspace_shell_dpg.text_view import NORMAL_SIZE
 from workspace_shell_dpg.typing_dpg import HiddenField, WindowClipboard, key_name
 from workspace_shell_dpg.values import NotValues, read_values, write_values
@@ -385,6 +387,68 @@ class ShellWindow:
         if result.ok and editor.buffer.changed:
             editor.message += ", and shows what is saved"
 
+    # Follow or rename a name of the text. A key means the only name there is, or asks which one.
+    def about_name(self, what: str) -> None:
+        editor, (verb, _sign, number) = self.editor, what.partition(":")
+        names = editor.names_here()
+        where = verb.startswith("where")
+        if not names:
+            editor.message = "No class, id, variable or link to a file here"
+        elif number or len(names) == 1:
+            name = names[int(number or 0)]
+            (self.show_uses if where else self.ask_rename)(self.session.names.known_as(editor.file.path, name))
+        else:
+            chosen = lambda place: self.act(lambda: self.about_name(f"{'where' if where else 'rename'}:{place}"))
+            self.dialogs.show_list("Which name?", [name.shown for name in names], chosen)
+
+    # List all places of a name. A click goes there.
+    def show_uses(self, name: Name) -> None:
+        session, uses = self.session, self.session.names.find(name)
+        path = session.folder / name.words
+        # What a link leads to comes before the other links.
+        places = [(path, 1)] if name.kind == "file" and looks_like_text(path) else []
+        entries = [f"{name.words} · the file itself"] if places else []
+        places += [(one.path, one.line) for one in uses]
+        entries += [f"{os.path.relpath(one.path, session.folder)} · line {one.line} · {one.words}" + ("" if one.sure else "   (only a word in a text)") for one in uses]
+        if not places:
+            self.editor.message = f"{name.shown or name.words} is in no saved file of this folder"
+            return
+        self.dialogs.show_list(f"Where is {name.shown}?", entries, lambda number: self.act(lambda: self.go_to_line(*places[number])))
+
+    # Go to a line of a file in the editor.
+    def go_to_line(self, path: Path, line: int) -> None:
+        editor = self.editor
+        if isinstance(editor.file, PieceFile) or editor.file.path != path:
+            if editor.buffer.changed:
+                editor.message = "Save first, then follow the name"
+                return
+            file = self.session.open_path(path)
+            if file is None:
+                editor.message, self.session.message = self.session.message, ""
+                return
+            self.close_text()
+            self._show_text(file, None)
+        self.editor.settle(*self.canvas_size())
+        self.editor.go_to_line(line)
+
+    # Ask for a new name for all places. What is not saved would get lost, so it is saved first.
+    def ask_rename(self, name: Name) -> None:
+        editor, session = self.editor, self.session
+        if editor.buffer.changed:
+            editor.message = "Save first, then rename"
+            return
+        if name.kind == "file":
+            editor.message = "A file gets another name with “Rename file…” on its card"
+            return
+
+        # Rename, and say in the editor what happened.
+        def accept(new: str, uses: list[Use]) -> None:
+            session.rename_everywhere(name, new, uses)
+            session.follow_text(editor)
+            editor.message, session.message = session.message, ""
+
+        ask_new_name(self.dialogs, name, session.names.find(name), session.folder, lambda new: session.names.about_new(name, new), lambda *answer: self.act(lambda: accept(*answer)))
+
     # Show a text that was opened. None means that it could not be read.
     def _show_text(self, file: TextFile | None, as_list: bool | None) -> None:
         if file is None:
@@ -479,6 +543,9 @@ class ShellWindow:
         if self.note is not None and what in NOTE_BUTTONS.values() and what not in ("undo", "redo"):
             self.note.do(what)
             return
+        if what in ("where_name", "rename_name") or what.startswith(("where:", "rename:")):
+            self.about_name(what)
+            return
         if what == "on_canvas" or what.startswith("onto:"):
             self.rows_on_canvas(what.removeprefix("onto:") if what != "on_canvas" else None)
             return
@@ -552,10 +619,10 @@ class ShellWindow:
             elif row is not None:
                 editor.list.current = row
             cards = None if isinstance(editor.file, PieceFile) else [(card.placement_id, card.label) for card in self.session.piece_cards()]
-            self.dialogs.show_menu(build_list_menu(bool(editor.list.chosen), editor.file.writable, cards), lambda action: self.act(lambda: self.do_in_text(action.id)))
+            self.dialogs.show_menu(build_list_menu(bool(editor.list.chosen), editor.file.writable, cards, editor.names_here()), lambda action: self.act(lambda: self.do_in_text(action.id)))
         elif button == dpg.mvMouseButton_Right:
             chosen = editor.buffer.selection() is not None
-            menu = build_writing_menu(chosen) if self.note is not None else build_text_menu(chosen, editor.file.writable, editor.code)
+            menu = build_writing_menu(chosen) if self.note is not None else build_text_menu(chosen, editor.file.writable, editor.code, editor.names_here())
             self.dialogs.show_menu(menu, lambda action: self.act(lambda: self.do_in_text(action.id)))
 
     # Do what belongs to one frame while a text is edited.
@@ -662,6 +729,7 @@ class ShellWindow:
             "edit_text": lambda: self.edit_text(card, as_list=False),
             "edit_piece": lambda: self.edit_piece(card, command.payload["number"]),
             "piece_in_file": lambda: self.show_in_file(card, command.payload["number"]),
+            "add_belonging": lambda: self.session.add_what_belongs(card, command.payload["number"]),
             "open_browser": lambda: self.session.open_in_browser(card),
             "open_list": lambda: self.edit_text(card, as_list=True),
             "edit_portal_target": lambda: self.ask_target(card),
