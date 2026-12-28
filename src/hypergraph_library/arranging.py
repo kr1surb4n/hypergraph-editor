@@ -1,19 +1,21 @@
-# Changes the pieces of HTML, YAML and JSON files: other words, new pieces, taking out, moving.
+# Changes the pieces of files: other words, new pieces, taking out, moving.
+# HTML, YAML and JSON are done here; where a row of code may stand is known in "blocks".
 # Everything here gives a new text. Whoever asked decides what happens with it.
 
 from __future__ import annotations
 
+import ast
 import json
 import re
+import warnings
 from collections.abc import Collection
 from dataclasses import dataclass, replace
+from pathlib import Path
 
-from hypergraph_library.choosing import VALUES, content, indent_of, moved_in, rest_of, words_of
+from hypergraph_library.blocks import CODE, NoPlace, check_holds, code_patch, comments_above, language_in, language_of_row, remark_of, typed_code, typed_head
+from hypergraph_library.choosing import VALUES, content, indent_of, marked_words_of, moved_in, rest_of, unmarked, with_marks
 from hypergraph_library.languages import VOID
 from hypergraph_library.pieces import Piece, Pieces, pieces_of
-
-# What stands in a page itself, and not in its styles and scripts.
-_OF_PAGES = ("element", "text", "comment", "doctype", "attribute")
 
 # A tag at the beginning of some words: its name, its attributes, and what follows.
 _TAG = re.compile(r"""<([A-Za-z][\w:.-]*)((?:"[^"]*"|'[^']*'|[^"'>])*)>(.*)$""", re.DOTALL)
@@ -49,20 +51,6 @@ def _name(found: Pieces, piece: Piece) -> str:
     return found.text[first:last] if piece.kind == "element" else piece.name
 
 
-# Say whether a piece of a page belongs to its styles or scripts.
-def _foreign(found: Pieces, piece: Piece) -> bool:
-    outer = piece.parent
-    if found.language != "html":
-        return False
-    return piece.kind not in _OF_PAGES or (outer is not None and (outer.kind != "element" or _name(found, outer).lower() in ("style", "script")))
-
-
-# Refuse what is written in another language than the file.
-def _no_foreign(found: Pieces, piece: Piece) -> None:
-    if _foreign(found, piece):
-        raise CannotArrange("Rows of CSS and JavaScript cannot be changed in the list yet. The button Text leads to the words.")
-
-
 # Give the sign with which a value begins that holds others in brackets, or nothing.
 def _bracket(found: Pieces, outer: Piece | None) -> tuple[str, int]:
     if outer is not None:
@@ -73,15 +61,18 @@ def _bracket(found: Pieces, outer: Piece | None) -> tuple[str, int]:
     return (sign, place) if sign in ("{", "[") and (outer is not None or found.language == "json") else ("", place)
 
 
-# Say what a piece can hold: "pair", "item", "any", or "either" when nothing decides it yet. No piece means the file.
+# Say what a piece can hold: "pair", "item", "any", "code", or "either" when nothing decides it yet. No piece means the file.
 def holds(found: Pieces, outer: Piece | None) -> str:
+    if language_in(found, outer) in CODE:
+        try:
+            check_holds(found, outer)
+        except NoPlace as reason:
+            raise CannotArrange(str(reason)) from None
+        return "code"
     if found.language == "html":
         if outer is None:
             return "any"
-        _no_foreign(found, outer)
         name = _name(found, outer)
-        if name.lower() in ("style", "script"):
-            raise CannotArrange("CSS and JavaScript cannot be changed in the list yet. The button Text leads to the words.")
         if outer.kind != "element" or name.lower() in VOID or "inside" not in outer.spans:
             raise CannotArrange(f"“{outer.name}” holds nothing")
         return "any"
@@ -154,6 +145,9 @@ def typed(found: Pieces, outer: Piece | None, words: str) -> Unit:
     kind, words = holds(found, outer), words.strip()
     if not words:
         raise CannotArrange("Nothing was typed")
+    if kind == "code":
+        branch, whole = typed_code(found, outer, words)
+        return Unit("branch" if branch else _kind_of(found, outer, whole), whole)
     if kind == "any":
         return Unit("any", _closed(words))
     if found.language == "json":
@@ -168,6 +162,21 @@ def typed(found: Pieces, outer: Piece | None, words: str) -> Unit:
     return Unit("pair", words if re.search(r":(\s|$)", words) else f"{words}:")
 
 
+# The names of files whose words are read as these languages.
+_NAMES = {"python": "a.py", "javascript": "a.js", "css": "a.css"}
+
+
+# Say what kind of row some words of code are. In a class or a rule they may mean something else than alone.
+def _kind_of(found: Pieces, outer: Piece | None, words: str) -> str:
+    language = language_in(found, outer)
+    alone = pieces_of(Path(_NAMES[language]), words)
+    if language == "css" and re.match(r"[\w-]+\s*:[^{]*$", words):
+        return "declaration"
+    if outer is not None and outer.kind == "class" and words.endswith("}"):
+        return "function"
+    return next((one.kind for one in alone.roots if one.kind != "comment"), "comment")
+
+
 # Read copied words, so that they fit into a piece or into the file.
 def pasted(found: Pieces, outer: Piece | None, words: str) -> list[Unit]:
     kind = holds(found, outer)
@@ -178,6 +187,13 @@ def pasted(found: Pieces, outer: Piece | None, words: str) -> list[Unit]:
         raise CannotArrange("Nothing was copied")
     if kind == "any":
         return [Unit("any", words)]
+    if kind == "code":
+        read = pieces_of(Path(_NAMES[language_in(found, outer)]), words)
+        kind = _kind_of(found, outer, words)
+        # Rows of a class or a rule may look broken when they stand alone; the whole file is checked later.
+        if read.broken and kind not in ("declaration", "function") and not re.match(r"(return|break|continue|elif|else|except|finally|case|yield)\b", words):
+            raise CannotArrange("What was copied does not fit here")
+        return [Unit(kind, with_marks(read))]
     # Copied rows of JSON have no brackets around them, but a copied value may have.
     for text in ("{" + words + "}", "[" + words + "]") if found.language == "json" else (words,):
         read = pieces_of(found.path, text)
@@ -197,13 +213,10 @@ def pasted(found: Pieces, outer: Piece | None, words: str) -> list[Unit]:
 # ---- pieces as units ----
 
 
-# Find the comment that stands behind a piece in the same line.
-def _remark(found: Pieces, piece: Piece) -> Piece | None:
-    beside = piece.parent.children if piece.parent is not None else found.roots
-    behind = next((one for one in beside if one.start >= piece.end), None)
-    if found.language == "html" or behind is None or behind.kind != "comment" or "\n" in found.text[piece.end : behind.start]:
-        return None
-    return behind
+# List everything that goes along with a row: the comments right above it, itself, and the one behind it.
+def together(found: Pieces, piece: Piece) -> list[Piece]:
+    remark = remark_of(found, piece)
+    return [*comments_above(found, piece), piece, *([remark] if remark is not None else [])]
 
 
 # List the chosen pieces that lie in no other chosen one.
@@ -212,9 +225,9 @@ def _tops(found: Pieces, chosen: Collection[Piece]) -> list[Piece]:
     return [one for one in found.all() if id(one) in known and not any(id(outer) in known for outer in one.around())]
 
 
-# Add the remarks of chosen rows, because they speak about them.
+# Add the comments of chosen rows, because they speak about them.
 def _with_remarks(found: Pieces, chosen: Collection[Piece]) -> set[Piece]:
-    return {*chosen, *(remark for one in _tops(found, chosen) if (remark := _remark(found, one)) is not None)}
+    return {*chosen, *(one for top in _tops(found, chosen) for one in together(found, top))}
 
 
 # Copy the chosen pieces one by one, each with its remark.
@@ -224,10 +237,10 @@ def _units(found: Pieces, chosen: set[Piece]) -> list[Unit]:
         if top in told:
             continue
         inside = {one for one in chosen if one is top or top in one.around()}
-        remark = _remark(found, top)
+        remark = remark_of(found, top)
         remark = remark if remark in chosen else None
         told.add(remark)
-        units.append(Unit(top.kind, words_of(found, inside).rstrip("\n"), found.text_of(remark) if remark is not None else ""))
+        units.append(Unit(top.kind, unmarked(marked_words_of(found, inside)).rstrip("\n"), found.text_of(remark) if remark is not None else ""))
     return units
 
 
@@ -267,6 +280,30 @@ def _lost_references(found: Pieces) -> list[str]:
     return lost
 
 
+# Ask Python itself whether it can still read a file that it could read before.
+def _still_python(old: str, new: str) -> None:
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        try:
+            ast.parse(old)
+        except (SyntaxError, ValueError, RecursionError):
+            return
+        try:
+            ast.parse(new)
+        except SyntaxError as reason:
+            raise CannotArrange(f"Python could not read that any more: {reason.msg}, line {reason.lineno}") from None
+        except RecursionError:
+            return
+
+
+# Say by what a row is known before and after a change: its kind and its first line.
+def _known_by(found: Pieces, piece: Piece | None) -> tuple[str, str] | None:
+    if piece is None:
+        return None
+    first, last = piece.spans.get("head", (0, 0))
+    return piece.kind, found.text[first:last].strip() or piece.name
+
+
 # Take the new text apart and say no when it is worse than the old one, or when the piece is not where it should be.
 def _checked(old: Pieces, new: Arranged, kind: str = "", outer: Piece | None = None) -> Arranged:
     found = pieces_of(old.path, new.text)
@@ -286,13 +323,14 @@ def _checked(old: Pieces, new: Arranged, kind: str = "", outer: Piece | None = N
                 json.loads(new.text)
             except ValueError as reason:
                 raise CannotArrange(f"That would break the file: {reason}") from None
+    if old.language == "python":
+        _still_python(old.text, new.text)
     if kind:
         piece = next((one for one in found.all() if one.start >= new.start and one.kind != "attribute"), None)
         if piece is None or piece.start != new.start or (kind != "any" and piece.kind != kind):
             raise CannotArrange("That would mean something else than this row")
         # Some elements end by themselves when another one begins.
-        around = [piece.parent.kind, piece.parent.name] if piece.parent is not None else None
-        if around != ([outer.kind, outer.name] if outer is not None else None):
+        if _known_by(found, piece.parent) != _known_by(old, outer):
             raise CannotArrange("That does not fit there: it would land in another row")
     return new
 
@@ -310,7 +348,12 @@ def _is_leaf(found: Pieces, piece: Piece) -> bool:
 
 # Give the words of a row as they are typed: only its own part when it holds other rows.
 def own_words(found: Pieces, piece: Piece) -> str:
-    _no_foreign(found, piece)
+    if language_of_row(found, piece) in CODE:
+        first, last = piece.spans.get("head", (piece.start, piece.end))
+        words = found.text[first:last].rstrip()
+        if "\n" in words:
+            raise CannotArrange("This row has several lines. The button Text leads to them.")
+        return words if "head" in piece.spans else words.rstrip("; ")
     if piece.kind == "element":
         end = piece.spans.get("inside", (piece.end, piece.end))[0]
         inside = content(piece)
@@ -337,6 +380,8 @@ def change(found: Pieces, piece: Piece, words: str) -> Arranged:
     if not words:
         raise CannotArrange("Nothing was typed. The key Delete takes a row out.")
     start, end, kind = piece.start, piece.end, piece.kind
+    if language_of_row(found, piece) in CODE:
+        return _changed_code(found, piece, words)
     if piece.kind == "element":
         words, kind = _new_element(found, piece, words), "any"
     elif found.language == "html":
@@ -348,6 +393,30 @@ def change(found: Pieces, piece: Piece, words: str) -> Arranged:
     elif piece.kind in VALUES:
         words = typed(found, piece.parent, words).words
     return _checked(found, Arranged(found.text[:start] + words + found.text[end:], start, start + len(words)), kind, piece.parent)
+
+
+# Give a row of code other words. A block keeps what is in it.
+def _changed_code(found: Pieces, piece: Piece, words: str) -> Arranged:
+    language, text = language_of_row(found, piece), found.text
+    if "head" in piece.spans:
+        first, last = piece.spans["head"]
+        room = text[first:last][len(text[first:last].rstrip()) :]
+        words = typed_head(language, words) + room
+        end = piece.end + len(words) - (last - first)
+        new = Arranged(text[:first] + words + text[last:], piece.start, end)
+    else:
+        unit = typed(found, piece.parent, words)
+        words = moved_in(unit.words, "", indent_of(found, piece))
+        # The sign at the end stays as it was.
+        ended = text[piece.start : piece.end].endswith(";")
+        if language != "python" and "\n" not in words:
+            words = words.rstrip(";") + ";" * ended
+        new = Arranged(text[: piece.start] + words + text[piece.end :], piece.start, piece.start + len(words))
+    checked = _checked(found, new, "any", piece.parent)
+    now = next(one for one in pieces_of(found.path, checked.text).all() if one.start == checked.start and one.kind != "attribute")
+    if (now.kind == "branch") != (piece.kind == "branch") or (language == "css" and now.kind != piece.kind and piece.kind != "comment"):
+        raise CannotArrange("That would mean something else than this row")
+    return checked
 
 
 # Write an element with another tag around what is in it.
@@ -385,20 +454,41 @@ def _step(found: Pieces) -> str:
     return "  "
 
 
+# Say how far a block of code is moved in here. Without an example the habit of the language counts.
+def _code_step(found: Pieces, outer: Piece | None) -> str:
+    known = _step(found)
+    return "    " if language_in(found, outer) == "python" and not any("\n" in found.text[one.parent.start : one.start] for one in found.all() if one.parent is not None) else known
+
+
+# Put other words into a text. The marks of long strings become line breaks again.
+def _patched(text: str, patches: list[tuple[int, int, str]]) -> str:
+    whole, done = "", 0
+    for at, end, new in patches:
+        whole += text[done:at] + new
+        done = end
+    return unmarked(whole + text[done:])
+
+
 # Put units into a piece, or into the file, before the one with this number. A big number means the end.
 def inserted(found: Pieces, units: list[Unit], outer: Piece | None, index: int) -> Arranged:
     patches, new = _insertion(found, units, outer, index)
-    return _checked(found, new, units[0].kind, outer)
+    return _checked(found, new, "any" if holds(found, outer) == "code" else units[0].kind, outer)
 
 
 # Say what has to be put where, and give the text with it.
 def _insertion(found: Pieces, units: list[Unit], outer: Piece | None, index: int) -> tuple[list[tuple[int, int, str]], Arranged]:
     text, kind = found.text, holds(found, outer)
+    if kind == "code":
+        try:
+            patches, start, end = code_patch(found, units[0].words, units[0].kind, outer, index, _code_step(found, outer))
+        except NoPlace as reason:
+            raise CannotArrange(str(reason)) from None
+        return patches, Arranged(_patched(text, patches), start, end)
     units = [_fitting(found, outer, kind, unit) for unit in units]
     beside = content(outer) if outer is not None else found.roots
     index = min(index, len(beside))
     # A remark stays behind the piece it speaks about.
-    while 0 < index < len(beside) and _remark(found, beside[index - 1]) is beside[index]:
+    while 0 < index < len(beside) and remark_of(found, beside[index - 1]) is beside[index]:
         index += 1
     commas = _in_brackets(found, outer)
     block = found.language == "yaml" and not commas
@@ -456,22 +546,18 @@ def _insertion(found: Pieces, units: list[Unit], outer: Piece | None, index: int
         place, lead = begin, between if lines else ""
         patches.append((begin, end, lead + body + ("\n" + (indent_of(found, outer) if outer is not None else "") if lines else "")))
     start = place + sum(len(new) for at, _end, new in patches[:-1]) + len(lead)
-    whole, done = "", 0
-    for at, end, new in patches:
-        whole += text[done:at] + new
-        done = end
-    return patches, Arranged(whole + text[done:], start, start + len(body))
+    return patches, Arranged(_patched(text, patches), start, start + len(body))
 
 
 # ---- taking out and moving ----
 
 
-# Refuse to tear styles and scripts apart.
+# Refuse to take the tag around styles and scripts away and leave them in the page.
 def _no_torn(found: Pieces, chosen: Collection[Piece]) -> None:
     known = {id(one) for one in chosen}
-    for one in found.all():
-        if (id(one) in known) != (one.parent is not None and id(one.parent) in known):
-            _no_foreign(found, one)
+    for one in found.all() if found.language == "html" else ():
+        if one.parent is not None and id(one.parent) in known and id(one) not in known and language_in(found, one.parent) != language_of_row(found, one.parent):
+            raise CannotArrange("CSS and JavaScript cannot stay without the row around them")
 
 
 # Take pieces out. What is in them and not chosen itself moves out.
@@ -488,8 +574,19 @@ def moved(found: Pieces, chosen: Collection[Piece], outer: Piece | None, index: 
         raise CannotArrange("Nothing is chosen")
     if outer is not None and (outer in chosen or any(one in chosen for one in outer.around())):
         raise CannotArrange("A row cannot move into itself")
-    holds(found, outer)
-    units = [Unit("any", words_of(found, chosen))] if found.language == "html" else _units(found, chosen)
+    kind, language = holds(found, outer), language_in(found, outer)
+    first_ones = [one for one in _tops(found, chosen) if one.kind != "comment"] or _tops(found, chosen)
+    if any(language_of_row(found, one) != language for one in first_ones):
+        raise CannotArrange("Rows of one language do not fit into another one")
+    if kind == "code":
+        kinds = {one.kind for one in first_ones}
+        if "branch" in kinds and len(kinds) > 1:
+            raise CannotArrange("A branch cannot move together with other rows")
+        # A definition among them decides about the empty lines.
+        named = next((one for one in ("function", "class", "rule", "at-rule") if one in kinds), first_ones[0].kind)
+        units = [Unit(named, marked_words_of(found, chosen).rstrip("\n"))]
+    else:
+        units = [Unit("any", marked_words_of(found, chosen))] if language == "html" else _units(found, chosen)
     # The new ones are put in first, while all places are still known. Then the old ones go.
     patches, new = _insertion(found, units, outer, index)
     both = pieces_of(found.path, new.text)
@@ -514,5 +611,5 @@ def moved(found: Pieces, chosen: Collection[Piece], outer: Piece | None, index: 
         # Count the pieces that stay before it.
         number = sum(1 for one in both.all() if one.start < new.start and one not in old and one.kind != "attribute")
         start = next((one.start for count, one in enumerate(one for one in pieces_of(found.path, text).all() if one.kind != "attribute") if count == number), new.start)
-    kind = _fitting(found, outer, holds(found, outer), units[0]).kind
+    kind = "any" if kind == "code" else _fitting(found, outer, kind, units[0]).kind
     return _checked(found, Arranged(text, start, start + new.end - new.start), kind, outer)

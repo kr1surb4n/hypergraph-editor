@@ -12,7 +12,7 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from hypergraph_library.languages import RULES, SUFFIXES, Found, short
+from hypergraph_library.languages import RULES, SUFFIXES, Found, block_places, short
 from hypergraph_library.patches import Patch
 from hypergraph_library.texts import decode_all, digest
 
@@ -68,6 +68,8 @@ class Pieces:
     mark: bytes = b""
     # The content that was read.
     known: str = ""
+    # Where words stand that go over several lines and must keep their spaces.
+    fixed: list[tuple[int, int]] = field(default_factory=list)
 
     # List all pieces in the order of the file, each before those in it.
     def all(self) -> Iterator[Piece]:
@@ -145,16 +147,22 @@ def pieces_of(path: Path, text: str) -> Pieces:
         return Pieces(path, text, language, roots, [])
     # What no file can hold is replaced letter by letter, so that places stay right.
     data = text.encode("utf-8", errors="replace")
-    roots, broken = _parse(language, data, 0)
+    fixed: list[tuple[int, int]] = []
+    roots, broken = _parse(language, data, 0, fixed)
+    # Words that only describe are moved with their block; all others in several lines keep their spaces.
+    described = {place for one in _flat(roots) if one.kind == "text" and language != "html" for place in one.spans.get("value", ())}
+    fixed = [(first, last) for first, last in fixed if not any(first < place < last for place in described)] if described and fixed else fixed
+    if fixed and not data.isascii():
+        fixed = [(len(data[:first].decode("utf-8")), len(data[:last].decode("utf-8"))) for first, last in fixed]
     _in_letters(data, roots)
     if language == "yaml":
         _comments_out(text, roots)
     _count_lines(text, roots)
-    return Pieces(path, text, language, roots, sorted(set(broken))[:MOST_BROKEN])
+    return Pieces(path, text, language, roots, sorted(set(broken))[:MOST_BROKEN], fixed=fixed)
 
 
 # Find the pieces in some bytes that begin at a place of the file. Give them, and the broken lines.
-def _parse(language: str, data: bytes, base: int, first_line: int = 1) -> tuple[list[Piece], list[int]]:
+def _parse(language: str, data: bytes, base: int, fixed: list[tuple[int, int]], first_line: int = 1) -> tuple[list[Piece], list[int]]:
     tree_sitter, rule = importlib.import_module("tree_sitter") if _grammar(language) else None, RULES[language]
     root = tree_sitter.Parser(_grammar(language)).parse(data).root_node
     roots: list[Piece] = []
@@ -168,7 +176,11 @@ def _parse(language: str, data: bytes, base: int, first_line: int = 1) -> tuple[
             broken.append(first_line + node.start_point[0])
         found = rule(node, around)
         behind = outer
+        if node.type in ("string", "template_string") and node.start_point[0] != node.end_point[0]:
+            fixed.append((base + node.start_byte, base + node.end_byte))
         if found is not None:
+            if language in ("python", "javascript", "css"):
+                found.spans.update(block_places(node, found))
             piece = _piece(found, node if found.only is None else found.only, data, base)
             # Something that is only missing has no place.
             if piece.end > piece.start:
@@ -177,7 +189,7 @@ def _parse(language: str, data: bytes, base: int, first_line: int = 1) -> tuple[
                 outer = piece
             if found.embedded is not None:
                 words, other = found.embedded
-                inner, more = _parse(other, words.text, base + words.start_byte, first_line + words.start_point[0])
+                inner, more = _parse(other, words.text, base + words.start_byte, fixed, first_line + words.start_point[0])
                 broken += more
                 for one in inner:
                     one.parent = outer
@@ -196,7 +208,11 @@ def _parse(language: str, data: bytes, base: int, first_line: int = 1) -> tuple[
 
 # Make a piece from what was found. Empty room at its end does not belong to it.
 def _piece(found: Found, node: Any, data: bytes, base: int) -> Piece:
-    start, end = node.start_byte, node.end_byte
+    start, end = node.start_byte, found.end or node.end_byte
+    if found.end is not None:
+        # Only a sign is added, so there is no room at the end.
+        spans = {name: (base + first, base + last) for name, (first, last) in found.spans.items()}
+        return Piece(found.kind, found.name, base + start, base + end, spans=spans)
     words = data[start:end]
     end -= len(words) - len(words.rstrip())
     start += len(words) - len(words.lstrip()) if end > start else 0

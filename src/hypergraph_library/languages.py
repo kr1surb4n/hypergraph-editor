@@ -28,6 +28,31 @@ class Found:
     embedded: tuple[Any, str] | None = None
     # The part of the node that is the piece, when the rest only stands behind it.
     only: Any = None
+    # Where the piece ends, when a sign behind the node belongs to it.
+    end: int | None = None
+
+
+# The nodes that hold the rows of a block.
+_BLOCKS = {"block", "statement_block", "class_body", "switch_body", "keyframe_block_list"}
+
+
+# Say where the first line of a block of code stands, and where its inside, both counted in bytes. No block has none.
+def block_places(node: Any, found: Found) -> dict[str, tuple[int, int]]:
+    inner = found.inside if found.inside is not None else node
+    value = inner.child_by_field_name("value") if inner.type == "variable_declarator" else None
+    if inner.type in ("lexical_declaration", "variable_declaration"):
+        parts = [child for child in inner.children if child.type == "variable_declarator"]
+        value = parts[0].child_by_field_name("value") if len(parts) == 1 else None
+    holder = value if value is not None and value.type in _JS_VALUES else inner
+    block = next((child for child in holder.children if child.type in _BLOCKS), None)
+    colon = next((child for child in holder.children if child.type == ":"), None)
+    if block is not None and block.child_count and block.children[0].type == "{":
+        closed = block.children[-1].type == "}"
+        return {"head": (node.start_byte, block.start_byte), "inside": (block.start_byte + 1, block.end_byte - closed)}
+    if colon is not None and (block is not None or inner.type.startswith("switch_")):
+        end = block.end_byte if block is not None else node.end_byte
+        return {"head": (inner.start_byte, colon.start_byte), "inside": (colon.end_byte, end)}
+    return {}
 
 
 # Bring words into one short line.
@@ -174,7 +199,9 @@ def _javascript(node: Any, around: str) -> Found | None:
     if kind in _JS_FUNCTIONS or kind == "class_declaration":
         return _named(node, "class" if kind == "class_declaration" else "function", "name")
     if kind == "field_definition":
-        return _named(node, "variable", "property", "value")
+        found, behind = _named(node, "variable", "property", "value"), node.next_sibling
+        found.end = behind.end_byte if behind is not None and behind.type == ";" else None
+        return found
     if kind in ("lexical_declaration", "variable_declaration"):
         # In the head of a loop it is no statement of its own.
         if around.startswith("for_"):
@@ -185,6 +212,10 @@ def _javascript(node: Any, around: str) -> Found | None:
         found, value = _named(parts[0], "variable", "name", "value"), parts[0].child_by_field_name("value")
         found.kind = "function" if value is not None and value.type in _JS_VALUES else "variable"
         return found
+    if kind == "else_clause" and _child(node, "if_statement") is not None:
+        # "else if" is one branch, and its own "else" lies in it.
+        inner = _child(node, "if_statement")
+        return Found("branch", f"else {_head(inner, 'statement_block', 'else_clause')}", inside=inner)
     if kind in _JS_BRANCHES:
         return Found("branch", _head(node, "statement_block", "if_statement", *((":",) if kind.startswith("switch") else ())) or "else")
     if kind.endswith("_statement") and kind != "empty_statement":

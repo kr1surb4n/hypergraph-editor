@@ -179,11 +179,6 @@ def test_refused_moves():
         with pytest.raises(CannotArrange) as reason:
             move(name, text, [words], outer, 0)
         assert str(reason.value)
-    page = "<style>\n  p { top: 0 }\n</style>\n<p>x</p>"
-    found = parts("a.html", page)
-    for act in (lambda: own_words(found, piece(found, "p {")), lambda: typed(found, piece(found, "<style"), "x"), lambda: without(found, {piece(found, "top")})):
-        with pytest.raises(CannotArrange, match="CSS"):
-            act()
 
 
 # What stands between rows and is none itself does not vanish with its neighbour.
