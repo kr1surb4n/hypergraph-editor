@@ -9,6 +9,7 @@ import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path
 
+from hypergraph_library.languages import SUFFIXES
 from hypergraph_library.texts import Change, change_between, decode_all, digest
 from workspace_shell_dpg.persistence import SIDECAR_DIR
 from workspace_shell_dpg.views import MOST_BYTES, decode_start
@@ -20,9 +21,19 @@ MOST_EDITED = 5_000_000
 # The folder beside the saved canvas where unsaved texts wait.
 DRAFTS = "drafts"
 
+# The languages that open as a nested list, and what is said about all others.
+LISTED = {"html", "yaml", "json"}
+NO_LIST = "So far only HTML, YAML and JSON files open as a list"
+
+
 class NotText(Exception):
     # Says why a file cannot be edited as text.
     pass
+
+
+# Say whether files with this name open as a nested list.
+def may_list(path: Path) -> bool:
+    return SUFFIXES.get(path.suffix.lower()) in LISTED
 
 
 @dataclass

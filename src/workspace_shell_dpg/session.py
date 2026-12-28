@@ -52,7 +52,7 @@ from workspace_shell_dpg.scene_state import SceneState
 from workspace_shell_dpg.sending import is_fixed, lines_out, look, note_changes
 from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, refresh_links, source_folder, text_to_copy
-from workspace_shell_dpg.text_files import NotText, TextFile, digest, looks_like_text, open_text, read_draft, remove_draft, text_step, write_draft
+from workspace_shell_dpg.text_files import NotText, TextFile, digest, looks_like_text, may_list, open_text, read_draft, remove_draft, text_step, write_draft
 from workspace_shell_dpg.values import filled, values_around
 from workspace_shell_dpg.shelf import Shelf
 from workspace_shell_dpg.watch import FolderLook, Stamp, canvas_stamp, look_at_folder, stamp
@@ -1209,6 +1209,10 @@ class CanvasSession:
     # Say whether a card is a text file that can be edited here.
     def can_edit(self, card: SceneCard) -> bool:
         return self._no_editing(card) is None and looks_like_text(self._file_behind(card))
+
+    # Say whether the file of a card can be seen as a nested list.
+    def can_list(self, card: SceneCard) -> bool:
+        return self.can_edit(card) and may_list(self._file_behind(card))
 
     # Read the file of a card for editing, together with what was not saved last time. Say why when it does not work.
     def open_text(self, card: SceneCard) -> TextFile | None:

@@ -28,6 +28,7 @@ from workspace_shell_dpg.menu import (
     build_canvas_menu,
     build_context_menu,
     build_relation_menu,
+    build_list_menu,
     build_text_menu,
     build_writing_menu,
     NOTE_PLACEHOLDER,
@@ -68,6 +69,7 @@ from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.scene_state import ARRIVED_REASON
 from workspace_shell_dpg.sources import READ_ONLY_REASON, may_edit_source
 from workspace_shell_dpg.text_editor import TextEditor
+from workspace_shell_dpg.text_files import may_list
 from workspace_shell_dpg.text_view import NORMAL_SIZE
 from workspace_shell_dpg.typing_dpg import HiddenField, WindowClipboard, key_name
 from workspace_shell_dpg.values import NotValues, read_values, write_values
@@ -132,6 +134,8 @@ class ShellWindow:
         self._text_size = NORMAL_SIZE
         # Which files were switched to code or to plain text by hand.
         self._as_code: dict[Path, bool] = {}
+        # Which files were seen as a nested list last time.
+        self._as_list: set[Path] = set()
         with dpg.window(tag=WINDOW, no_scrollbar=True, no_scroll_with_mouse=True):
             with dpg.group(horizontal=True, tag=CANVAS_BAR):
                 dpg.add_button(label="Open", callback=lambda: self.act(self.ask_folder))
@@ -152,7 +156,7 @@ class ShellWindow:
                 dpg.add_text("|", color=(110, 114, 126))
                 dpg.add_group(horizontal=True, tag=TRAIL)
             with dpg.group(horizontal=True, tag=TEXT_BAR, show=False):
-                for label, name in (("Save", "save"), ("Undo", "undo"), ("Redo", "redo"), ("Find", "find"), ("Code", "code"), ("Close", "close")):
+                for label, name in (("Save", "save"), ("Undo", "undo"), ("Redo", "redo"), ("Find", "find"), ("Code", "code"), ("List", "list"), ("Close", "close")):
                     dpg.add_button(label=label, tag=f"text_{name}", user_data=name, callback=lambda _s, _a, what: self.act(lambda: self.do_in_text(what)))
             with dpg.group(horizontal=True, tag=NOTE_BAR, show=False):
                 for label, name in NOTE_BUTTONS.items():
@@ -342,14 +346,16 @@ class ShellWindow:
 
     # ---- editing a text ----
 
-    # Show the text of a file in place of the canvas.
-    def edit_text(self, card: SceneCard) -> None:
+    # Show the text of a file in place of the canvas. When nobody says whether as a list, it looks like last time.
+    def edit_text(self, card: SceneCard, as_list: bool | None = None) -> None:
         file = self.session.open_text(card)
         if file is None:
             return
         self.pointer.cancel()
         self.editor = TextEditor(file, WindowClipboard(), self._text_size, self._as_code.get(file.path))
-        self._name_code_button()
+        if as_list or (as_list is None and file.path in self._as_list):
+            self.editor.show_list()
+        self._remember_look()
         dpg.hide_item(CANVAS_BAR)
         dpg.show_item(TEXT_BAR)
         self.field.start()
@@ -358,11 +364,24 @@ class ShellWindow:
     def switch_code(self) -> None:
         self.editor.set_code(not self.editor.code)
         self._as_code[self.editor.file.path] = self.editor.code
-        self._name_code_button()
+        self._remember_look()
 
-    # The button says what it leads to.
-    def _name_code_button(self) -> None:
+    # Show the text as a nested list, or as words again.
+    def switch_list(self) -> None:
+        if self.editor.list is not None:
+            self.editor.show_text()
+        else:
+            self.editor.show_list()
+        self._remember_look()
+
+    # Remember how the file is seen. The buttons say what they lead to, and hide when they mean nothing.
+    def _remember_look(self) -> None:
+        path, as_list = self.editor.file.path, self.editor.list is not None
+        (self._as_list.add if as_list else self._as_list.discard)(path)
         dpg.set_item_label("text_code", "Plain" if self.editor.code else "Code")
+        dpg.set_item_label("text_list", "Text" if as_list else "List")
+        dpg.configure_item("text_code", show=not as_list)
+        dpg.configure_item("text_list", show=may_list(path))
 
     # Go back to the canvas. Unsaved words need a decision first.
     def close_text(self, throw_away: bool = False) -> None:
@@ -424,10 +443,14 @@ class ShellWindow:
             "redo": lambda: editor.step(redo=True),
             "find": editor.open_search,
             "code": self.switch_code,
+            "list": self.switch_list,
             "cut": editor.cut,
             "copy": editor.copy,
             "paste": editor.paste,
-            "all": editor.buffer.select_all,
+            "all": editor.select_all,
+            "only_this": lambda: editor.list.only_this(),
+            "fold_all": lambda: editor.list.fold_all(True),
+            "unfold_all": lambda: editor.list.fold_all(False),
         }[what]()
 
     # A key was pressed in the text. Letters come through the hidden field instead.
@@ -460,7 +483,19 @@ class ShellWindow:
         editor.type(self.field.take())
         if button == dpg.mvMouseButton_Left:
             shift = dpg.is_key_down(dpg.mvKey_LShift) or dpg.is_key_down(dpg.mvKey_RShift)
-            editor.press(*self._in_editor(), shift=shift)
+            control = dpg.is_key_down(dpg.mvKey_LControl) or dpg.is_key_down(dpg.mvKey_RControl)
+            if self.note is not None:
+                editor.press(*self._in_editor(), shift=shift)
+            else:
+                editor.press(*self._in_editor(), shift=shift, control=control)
+        elif button == dpg.mvMouseButton_Right and self.note is None and editor.list is not None:
+            # The menu is about the row under the pointer.
+            row = editor.list.row_at(self._in_editor()[1])
+            if row is not None and row.number not in editor.list.chosen:
+                editor.list.choose(row)
+            elif row is not None:
+                editor.list.current = row
+            self.dialogs.show_menu(build_list_menu(bool(editor.list.chosen)), lambda action: self.act(lambda: self.do_in_text(action.id)))
         elif button == dpg.mvMouseButton_Right:
             chosen = editor.buffer.selection() is not None
             menu = build_writing_menu(chosen) if self.note is not None else build_text_menu(chosen, editor.file.writable, editor.code)
@@ -548,6 +583,7 @@ class ShellWindow:
                 scripted=session.is_script(request.card),
                 part=session.part_of(request.card),
                 editable=session.can_edit(request.card),
+                listable=session.can_list(request.card),
                 gone=session.gone_things(request.card) if request.card.members is not None else None,
                 waiting=session.waiting_name(),
                 views=bool(session.views),
@@ -561,7 +597,8 @@ class ShellWindow:
         requests = {
             "inspect": lambda: self.inspect(card),
             "edit_note": lambda: self.edit_note(card),
-            "edit_text": lambda: self.edit_text(card),
+            "edit_text": lambda: self.edit_text(card, as_list=False),
+            "open_list": lambda: self.edit_text(card, as_list=True),
             "edit_portal_target": lambda: self.ask_target(card),
             "rename": lambda: self.ask_name(card),
             "ask_canvas_link": lambda: self.ask_canvas_link((command.payload["x"], command.payload["y"])),
@@ -1264,7 +1301,7 @@ class ShellWindow:
             self.needs_drawing = False
             self.session.settle(*self.canvas_size())
             if self.editor is not None and self.note is None:
-                self.editor.view.settle(*self.canvas_size())
+                self.editor.settle(*self.canvas_size())
                 shapes = self.editor.draw()
             else:
                 shapes = draw_canvas(self.session, *self.canvas_size())

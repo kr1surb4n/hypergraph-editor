@@ -960,6 +960,7 @@ def build_context_menu(
     gone: list[str] | None = None,
     part: tuple[int, int, str] | None = None,
     editable: bool = False,
+    listable: bool = False,
     waiting: str | None = None,
     views: bool = False,
     fixed: bool | None = None,
@@ -986,6 +987,8 @@ def build_context_menu(
         action_items.extend(_representation_action_items(current_spec, target))
     if placement_id is not None and editable:
         action_items.append(_entry("edit_text", "Edit text", lambda: _request("edit_text", placement_id=placement_id)))
+    if placement_id is not None and listable:
+        action_items.append(_entry("open_list", "Open as nested list", lambda: _request("open_list", placement_id=placement_id)))
     # A file with several pages, sheets or tables can be turned.
     if placement_id is not None and part is not None and part[1] > 1:
         now, count, word = part
@@ -1086,6 +1089,23 @@ def build_text_menu(chosen: bool, writable: bool, code: bool = False) -> MenuMod
         )),
         MenuSection("look", "Look", (replace(do("code", "Colours and line numbers"), checked=code),)),
         MenuSection("file", "File", (do("find", "Find…   Ctrl F"), do("save", "Save   Ctrl S", writable), do("close", "Close   Esc"))),
+    ))
+
+
+# Build the menu of a text that is seen as a nested list.
+def build_list_menu(chosen: bool) -> MenuModel:
+    # Build one entry that the editor does.
+    def do(name: str, label: str, enabled: bool = True) -> MenuItem:
+        return _entry(name, label, lambda: _request(name), enabled=enabled)
+
+    return MenuModel(sections=(
+        MenuSection("rows", "Rows", (
+            do("copy", "Copy   Ctrl C", chosen),
+            do("only_this", "Only this row, without what is in it", chosen),
+            do("all", "Choose all   Ctrl A"),
+        )),
+        MenuSection("look", "Look", (do("unfold_all", "Unfold everything"), do("fold_all", "Fold everything"), do("list", "Show as text"))),
+        MenuSection("file", "File", (do("find", "Find…   Ctrl F"), do("close", "Close   Esc"))),
     ))
 
 
