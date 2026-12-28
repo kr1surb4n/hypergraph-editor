@@ -52,6 +52,16 @@ class Whole:
         edges = {name: Joined(one["label"], one["kind"], tuple(one["ends"])) for name, one in record["edges"].items()}
         return cls(things, edges, list(record.get("damaged", [])))
 
+    # Add what the folders below a folder have saved. What this one says about the folder itself counts more than its file.
+    def with_below(self, top: Path) -> Whole:
+        below = whole_of(top)
+        edges = {name: edge for name, edge in below.edges.items() if BETWEEN in name}
+        things = {name: thing for name, thing in below.things.items() if BETWEEN in name}
+        edges, things = edges | self.edges, things | self.things
+        # Only what something joins is looked at.
+        used = {end for edge in edges.values() for end in edge.ends}
+        return Whole({name: thing for name, thing in things.items() if name in used}, edges, self.damaged + below.damaged)
+
     # Say what something is called. A relation can be an end too, and is called by its word.
     def name_of(self, id: str) -> str:
         return self.things[id].name if id in self.things else self.edges[id].label if id in self.edges else _name_from(id)

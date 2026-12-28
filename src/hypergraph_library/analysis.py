@@ -9,6 +9,7 @@ import warnings
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Any
 
 from hypergraph_library.model import GROUP, NotPossible
@@ -197,12 +198,16 @@ def _repeated(whole: Whole, edges: dict[str, list[str]], graph: Any) -> list[Fin
 
 # Read a hypergraph as text and say the findings as text, for a program that does not want to load the libraries itself.
 def run() -> int:
+    asked = json.load(sys.stdin)
+    whole = Whole.from_record(asked["whole"])
+    if asked.get("below"):
+        whole = whole.with_below(Path(asked["below"]))
     try:
-        findings = analyse(Whole.from_record(json.load(sys.stdin)))
+        findings = analyse(whole)
     except NotPossible as reason:
         json.dump({"problem": str(reason)}, sys.stdout)
         return 1
-    json.dump({"findings": [asdict(one) for one in findings]}, sys.stdout)
+    json.dump({"findings": [asdict(one) for one in findings], "damaged": whole.damaged}, sys.stdout)
     return 0
 
 

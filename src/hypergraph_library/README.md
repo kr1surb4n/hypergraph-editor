@@ -53,6 +53,7 @@ In the editor every script finds the command. Elsewhere it is `src/hypergraph_li
 | `choosing.py` | gives the words of only the chosen pieces, with indentation and commas |
 | `blocks.py`, `code_words.py` | where rows of code may stand and what they need; suggestions for them |
 | `arranging.py` | changes, adds, moves and takes out pieces; refuses what would break the file |
+| `space.py` | gives everything in a hypergraph a place in space |
 | `database.py` | keeps a big library in an SQLite file, and reads only what is near |
 | `whole.py` | brings the libraries of a folder and all below it together |
 | `analysis.py` | says what HyperNetX and XGI find out, in sentences |
