@@ -10,7 +10,7 @@ Design: `docs/design/slices/2026-12-28-big-libraries-design.md`.
 
 **Tried after SQLite** (30,000 things and 30,000 relations with 2 to 5 ends, in containers, which are removed again):
 
-- TypeDB (current image; For more information, try '--help'.): things 1.6 s, relations 7.8 s, 20 changes 0.08 s, 20 questions 0.02 s. Relations on relations work. The ends of a relation have no order, so ours would need roles or numbers. It needs a running server.
+- TypeDB (current image, its version was not read): things 1.6 s, relations 7.8 s, 20 changes 0.08 s, 20 questions 0.02 s. Relations on relations work. The ends of a relation have no order, so ours would need roles or numbers. It needs a running server.
 - HyperGraphDB 1.3 (from its own site): things 1.4 s, relations 1.0 s, 20 questions 0.002 s. Relations on relations and the order of the ends work. On Java 17 it starts only with three --add-opens switches. No package for Python was found.
 - SQLite as built in here: things and relations 0.9 s, 20 changes 0.009 s, 20 questions 0.010 s. With 100,000: 3.0 s, 0.009 s, 0.009 s.
 
