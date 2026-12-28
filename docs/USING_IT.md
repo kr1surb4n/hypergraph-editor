@@ -180,6 +180,12 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 
 **Names that files share:** in the text or the list, F12 on a class, an id or a `--variable` shows where it stands; a click goes there. F2 renames it in all files at once: places without a tick stay as they are.
 
+**Classes as UML:** right-click a Python file or a folder, *Show classes as UML*. The diagram follows the code by itself.
+
+- A hollow arrowhead leads to the class that is extended, an open one to a class that an attribute holds.
+- Double-click a class to edit its code alone.
+- Removing a card changes only this view. *Show all classes again* on the group brings it back.
+
 **In the browser:** right-click a page → *Open in browser*. What you save shows there at once. Only this computer can see it, and only while the canvas is open.
 
 ## Scripts

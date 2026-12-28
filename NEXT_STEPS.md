@@ -2,9 +2,9 @@
 
 The road is steps 19 to 50 in `docs/ROADMAP.md`, approved by the user on 2026-12-28.
 
-1. **Step 44:** see Python classes as UML that follows the code.
-2. Step 45: change the code by changing the UML.
-3. Step 46: have documents, tests and fixtures joined to their code.
+1. **Step 45:** change the code by changing the UML.
+2. Step 46: have documents, tests and fixtures joined to their code.
+3. Step 47: analyse your hypergraph with HyperNetX and XGI, in plain words.
 
 Left over from step 34: pipes between canvases, and tags in the graph, the list and the table. From step 36: views that choose what cards say on the canvas, and views written in Python. From step 37: a portal that sends changes back, and new things made through a group.
 

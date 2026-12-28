@@ -16,6 +16,7 @@
 | Editing text files | `test_editing_text.py`, `test_editing_window.py` |
 | Coloured code, line numbers, indenting | `test_code_editing.py`, `test_editing_window.py` |
 | Rich notes, written on the card | `test_rich_notes.py`, `test_writing_notes_window.py` |
+| Python classes as UML that follows the code | `test_python_classes.py`, `test_class_cards.py`, `test_classes_window.py` |
 | Names that files share: following, renaming | `test_shared_names.py`, `test_following_names.py`, `test_names_window.py` |
 | Pieces of any files on a card, the web browser | `test_gathered.py`, `test_piece_cards.py`, `test_serving.py`, `test_pieces_window.py` |
 | Code as blocks | `test_blocks.py`, `test_code_words.py`, `test_nested_list_window.py` |
