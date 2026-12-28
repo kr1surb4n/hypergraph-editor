@@ -109,3 +109,57 @@ The full design is in `/home/kris/00___Castle/70__WorkShops/hypergraph-v2/docs/d
 Sources for today's libraries: [HIF, the shared format](https://arxiv.org/html/2507.11520v1), [HyperNetX](https://ar5iv.labs.arxiv.org/html/2310.11626), [hypergraphx, which also describes XGI](https://www.arxiv.org/pdf/2303.15356).
 
 Do you approve this plan, so that I start changing the app in hypergraph-v2 with step 19 (*Browse*)?
+
+**Third message:** the browser setup was only an example; arrows are Unix pipes with filters; cards and canvases must take the output of the library.
+
+## Summary of the third version
+
+**Say yes and I start with step 19.** The documents and the plan are updated with all five points. The app itself is unchanged.
+
+## Your points
+
+1. **"Four windows with the browser following"** meant four editor windows showing one page's HTML, CSS, JS and text, with the web browser updating itself after each change. I had wrongly made your example a task. Now the plan builds what makes such setups possible, and you arrange them when you need them. A small web page is only my test.
+2. **Arrows are pipes.** This replaces my "functions on relations".
+3. **Deleting a box in a diagram** removes it from that view only. Decided.
+4. **When things run:** when you press *Run*, once or continuously. Nothing starts just because you open a canvas.
+5. **The library plugs into cards and canvases.** Its answers arrive through the same arrows as any script's output.
+
+## Programming by drawing
+
+```
+┌──────────┐    | grep error    ┌──────────┐
+│ log.sh   │ ─────────────────▶ │ sort     │
+└──────────┘                    └──────────┘
+```
+
+- **You are right, no handles are needed.** The arrow's tail is standard output and its tip is standard input.
+- **To draw a pipe,** relate two cards as today and type `|` instead of a word. `| grep error` puts a filter on the arrow. Arrows with ordinary words send nothing.
+- **Several arrows:** each arrow leaving a card gets a full copy. Arrows into one card are mixed line by line.
+- **Notes work too:** at the tail a note sends its words, and at the tip it shows what arrives.
+
+I tried splitting, merging, a filter and an endless source in a small script outside the project. All of them worked.
+
+## Plugging in the library
+
+A group or a canvas can also be at the tip of an arrow. Lines that describe things and relations then become cards and arrows there. You keep your own places and looks, and your changes can be sent back through a second arrow.
+
+Any script can write such lines, so this works before the library exists. The library later uses the same plug.
+
+## The plan
+
+- **A. Comfort (19–22):** *Browse*, sizes of titles and contents, links to canvases, Unix links.
+- **B. Programming by drawing (23–27):** pipes; filters; continuous runs; numbers, bars and lines for system monitors; the plug for groups and canvases.
+- **C. Every file (28–32):** many more file types, a text editor with colours, rich notes.
+- **D. The library begins (33–37):** relations between canvases, your own kinds of arrows, your own saved views, and the library plugged into cards.
+- **E. Software (38–46):** lists in lists, connected views of the same files, UML that changes the code, documents and tests joined to their code.
+- **F. For everybody (47–50):** analysis, databases, the 3D view, and tools for people who build their own applications.
+
+I put pipes before files because scripts, commands and arrows already exist, so little is missing. If you want file editing first, say "files first": B and C can change places.
+
+Steps 14 and 18 took me 10 to 20 minutes each. At that pace, these 32 steps are 5 to 11 hours of my work. Several are bigger, so expect more.
+
+A yes also covers saving with Ctrl+S in the text editor and Enter in lists. Deleting, moving and renaming real files stay locked. Two new libraries are added: tree-sitter, which finds the parts of a file, and Pygments, which colours code.
+
+The full design is in `/home/kris/00___Castle/70__WorkShops/hypergraph-v2/docs/design/2026-12-28-perspectives-of-a-project-design.md`.
+
+Do you approve this plan, so that I start changing the app in hypergraph-v2 with step 19 (*Browse*)?

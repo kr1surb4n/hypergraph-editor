@@ -1,20 +1,17 @@
 # The editor and the hypergraph library: design and plan
 
-*Proposal, second version, 2026-12-28. Waiting for the user's approval. Nothing of it is built. The first version is commit 568f033.*
+*Proposal, third version, 2026-12-28. Waiting for the user's approval. Nothing of it is built. Earlier versions: commits 568f033 and 5c6a488.*
 
 The goals are in `docs/PROJECT.md`, "The two parts of the project". This says how to get there.
 
-## What changed since the first version
+## What changed since the second version
 
-| First version | Now |
+| Second version | Now |
 |---|---|
-| One program | An editor and a library; the library knows nothing of the editor |
-| The canvas loses all its arrows | Arrows you draw stay. Connections the program finds in files stay hidden |
-| 3D replaces the graph on G | The graph on G stays for relations you made; 3D is one more view, for the whole hypergraph |
-| Relations are words | You define your own kinds of relation: look, roles, functions |
-| Fixed perspectives | You make and save your own views |
-| Relations join things on one canvas | They also join things on two canvases |
-| Unix links are skipped | They are shown, followed and made |
+| "Four windows on one web page" was a step | It was only an example. The step builds what makes such arrangements possible; the web page is how it is tested |
+| Functions attached to relations | Pipes: arrows carry text from card to card, and a command on the arrow is a filter |
+| The editor calls the library | Also the other way: the library's output can be plugged into cards and canvases |
+| Deleting a box in a diagram was open | Decided by the user: it vanishes from that view only |
 
 ## Who does what
 
@@ -35,7 +32,7 @@ The editor uses only four doors of the library: **get**, **find**, **change**, *
 | **Piece** | The smallest editable part of a file: an HTML element, a CSS rule, a function, a paragraph. It knows its exact place. |
 | **Hyperedge** | Joins any number of things. A file joins its pieces, a group its members, a relation its ends. |
 | **Card** | How the editor shows one thing. The same thing can have many cards and many looks. |
-| **Kind of relation** | Defined by you: its word, line, colour, arrowhead, the roles of its ends, and the functions attached to it. |
+| **Kind of relation** | Defined by you: its word, line, colour, arrowhead, the roles of its ends, and a filter that can come with it. |
 | **View** | Which things, in which form (canvas, list, nested list, table, diagram, graph), with which looks. Has a name and is saved. |
 | **Patch** | The smallest change of text that does what you asked. One edit can hold patches for several files and is undone as one. |
 
@@ -51,9 +48,49 @@ The editor uses only four doors of the library: **get**, **find**, **change**, *
 
 It is saved once, in the nearest folder that both canvases lie in. Both already read the folders above them, so both find it. Saving it on both sides was rejected, because the copies would drift apart. When the two canvases share no folder you can write in, it is saved in your home folder.
 
-## Functions on relations
+## Pipes: programming by drawing
 
-A function is a script or a command that you attach to a kind of relation. It gets the ends of the relation and can answer with words to show on the arrow, or with changes to make. Changes go through the same checks and undo as yours. Examples: "do the tests pass?" on `tests`, "is the copy older than the original?" on `derived from`.
+The same as `A | filter | B` in a shell, drawn:
+
+```
+┌──────────┐    | grep error    ┌──────────┐
+│ log.sh   │ ─────────────────▶ │ sort     │
+└──────────┘                    └──────────┘
+  standard output                standard input
+```
+
+- **No handles.** The tail of the arrow is standard output, the tip is standard input.
+- **Drawing one:** relate two cards as today (R) and type `|` instead of a word. `| grep error` puts a filter on the arrow. Every other word stays an ordinary relation and sends nothing.
+- **What can be connected:**
+
+| | At the tail | At the tip |
+|---|---|---|
+| Script or command | what it says | what it reads |
+| Note | its words | shows what arrives; its own words stay |
+| Text file | its contents | no: use a command such as `tee file` |
+| Group or canvas | later, see below | what arrives becomes cards |
+
+- **Several arrows:** from one card, each gets a copy of everything. Into one card, the lines are mixed as they come.
+- **Running:** *Run* on any card starts everything connected to it. Once, every so many seconds, or without end when a program does not end (`tail -f`). *Stop* ends all of it.
+- **Nothing starts by itself** when a canvas is opened, also not a continuous one.
+- **Errors** stay on the card that made them and are not sent on.
+- **A slow reader makes the writer wait**, and a writer whose readers are all gone ends, as in Unix.
+- **Circles** are refused, with the names of the cards in them.
+- It stays within one canvas.
+
+**To watch a system**, the output of a card can also be shown as a big number, a bar or a line over time.
+
+## Plugging the library into cards and canvases
+
+The library's four doors are also commands, so everything above works with it too: a card runs the library's `find` or `watch`, and an arrow carries the answer on.
+
+A **group or a canvas** at the tip of an arrow understands lines that describe things and relations, one per line, in the words of HIF (node, edge, incidence):
+
+1. A thing that arrives gets a card. One that changes changes its card. One that goes away is marked, and goes when you say so.
+2. Places, sizes and looks are yours. They are kept by the thing's id when new lines arrive.
+3. What you change on such cards comes out at the other side of the group as lines. Connect that to the library's `change` and the way is closed. Without such an arrow the cards are read-only.
+
+Any script can write these lines, so this is built and tested **before** the library exists. The library is then one more source that fits the same plug.
 
 ## Your own views
 
@@ -77,6 +114,7 @@ Today's libraries are still the start: HyperNetX and XGI are connected for analy
 
 - **Browse:** the question window takes every click, also those meant for the file browser. As a normal window it does not.
 - **Typing:** a hidden text field catches typed letters correctly, `zażółć {x}` included. So the editor can be drawn by this program, which colours and rich text need.
+- **Pipes:** splitting, merging and a filter on the arrow gave the right counts. An endless source ended with its reader. A slow reader held back a fast writer; 12 MB of memory.
 - **Pieces:** tree-sitter gives exact places in HTML, CSS, JavaScript, Python and YAML, also in broken HTML. 650 KB of Python took 0.06 seconds.
 
 Not tried yet: HyperNetX, XGI, any database, 3D.
@@ -90,7 +128,7 @@ Not tried yet: HyperNetX, XGI, any database, 3D.
 5. **Locks.** Editing text needs no unlocking. Deleting, moving and renaming real files stay locked.
 6. **The browser** is your own. The folder is served to this computer only, after you choose *Open in browser*.
 7. **Rich notes** are saved as Markdown.
-8. **UML begins with Python class diagrams.**
+8. **UML begins with Python class diagrams.** Deleting a box takes it out of that view only; *Delete from the project…* is a separate action that lists what it changes and asks (the first half decided by the user, 2026-12-28).
 9. **Old canvases keep opening.** When relations move to the library, the old save file is kept beside the new one.
 10. **New libraries:** tree-sitter and Pygments. HyperNetX and XGI only if you want analysis; the editor runs without them.
 
@@ -98,7 +136,7 @@ Not tried yet: HyperNetX, XGI, any database, 3D.
 
 Every step ends with something that works, with tests, a commit and a work log, and starts with its own short design.
 
-### Stage A: the editor becomes comfortable (first part)
+### Stage A: comfort (editor)
 
 | Step | What you can do after it |
 |---|---|
@@ -107,58 +145,65 @@ Every step ends with something that works, with tests, a commit and a work log, 
 | 21 | click a link to another canvas; open it in a new window with right-click |
 | 22 | see Unix links and where they lead, follow them, make new ones |
 
-### Stage B: the editor works with every file (first part)
+### Stage B: programming by drawing (editor)
 
 | Step | What you can do after it |
 |---|---|
-| 23 | see coloured code, Markdown, CSV, SVG, fonts, archives, and bytes of everything unknown |
-| 24 | see PDF, video pictures, sound, office documents, SQLite tables |
-| 25 | edit text files: cursor, selection, copy, paste, undo, search |
-| 26 | switch to coloured code, with line numbers and indenting |
-| 27 | write rich notes directly on the card |
+| 23 | connect two script or command cards with a pipe and run them together |
+| 24 | put a filter on the arrow; split and merge; use notes as source and as screen |
+| 25 | run a whole flow continuously, see what passes, stop it |
+| 26 | show output as a number, a bar or a line over time: a system monitor on a canvas |
+| 27 | plug a program into a group or canvas, so that its lines become cards and relations |
 
-### Stage C: the library begins, and you define your own world (both parts)
-
-| Step | What you can do after it |
-|---|---|
-| 28 | (inside) relations and groups live in the library; the editor looks and works as before |
-| 29 | relate things on two canvases |
-| 30 | define your own kinds of relation: line, colour, arrowhead, roles |
-| 31 | attach functions to them |
-| 32 | save your own views and open them on other folders |
-
-### Stage D: the hidden hypergraph of software (both parts)
+### Stage C: every file (editor)
 
 | Step | What you can do after it |
 |---|---|
-| 33 | (inside) pieces of files and patches |
-| 34 | open HTML, YAML and JSON as lists in lists; copy only the chosen rows, with indentation |
-| 35 | change, add and move rows; HTML attributes with suggestions |
-| 36 | do the same with Python, JavaScript and CSS, moving blocks as in Scratch |
-| 37 | open HTML, CSS, JS and "only the text" of a page in four windows, with the browser following |
-| 38 | go from a class in HTML to its CSS and JS; rename it everywhere at once |
-| 39 | see Python classes as UML that follows the code |
-| 40 | change the code by changing the UML |
-| 41 | have documents, tests and fixtures joined to their code |
+| 28 | see coloured code, Markdown, CSV, SVG, fonts, archives, and bytes of everything unknown |
+| 29 | see PDF, video pictures, sound, office documents, SQLite tables |
+| 30 | edit text files: cursor, selection, copy, paste, undo, search |
+| 31 | switch to coloured code, with line numbers and indenting |
+| 32 | write rich notes directly on the card |
 
-### Stage E: hypergraphs for everybody (second part)
+### Stage D: the library begins, and you define your own world (both parts)
 
 | Step | What you can do after it |
 |---|---|
-| 42 | analyse your hypergraph with HyperNetX and XGI, in plain words |
-| 43 | keep big hypergraphs in a database, SQLite first |
-| 44 | fly through the whole hypergraph in 3D |
-| 45 | build your own application: a small Python library with examples and a tutorial, and the four doors open to other languages |
+| 33 | (inside) relations and groups live in the library; the editor looks and works as before |
+| 34 | relate things on two canvases |
+| 35 | define your own kinds of arrows: line, colour, arrowhead, roles, and a filter that comes with them |
+| 36 | save your own views and open them on other folders |
+| 37 | plug the library's answers into cards and canvases, and send changes back |
+
+### Stage E: the hidden hypergraph of software (both parts)
+
+| Step | What you can do after it |
+|---|---|
+| 38 | (inside) pieces of files and patches |
+| 39 | open HTML, YAML and JSON as lists in lists; copy only the chosen rows, with indentation |
+| 40 | change, add and move rows; HTML attributes with suggestions |
+| 41 | do the same with Python, JavaScript and CSS, moving blocks as in Scratch |
+| 42 | let any view show any pieces from any files; a change in one shows in all others and in a web browser. Tested with a small web page |
+| 43 | follow connections between files, such as a class in HTML and its CSS; rename it everywhere at once |
+| 44 | see Python classes as UML that follows the code |
+| 45 | change the code by changing the UML |
+| 46 | have documents, tests and fixtures joined to their code |
+
+### Stage F: hypergraphs for everybody (library)
+
+| Step | What you can do after it |
+|---|---|
+| 47 | analyse your hypergraph with HyperNetX and XGI, in plain words |
+| 48 | keep big hypergraphs in a database, SQLite first |
+| 49 | fly through the whole hypergraph in 3D |
+| 50 | build your own application: a small Python library with examples and a tutorial, and the four doors open to other languages |
+
+**Why pipes come before files:** scripts, commands and arrows already exist, so little is missing, and step 27 is the plug the library will need. Stages B and C do not depend on each other and can change places.
 
 ## Hard parts
 
 - **Recognising a piece after an edit.** Matched by place, kind, name and content. When two fit equally well, the program asks.
 - **What the code does not say.** A class name built while JavaScript runs cannot be found by reading. Such places are marked as unsure.
-- **The universal interface** is a goal, not yet a design. Step 45 is the first version of it; what it needs will be known better after stage D.
-- **Databases.** SQLite is the safe start. Which hypergraph database comes after it is decided in step 43, by trying them.
-- **Everything about the operating system** beyond files (programs, devices, settings) is not in these steps. Script and command cards already show such data.
-
-## Open questions
-
-1. When you delete a box in a diagram, does it vanish only from that view, with *Delete from the project…* as a separate action that asks first? Suggested: yes.
-2. Does a function on a relation run only when you choose *Run*, or also by itself when an end changes, after you allowed it in that window? Suggested: the second.
+- **The universal interface** is a goal, not yet a design. Step 50 is the first version of it; what it needs will be known better after stage E.
+- **Databases.** SQLite is the safe start. Which hypergraph database comes after it is decided in step 48, by trying them.
+- **Everything about the operating system** beyond files (programs, devices, settings) is not in these steps. Steps 23 to 26 let you build your own for that.
