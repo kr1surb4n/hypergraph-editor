@@ -59,6 +59,13 @@ def command_of(path: Path) -> list[str] | None:
     return [shutil.which(program) or (sys.executable if program == "python3" else program), str(path)]
 
 
+# Make a program say its lines at once. Many collect them when nobody sits at a terminal, and a slow flow would seem dead.
+def _at_once(command: list[str]) -> list[str]:
+    helper = shutil.which("stdbuf")
+    # A program that does not exist has to be missed under its own name.
+    return [helper, "-oL", *command] if helper and shutil.which(command[0]) else command
+
+
 # Work out how to run a command that was typed.
 def command_line(words: str) -> list[str]:
     return [shutil.which("bash") or "sh", "-c", words]
@@ -109,7 +116,16 @@ class Inlet:
         self._pipe.close()
 
 
-@dataclass
+# Make what a program said readable: no orders to a terminal and no letters that cannot be shown.
+def _clean(data: bytes | bytearray) -> str:
+    plain = _ORDERS.sub("", data.decode("utf-8", errors="replace"))
+    # A line that was written over, such as a progress bar, counts as it looks at the end.
+    lines = [line.rstrip("\r").rsplit("\r", 1)[-1] for line in plain.split("\n")]
+    return _UNSEEN.sub("", "\n".join(lines)).rstrip()
+
+
+# Two runs are the same only when they are one, whatever they said.
+@dataclass(eq=False)
 class Run:
     # One run of a script: its process, what it said, and how it ended.
     process: subprocess.Popen
@@ -128,6 +144,11 @@ class Run:
     cut: bool = False
     # Whether it said an error message, which only a sender says apart.
     complained: bool = False
+    # The run before, when this one only repeats it.
+    before: Run | None = None
+    # What was handed to the readers: how many line breaks, and the latest of it.
+    _breaks: int = 0
+    _passed: bytearray = field(default_factory=bytearray)
     # The threads that carry on what it says, and whether they heard anything new.
     _carriers: list[threading.Thread] = field(default_factory=list)
     _news: bool = False
@@ -158,16 +179,56 @@ class Run:
     def text(self) -> str:
         with self._lock:
             if self._text is None:
-                plain = _ORDERS.sub("", self._data.decode("utf-8", errors="replace"))
-                # A line that was written over, such as a progress bar, counts as it looks at the end.
-                lines = [line.rstrip("\r").rsplit("\r", 1)[-1] for line in plain.split("\n")]
-                self._text = _UNSEEN.sub("", "\n".join(lines)).rstrip()
+                self._text = _clean(self._data)
             return self._text
 
     # Give what it said line by line.
     @property
     def lines(self) -> list[str]:
         return self.text.split("\n") if self.text else []
+
+    # Give the run whose words should be shown. A repeated one that is still silent leaves the last result in place.
+    @property
+    def shown(self) -> Run:
+        return self.before if self.before is not None and self.running and not self._data else self
+
+    # The same for an arrow, on which something has to arrive first.
+    @property
+    def shown_passing(self) -> Run:
+        return self.before if self.before is not None and self.running and not self._passed else self
+
+    # Say whether the newest lines matter most. After a normal end one reads from the beginning.
+    @property
+    def reads_from_the_end(self) -> bool:
+        return self.running or self.failed or self.stopping is not None or self.cut
+
+    # Count the lines that were handed to the readers. A last line without an end counts too.
+    @property
+    def passed_count(self) -> int:
+        with self._lock:
+            return self._breaks + (bool(self._passed) and not self._passed.endswith(b"\n"))
+
+    # Give the latest lines that were handed to the readers.
+    @property
+    def passed_lines(self) -> list[str]:
+        with self._lock:
+            text = _clean(self._passed)
+        return text.split("\n") if text else []
+
+    # Give the last line that was handed to the readers.
+    @property
+    def passed_last(self) -> str:
+        with self._lock:
+            text = _clean(self._passed[-4096:])
+        return text.rsplit("\n", 1)[-1]
+
+    # Note that readers were given something.
+    def _pass(self, piece: bytes) -> None:
+        with self._lock:
+            self._breaks += piece.count(b"\n")
+            self._passed += piece
+            del self._passed[:-MOST_OUTPUT]
+            self._news = True
 
     # Say in a few words when it ran and how it ended.
     @property
@@ -258,11 +319,14 @@ class Run:
                 if piece and not any([inlet.give(piece) for inlet in inlets]):
                     self.cut = True
                     break
+                self._pass(piece)
             # Closing our end tells a sender without readers to stop, as in Unix.
         for inlet in inlets:
             if rest and not self.cut:
                 inlet.give(rest)
             inlet.one_ended()
+        if rest and not self.cut:
+            self._pass(rest)
 
     # Show its error messages. Runs in a thread of its own.
     def _note_errors(self) -> None:
@@ -297,7 +361,7 @@ def _start(job: Job, fed: bool, sends: bool) -> Run:
     environment = {**os.environ, "PYTHONUNBUFFERED": "1", **job.values}
     with _open_source(None if fed else job.source) as source:
         process = subprocess.Popen(
-            job.command,
+            _at_once(job.command),
             cwd=job.folder,
             env=environment,
             stdin=source or (subprocess.PIPE if fed or job.takes_input else subprocess.DEVNULL),
@@ -323,7 +387,8 @@ class Runner:
 
     # Start programs that belong together, senders before readers. Give back the reason when that does not work.
     # The readers of a program are given by key; what it says is passed on to them.
-    def start(self, jobs: list[Job], readers: dict[Hashable, tuple[Hashable, ...]] | None = None) -> str | None:
+    # When a flow only repeats, its last results stay in sight until there are new ones.
+    def start(self, jobs: list[Job], readers: dict[Hashable, tuple[Hashable, ...]] | None = None, again: bool = False) -> str | None:
         readers = readers or {}
         for job in jobs:
             if job.key in self.runs and self.runs[job.key].running:
@@ -347,6 +412,10 @@ class Runner:
         mates = list(started.values())
         for key, run in started.items():
             run.mates = mates
+            if again and key in self.runs:
+                run.before = self.runs[key].shown
+                # Only one is remembered, not all since the beginning.
+                run.before.before = None
             mine = readers.get(key, ())
             if mine:
                 run.carry_to([inlets[one] for one in mine], whole_lines=any(senders[one] > 1 for one in mine))

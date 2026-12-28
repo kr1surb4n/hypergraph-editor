@@ -581,7 +581,7 @@ class SceneState:
     # Say how often a script runs, once somebody has started it.
     def _set_every(self, payload: dict) -> bool:
         card = self._target(payload)
-        if card is None or card.kind not in ("file", "command"):
+        if card is None or card.kind not in ("file", "command", "note"):
             return False
         every = _number(payload, "every")
         card.every = every if every is not None and every >= 1 else None

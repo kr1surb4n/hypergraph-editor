@@ -686,7 +686,7 @@ def _file_items(card: Any, placement_id: str | None, unlocked: bool) -> tuple[Me
 
 
 # Build the entries of a script or a command. The state is "ready", "repeating" or "running".
-def _script_items(state: str, hears: bool, typed: bool, connected: int = 1, scripted: bool = True) -> tuple[MenuItem, ...]:
+def _script_items(state: str, hears: bool, typed: bool, connected: int = 1, said: str = "Whole output…") -> tuple[MenuItem, ...]:
     # Say how many start and stop together.
     all_of_them = f" {connected} connected cards" if connected > 1 else ""
     items = [] if state == "running" else [_entry("run", f"Run{all_of_them}", lambda: _request("run_script"))]
@@ -697,10 +697,8 @@ def _script_items(state: str, hears: bool, typed: bool, connected: int = 1, scri
         items.append(_entry("stop", f"Stop{all_of_them}", lambda: _request("stop_script")))
     if typed:
         items.append(_entry("edit_command", "Edit command…", lambda: _request("edit_command")))
-    # Only what is a program itself can keep the time for a flow.
-    if scripted:
-        items.append(_entry("repeat", "Run every…", lambda: _request("ask_repeat")))
-    items.append(_entry("whole_output", "Whole output…", lambda: _request("whole_output")))
+    items.append(_entry("repeat", "Run every…", lambda: _request("ask_repeat")))
+    items.append(_entry("whole_output", said, lambda: _request("whole_output")))
     return tuple(items)
 
 
@@ -742,6 +740,7 @@ def build_canvas_menu(
     portal_placement_id_factory: Callable[[], str] = new_portal_placement_id,
     hidden_ids: list[str] | None = None,
     perspective: str = "canvas",
+    running: int = 0,
 ) -> MenuModel:
     # The menu only carries the click position; the note id is generated when the action runs.
     def build_note_command(**_kwargs: Any) -> Command:
@@ -761,6 +760,9 @@ def build_canvas_menu(
     more = []
     if hidden_ids:
         more.append(_entry("show_hidden", f"Show {len(hidden_ids)} hidden", lambda: hide_command(hidden_ids, hidden=False)))
+    # What runs may be out of sight, so it can be stopped from anywhere.
+    if running:
+        more.append(_entry("stop_all", "Stop everything that runs", lambda: _request("stop_all")))
     more.append(_entry("reload", "Reload folder", lambda: _request("reload")))
     more.append(_entry("fit", "Fit everything", lambda: _request("fit")))
     more.append(_entry("most_connected", "Most connected…", lambda: _request("most_connected")))
@@ -828,7 +830,7 @@ def build_relation_menu(card: Any, ends: list[tuple[str, str]], flow: str | None
     relation = MenuSection(id="relation", label=f"Relation: {card.label}", items=tuple(items))
     if flow is None:
         return MenuModel(target_id=name, sections=(relation,))
-    pipe = MenuSection(id="script", label="Pipe", items=_script_items(flow, False, False, connected, scripted=False))
+    pipe = MenuSection(id="script", label="Pipe", items=_script_items(flow, False, False, connected, said="What passed…"))
     return MenuModel(target_id=name, sections=(pipe, relation))
 
 
@@ -920,7 +922,7 @@ def build_context_menu(
     # A script is there to be run, so that comes before its looks.
     if script is not None:
         typed = getattr(_target_object(target), "kind", None) == "command"
-        items = _script_items(script, hears, typed, connected, scripted)
+        items = _script_items(script, hears, typed, connected)
         label = "Pipe" if not scripted else "Command" if typed else "Script"
         sections.append(MenuSection(id="script", label=label, items=items))
     # A choice of one look is no choice, so it is left out.

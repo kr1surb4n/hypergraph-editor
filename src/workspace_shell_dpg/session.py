@@ -591,6 +591,43 @@ class CanvasSession:
         scene = self.scene if folder == self.folder else self.canvas_of(folder)
         return run if any(card.placement_id in pipe.ends[1:] for pipe in pipes_of(scene)) else None
 
+    # Give the run whose words pass through a pipe, or None when it did not take part in one.
+    def passing(self, pipe: SceneCard, folder: Path) -> Run | None:
+        scene = self.scene if folder == self.folder else self.canvas_of(folder)
+        # What passes is what the filter lets through, or without one what the sender says.
+        source = pipe if filter_of(pipe) else scene.find_card(pipe.ends[0])
+        run = self.output_at(source, folder) if source is not None else None
+        if run is None:
+            return None
+        readers = [self.output_at(card, folder) for card in map(scene.find_card, pipe.ends[1:]) if card is not None]
+        # An arrow that was drawn after the start carried nothing.
+        return run if any(reader is not None and reader.fed and reader in run.mates for reader in readers) else None
+
+    # Give a title and the latest lines of what a card said or what passed through a pipe, or None when it never ran.
+    def what_was_said(self, card: SceneCard) -> tuple[str, list[str]] | None:
+        run = self.passing(card, self.folder) if is_pipe(card) else self.output_of(card)
+        if run is None:
+            return None
+        run = run.shown
+        # The reason why a filter failed is among what it said, not among what passed.
+        passed = is_pipe(card) and not (filter_of(card) and run.failed and run.complained)
+        return f"{short_name(card)} · {run.status}", run.passed_lines if passed else run.lines
+
+    # Count the cards that run or wait for their next turn. Filters are no cards.
+    def running_count(self) -> int:
+        busy = {name for keeper in self._repeating for name in connected(pipes_of(self.scene), keeper)[0]}
+        if any(run.running for run in self.runner.runs.values()):
+            for card in self.scene.cards:
+                run = self.output_of(card) if card.ends is None else None
+                if run is not None and run.running:
+                    busy.add(card.placement_id)
+        return len(busy)
+
+    # Ask everything that runs here to end, and repeat nothing.
+    def stop_everything(self) -> None:
+        self._repeating.clear()
+        self.runner.stop_all()
+
     # Say whether a line can be sent to what a card runs.
     def hears(self, card: SceneCard) -> bool:
         run = self.output_of(card)
@@ -627,11 +664,12 @@ class CanvasSession:
         for one in cards:
             if one.representation_id != "output" and self.is_script(one):
                 self.run(set_representation_command(one.placement_id, "output"))
-        self.message = f"Started {len(cards)} connected cards" if len(cards) > 1 else ""
+        # The status line counts what runs, so nothing else has to be said.
+        self.message = ""
         return True
 
     # Start a card and everything connected to it by pipes. Give the names of all, or none when it did not work.
-    def _start(self, card: SceneCard) -> tuple[str, ...]:
+    def _start(self, card: SceneCard, again: bool = False) -> tuple[str, ...]:
         try:
             flow = flow_of(self.scene, card.placement_id, self._problem_in_flow)
         except NotAFlow as error:
@@ -649,7 +687,7 @@ class CanvasSession:
             return ()
         keys = {name: job.key for name, job in zip(cards, jobs)}
         readers = {keys[name]: tuple(keys[one] for one in others) for name, others in flow.readers.items()}
-        reason = self.runner.start(jobs, readers)
+        reason = self.runner.start(jobs, readers, again)
         if reason is not None:
             self.message = reason
             return ()
@@ -715,7 +753,16 @@ class CanvasSession:
         self._forget_repeating(card)
         self.runner.stop(self._run_key(card))
 
-    # Run a script every so many seconds, starting now. Nothing or 0 ends that.
+    # Give the card that keeps the time for a flow, or None when none can. It is the one that has a time already.
+    def timekeeper(self, card: SceneCard) -> SceneCard | None:
+        card = self._in_flow(card)
+        names, _pipes = connected(pipes_of(self.scene), card.placement_id)
+        others = [one for one in map(self.scene.find_card, sorted(names)) if one is not None]
+        # A link is shown here but belongs elsewhere, so it cannot remember anything.
+        able = [one for one in (card, *others) if one.kind in ("file", "command", "note") and one.proxy is None]
+        return next((one for one in able if one.every is not None), able[0] if able else None)
+
+    # Run a script or a flow every so many seconds, starting now. Nothing or 0 ends that.
     def repeat_script(self, card: SceneCard, seconds: str) -> bool:
         try:
             every = float(str(seconds).strip().replace(",", ".") or 0)
@@ -724,7 +771,16 @@ class CanvasSession:
         if not (every == 0 or 1 <= every < math.inf):
             self.message = "Type a number of seconds, 1 or more; 0 ends it"
             return False
+        flow, card = self._in_flow(card), self.timekeeper(card)
+        if card is None:
+            self.message = "Nothing in this flow can keep the time. Add a note or a command to it."
+            return False
         self._forget_repeating(card)
+        # Flows that were joined later may have more than one time; from now on there is one.
+        for name in connected(pipes_of(self.scene), flow.placement_id)[0]:
+            other = self.scene.find_card(name)
+            if other is not None and other is not card and other.every is not None:
+                self.run(repeat_command(name, None))
         if not self.run(repeat_command(card.placement_id, every or None)).ok or not every:
             return not every
         if self.script_state(card) == "running":
@@ -750,7 +806,7 @@ class CanvasSession:
             elif self.clock() >= due and self.script_state(card) != "running":
                 news = True
                 # A script that cannot be started once will not be tried forever.
-                if not self._start(card):
+                if not self._start(card, again=True):
                     self._forget_repeating(card)
         return news
 

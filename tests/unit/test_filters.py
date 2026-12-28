@@ -293,9 +293,9 @@ def test_the_menus(session):
         menu = build_relation_menu(card, [], flow=session.script_state(card), connected=session.connected_count(card))
         return [item.label for item in menu.items]
 
-    assert "Run 2 connected cards" in labels(screen) and "Run every…" not in labels(screen)
+    assert {"Run 2 connected cards", "Run every…"} <= set(labels(screen))
     assert not any(label.startswith("Run") for label in [*labels(alone), *on_arrow(word)])
-    assert {"Run 2 connected cards", "Whole output…"} <= set(on_arrow(arrow))
+    assert {"Run 2 connected cards", "What passed…"} <= set(on_arrow(arrow))
     assert session.run_script(arrow), session.message
     assert "Stop 2 connected cards" in on_arrow(arrow) and "Stop 2 connected cards" in labels(screen)
     session.stop_script(arrow)

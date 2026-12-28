@@ -26,6 +26,7 @@ from workspace_shell_dpg.scene import (
     is_canvas_link,
     name_scale,
 )
+from workspace_shell_dpg.runner import Run
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.values import filled
 from workspace_shell_dpg.text_layout import layout_lines, line_pitch, shorten, text_width
@@ -66,6 +67,9 @@ LINKED: Color = (186, 146, 230, 255)
 # Pipes, here and from a folder above.
 PIPE_COLOR: Color = (110, 200, 120, 255)
 PALE_PIPE: Color = (110, 200, 120, 120)
+# Behind what is told about a pipe, and how wide that may get.
+TOLD_BOX: Color = (37, 37, 38, 220)
+MOST_TOLD = 220.0
 SELECTED: Color = (255, 216, 110, 255)
 BAND: Color = (255, 216, 110, 28)
 BRIGHT: Color = (238, 238, 240, 255)
@@ -305,13 +309,14 @@ def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, cha
     around = scene.groups_around()
     for placed in layout if behind else ():
         if placed.card.ends is not None:
-            _draw_arrows(ops, placed, boxes, view)
+            _draw_arrows(ops, placed, boxes, view, _passing(session, placed.card, chain[-1]))
     for placed in layout:
         # An arrow can be on screen while its word is not, so it decides for itself what is seen.
         if placed.card.ends is not None:
+            passing = _passing(session, placed.card, chain[-1])
             if not behind:
-                _draw_arrows(ops, placed, boxes, view)
-            _draw_word(ops, placed, view, _filter_failed(session, placed.card, chain[-1]))
+                _draw_arrows(ops, placed, boxes, view, passing)
+            _draw_word(ops, placed, view, _filter_failed(session, placed.card, chain[-1]), passing)
             continue
         # Skip what cannot be seen before doing any work for it.
         if overlap(view.rect(placed.x, placed.y, placed.w, placed.h), view.clip) is not None:
@@ -328,10 +333,11 @@ def _relation_color(card: SceneCard) -> Color:
 
 
 # Draw the lines from the word of a relation to everything it joins, with an arrow head at all but the first.
-def _draw_arrows(ops: list, placed: Placed, boxes: dict[str, Rect], view: View) -> None:
+def _draw_arrows(ops: list, placed: Placed, boxes: dict[str, Rect], view: View, passing: Run | None = None) -> None:
     card, color = placed.card, _relation_color(placed.card)
     mid_x, mid_y = placed.x + placed.w / 2, placed.y + placed.h / 2
-    thickness = max(1.0, min(3.0, 2.0 * view.zoom))
+    # While a flow runs its arrows are thicker.
+    thickness = max(1.0, min(3.0, 2.0 * view.zoom)) + (2.0 if passing is not None and passing.flowing else 0.0)
     for place, name in enumerate(card.ends):
         edge = edge_point(boxes[name], mid_x, mid_y)
         # When the word lies on the card itself there is no room for a line.
@@ -354,7 +360,7 @@ def _filter_failed(session: CanvasSession, card: SceneCard, folder: Path) -> boo
 
 
 # Draw the word of a relation. It covers the place where the lines meet.
-def _draw_word(ops: list, placed: Placed, view: View, failed: bool = False) -> None:
+def _draw_word(ops: list, placed: Placed, view: View, failed: bool = False, passing: Run | None = None) -> None:
     card, color = placed.card, WARN if failed and not placed.card.selected else _relation_color(placed.card)
     above = card.written_in is not None
     fill = PALE_WORD_BOX if above else WORD_BOX
@@ -366,6 +372,27 @@ def _draw_word(ops: list, placed: Placed, view: View, failed: bool = False) -> N
     pen = _Pen(ops, View(left, top, view.zoom * h / high, view.clip))
     pen.box(0.0, 0.0, wide, high, fill, color, 1.0)
     pen.words(WORD_PAD, (high - line_pitch(WORD_SIZE)) / 2, text, WORD_SIZE, DIM if above else BRIGHT)
+    if passing is not None:
+        # Below the word stands how much went through, and what was the last of it.
+        told = shorten(_told(passing), MOST_TOLD, WORD_SIZE)
+        w = text_width(told, WORD_SIZE) + WORD_PAD
+        pen.box((wide - w) / 2, high + 2, w, high - 2, TOLD_BOX, TOLD_BOX, 1.0)
+        pen.words((wide - w + WORD_PAD) / 2, high + 1 + (high - line_pitch(WORD_SIZE)) / 2, told, WORD_SIZE, BRIGHT if passing.flowing else DIM)
+
+
+# Say in one line how much passed through a pipe, and what was the last of it.
+def _told(passing: Run) -> str:
+    run = passing.shown_passing
+    count = run.passed_count
+    if not count:
+        return "nothing yet" if passing.running else "nothing passed"
+    # A thin gap after every three digits makes big numbers easy to read.
+    return f"{count:,} line{'s' if count != 1 else ''} · ".replace(",", " ") + run.passed_last
+
+
+# Give the run that passes through a relation, or None when it is no pipe or did not take part.
+def _passing(session: CanvasSession, card: SceneCard, folder: Path) -> Run | None:
+    return session.passing(card, folder) if is_pipe(card) else None
 
 
 # Build the head of an arrow that comes from one point and ends at another.
@@ -470,10 +497,11 @@ def _draw_note(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
         pen.block(x, y, w, h / 2, card.note_text)
         used = len(layout_lines(card.note_text, w, h / 2, BODY_SIZE)) * pitch
         y, h = y + used, h - used
-    pen.words(x, y, shorten(f"→ {run.status}", w, BODY_SIZE), BODY_SIZE, DIM)
+    repeats = f" · every {card.every:g} s" if card.every else ""
+    pen.words(x, y, shorten(f"→ {run.status}{repeats}", w, BODY_SIZE), BODY_SIZE, DIM)
     room = max(1, int((h - pitch) // pitch))
     # Like a terminal it shows the end. Lines without end are cut before they are wrapped.
-    text = "\n".join(line[:2000] for line in run.lines[-room:])
+    text = "\n".join(line[:2000] for line in run.shown.lines[-room:])
     for line in layout_lines(text, w, 1e9, BODY_SIZE)[-room:] if text else ():
         y += pitch
         pen.words(x, y, line, BODY_SIZE, BRIGHT)
@@ -557,8 +585,9 @@ def _draw_output(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Pat
     pen.words(x + PAD, y, shorten(run.status + repeats, w - 2 * PAD, BODY_SIZE), BODY_SIZE, WARN if failed else DIM)
     pitch = line_pitch(BODY_SIZE)
     room = max(1, int((h - PAD - pitch) // pitch))
-    # The reason of an error stands at the end; everything else is read from the start.
-    lines = run.lines[-room:] if failed else run.lines[:room]
+    # News and the reason of an error stand at the end; the result of a normal run is read from the start.
+    lines = run.shown.lines
+    lines = lines[-room:] if run.shown.reads_from_the_end else lines[:room]
     # A line without end would take long to wrap, and nobody could see it anyway.
     text = "\n".join(line[:2000] for line in lines)
     pen.block(x + PAD, y + pitch, w - 2 * PAD, h - PAD - pitch, text)

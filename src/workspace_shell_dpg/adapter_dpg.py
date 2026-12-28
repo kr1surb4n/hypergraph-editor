@@ -292,7 +292,7 @@ class ShellWindow:
             ]
             # Rows do not show places, so new cards go where there is room.
             place = session.room_below() if session.in_rows else request.place
-            menu = build_canvas_menu(*place, hidden_ids=hidden, perspective=session.perspective)
+            menu = build_canvas_menu(*place, hidden_ids=hidden, perspective=session.perspective, running=session.running_count())
             self.dialogs.show_menu(menu, lambda action: self.choose(action, None))
         elif request.kind == "card_menu":
             selected = session.scene.selected_ids()
@@ -355,6 +355,7 @@ class ShellWindow:
             "go_to_card": lambda: self.session.look_at_card(command.payload["placement_id"], *self.canvas_size()),
             "go_to_home": lambda: self.session.go_home_of(card, *self.canvas_size()),
             "reload": self.session.reload,
+            "stop_all": self.session.stop_everything,
             "fit": self.fit,
             "tidy": self.tidy,
             "perspective": lambda: self.switch_perspective(command.payload["to"]),
@@ -585,21 +586,24 @@ class ShellWindow:
 
     # Ask how often a script should run.
     def ask_repeat(self, card: SceneCard) -> None:
+        keeper, count = self.session.timekeeper(card), self.session.connected_count(card)
+        what = f"{count} connected cards" if count > 1 else f"“{short_name(card)}”"
         self.dialogs.ask_text(
-            f"Run “{short_name(card)}” every how many seconds?  (0 ends it)",
-            f"{card.every:g}" if card.every else "",
+            f"Run {what} every how many seconds?  (0 ends it)",
+            f"{keeper.every:g}" if keeper is not None and keeper.every else "",
             lambda text: self.act(lambda: self.session.repeat_script(card, text)),
             suggestions=["5", "60", "600"],
             yes="Run",
         )
 
-    # List what a script said last, the newest lines when there are very many.
+    # List what a script said or what passed through a pipe, the newest lines when there are very many.
     def show_output(self, card: SceneCard) -> None:
-        run = self.session.output_of(card)
-        if run is None or not run.lines:
-            self.session.message = "There is no output yet" if run is None or run.running else "It said nothing"
+        said = self.session.what_was_said(card)
+        if said is None or not said[1]:
+            self.session.message = "It has not run yet" if said is None else "Nothing was said yet"
             return
-        self.dialogs.show_list(f"{short_name(card)} · {run.status}", run.lines[-1000:], lambda _number: None)
+        title, lines = said
+        self.dialogs.show_list(title, lines[-1000:], lambda _number: None)
 
     # Ask how the folder should be called that a group turns into.
     def ask_make_folder(self, card: SceneCard) -> None:
@@ -790,6 +794,9 @@ class ShellWindow:
         count = len(shown) - joins
         chosen = f" · {len(selected)} selected" if selected else ""
         zoom = f"zoom {round(session.camera.zoom * 100)}%"
+        # What runs may be out of sight.
+        running = session.running_count()
+        busy = f" · {running} running" if running else ""
         if session.perspective != "canvas":
             if not shown and session.in_rows:
                 return f"{session.perspective.capitalize()} · Nothing here yet. Right-click to add a note."
@@ -797,7 +804,7 @@ class ShellWindow:
                 return "Graph · No relations here yet. C shows the canvas; choose two or more cards there and press R."
             things = f"{count} thing{'s' if count != 1 else ''} · {joins} relation{'s' if joins != 1 else ''}"
             # Rows have no zoom.
-            return f"{session.perspective.capitalize()} · {things}{chosen}" + (f" · {zoom}" if not session.in_rows else "")
+            return f"{session.perspective.capitalize()} · {things}{chosen}" + (f" · {zoom}" if not session.in_rows else "") + busy
         # One chosen card says how high it lies, and how big its letters are when that is not normal.
         if len(selected) == 1:
             chosen += f" · level {session.scene.level(selected[0])}"
@@ -805,7 +812,7 @@ class ShellWindow:
             chosen += f" · letters {round(letters * 100)}%" if letters != 1.0 else ""
         if joins:
             chosen = f" · {joins} relation{'s' if joins != 1 else ''}{chosen}"
-        return f"{count} cards{chosen} · {zoom}"
+        return f"{count} cards{chosen} · {zoom}{busy}"
 
     # Fit the drawing area into the window.
     def _follow_window_size(self) -> None:
