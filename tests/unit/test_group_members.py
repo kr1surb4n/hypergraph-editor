@@ -9,6 +9,7 @@ from workspace_shell_dpg.menu import (
     join_group_command,
     leave_group_command,
     level_command,
+    relate_command,
 )
 
 
@@ -92,3 +93,18 @@ def test_the_menu(grouped):
     assert "Take out of “Garden”" in labels(group="Garden")
     assert "Put into “Garden”" in labels(selected=["a", "g"], chosen_groups=[("g", "Garden")])
     assert not any("Take out" in label or "Put into" in label for label in labels(selected=["a", "d"]))
+
+
+# A group that loses its last card disappears, and no relation goes on pointing at it.
+@pytest.mark.parametrize("how", ["new group", "other group"])
+def test_no_relation_to_an_emptied_group(grouped, how):
+    grouped.run(add_note_command(3000, 0, placement_id="e"))
+    grouped.run(group_command(["d", "e"], group_id="h"))
+    grouped.run(relate_command(["g", "d"], "two"))
+    grouped.run(relate_command(["g", "d", "e"], "three"))
+    command = group_command(["a", "b", "c"], group_id="new") if how == "new group" else join_group_command("h", ["a", "b", "c"])
+    assert grouped.run(command).ok, grouped.message
+    assert grouped.scene.find_card("g") is None
+    assert [card.ends for card in grouped.scene.cards if card.ends] == [("d", "e")]
+    grouped.undo()
+    assert [card.ends for card in grouped.scene.cards if card.ends] == [("g", "d"), ("g", "d", "e")]

@@ -788,6 +788,8 @@ class SceneState:
             home.members = (*(name for name in home.members if name not in members), str(group_id))
         else:
             self._leave_groups(set(members))
+            # A group that got empty is gone, so relations let go of it.
+            self._leave_relations(set(remembered))
         self.scene.cards.append(
             SceneCard(
                 placement_id=str(group_id),
@@ -863,6 +865,8 @@ class SceneState:
             return refuse("Choose a group and at least one card that is not in it")
         remembered = self._levels()
         self._leave_groups(set(names))
+        # A group that got empty is gone, so relations let go of it.
+        self._leave_relations(set(remembered))
         group.members = (*group.members, *names)
         self._keep_levels(remembered)
         return True
