@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import math
 import os
 import shutil
 import tempfile
 import time
+from collections.abc import Iterator
+from contextlib import contextmanager
 from pathlib import Path
 from typing import Any
 
@@ -332,14 +335,11 @@ def write_document(sidecar: Path, document: dict) -> None:
         raise
 
 
-# Write the shell canvas data into the versioned sidecar, atomically, keeping durable cards only.
-def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
+# Turn canvas data into the versioned document that is saved, keeping durable cards only.
+def document_of(folder: Path, data: Scene | ShellCanvasData) -> dict[str, Any]:
     # Accept a bare scene for compatibility and wrap it in default canvas data.
     if isinstance(data, Scene):
         data = ShellCanvasData(canvas=_minimal_canvas(folder), scene=data)
-    # Save into the canvas sidecar folder, creating it when the folder is fresh.
-    sidecar = Path(folder) / SIDECAR_DIR
-    sidecar.mkdir(parents=True, exist_ok=True)
     # Split durable portal cards from normal durable cards so portals never enter cards[].
     links = [_link_to_record(card) for card in data.scene.durable_cards() if card.proxy is not None]
     relations = [_relation_to_record(card) for card in data.scene.durable_cards() if card.ends is not None]
@@ -351,7 +351,7 @@ def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
     derived_portals = [_portal_card_to_record(card) for card in durable if _is_portal_card(card)]
     # Always derive portals from the current scene so stale supplied portal records cannot be resurrected.
     portal_records = derived_portals
-    document = {
+    return {
         **data.extra,
         "version": VERSION,
         "canvas": data.canvas if data.canvas is not None else _minimal_canvas(folder),
@@ -362,7 +362,41 @@ def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
         "proxies": [*links, *data.proxies],
         "relations": [*relations, *data.relations],
     }
-    write_document(sidecar, document)
+
+
+# Write the shell canvas data into the versioned sidecar in one step.
+def save_shell_canvas(folder: Path, data: Scene | ShellCanvasData) -> None:
+    # Save into the canvas sidecar folder, creating it when the folder is fresh.
+    sidecar = Path(folder) / SIDECAR_DIR
+    sidecar.mkdir(parents=True, exist_ok=True)
+    write_document(sidecar, document_of(folder, data))
+
+
+# How long to wait for another program that is just saving the same canvas, in seconds.
+LOCK_WAIT = 2.0
+
+
+# Keep other windows from saving the same canvas until this is done. The sidecar folder must exist.
+@contextmanager
+def locked(sidecar: Path) -> Iterator[None]:
+    handle = os.open(sidecar, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        deadline = time.monotonic() + LOCK_WAIT
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() > deadline:
+                    raise OSError("another program does not let go of this canvas") from None
+                time.sleep(0.005)
+            except OSError:
+                # Some network disks know no locks. Saving in one step still keeps the file whole.
+                break
+        yield
+    finally:
+        # Closing the folder gives the lock back.
+        os.close(handle)
 
 
 # Sections of the document this version understands.
@@ -401,7 +435,16 @@ def load_shell_canvas(folder: Path) -> ShellCanvasData:
     # A folder without a sidecar has no saved shell canvas yet, so start with minimal canvas data.
     if not path.is_file():
         return ShellCanvasData(canvas=_minimal_canvas(folder), scene=Scene(), portals=[], proxies=[])
-    document = json.loads(path.read_text(encoding="utf-8"), parse_constant=_refuse_constant)
+    return read_canvas(folder, path.read_bytes())
+
+
+# Read the bytes of a saved canvas into canvas data. Damaged ones raise an error.
+def read_canvas(folder: Path, content: bytes) -> ShellCanvasData:
+    return canvas_from(folder, json.loads(content.decode("utf-8"), parse_constant=_refuse_constant))
+
+
+# Turn a document into canvas data with live cards.
+def canvas_from(folder: Path, document: Any) -> ShellCanvasData:
     _check_shape(document)
     # Read sidecars from older or current versions so saved virtual notes keep loading.
     raw_version = document.get("version")
@@ -466,6 +509,8 @@ class CanvasFile:
         # Says in plain words why the saved canvas could not be used, or None when all is well.
         self.problem: str | None = None
         self._seen = self._stamp()
+        # The bytes this program last read or wrote. They tell our own version from others when the stamp cannot.
+        self._content: bytes | None = None
 
     # Describe the file on disk closely enough to notice when someone else writes it.
     def _stamp(self) -> tuple[int, int, int] | None:
@@ -483,24 +528,54 @@ class CanvasFile:
     # Load the saved canvas. A damaged one gives an empty canvas and a problem, never a crash.
     def load(self) -> ShellCanvasData:
         self.problem = None
-        self._seen = self._stamp()
+        self._seen, self._content = self._stamp(), self._read()
         try:
+            if self._content is not None:
+                return read_canvas(self.folder, self._content)
+            # Nothing is saved yet, or the file cannot be opened; the normal way tells which.
             return load_shell_canvas(self.folder)
         except (ValueError, TypeError, AttributeError, OSError) as error:
             self.problem = f"The saved canvas could not be read ({error}). It will be kept when you change something."
             return ShellCanvasData(canvas=_minimal_canvas(self.folder))
 
+    # Read the bytes of the saved canvas, or None when there are none to read.
+    def _read(self) -> bytes | None:
+        try:
+            return self.path.read_bytes()
+        except OSError:
+            return None
+
+    # Give the bytes that somebody else wrote since we last read or wrote, or None.
+    def others_version(self) -> bytes | None:
+        now, content = self._stamp(), self._read()
+        if content is None or content == self._content:
+            # A file that was only touched is not news.
+            self._seen = now if content is not None else self._seen
+            return None
+        return content
+
+    # Note that a version of somebody else was taken over, so it is not in the way any more.
+    def took_over(self, content: bytes) -> None:
+        self._content, self._seen, self.problem = content, self._stamp(), None
+
+    # Keep other windows from saving this canvas for a moment.
+    @contextmanager
+    def locked(self) -> Iterator[None]:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        with locked(self.path.parent):
+            yield
+
     # Save the canvas. Give back the path of a kept copy when a file we did not write was in the way.
     def save(self, data: ShellCanvasData) -> Path | None:
-        in_the_way = self.path.exists() and (self.problem is not None or self._stamp() != self._seen)
-        kept = self._keep_aside() if in_the_way else None
+        in_the_way = self.path.exists() and (self.problem is not None or self._read() != self._content)
+        kept = self.keep_aside() if in_the_way else None
         save_shell_canvas(self.folder, data)
         self.problem = None
-        self._seen = self._stamp()
+        self._seen, self._content = self._stamp(), self._read()
         return kept
 
     # Give the current file a second name, so writing over it loses nothing.
-    def _keep_aside(self) -> Path:
+    def keep_aside(self) -> Path:
         base = f"shell_canvas.kept-{time.strftime('%Y%m%d-%H%M%S')}"
         target, number = self.path.with_name(f"{base}.json"), 1
         while target.exists():

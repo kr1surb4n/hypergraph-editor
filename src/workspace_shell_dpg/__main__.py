@@ -1,13 +1,17 @@
-"""Open one folder as an infinite canvas: python -m workspace_shell_dpg [FOLDER]"""
+"""Open one folder as an infinite canvas: python -m workspace_shell_dpg [--graph] [FOLDER]"""
 
-import sys
+import argparse
 
 from workspace_shell_dpg.adapter_dpg import main
 
 
-# Start the shell with the folder given on the command line, if there is one.
+# Start the shell with what is given on the command line.
 def run() -> int:
-    return main(sys.argv[1] if len(sys.argv) > 1 else None)
+    parser = argparse.ArgumentParser(prog="workspace_shell_dpg", description="Open one folder as an infinite canvas.")
+    parser.add_argument("folder", nargs="?", help="the folder to open; this one when left out")
+    parser.add_argument("--graph", action="store_true", help="show the relations as a graph")
+    given = parser.parse_args()
+    return main(given.folder, "graph" if given.graph else "canvas")
 
 
 # Run the canvas shell when this module is executed as a script.

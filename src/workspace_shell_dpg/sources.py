@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from workspace_shell_dpg.persistence import CanvasFile, DOC_NAME, SIDECAR_DIR, load_shell_canvas, write_document
+from workspace_shell_dpg.persistence import CanvasFile, DOC_NAME, SIDECAR_DIR, load_shell_canvas, locked, write_document
 from workspace_shell_dpg.scene import Scene, SceneCard
 
 # What a link may do to its original.
@@ -81,13 +81,23 @@ def write_source_note(folder: Path, edit: SourceEdit, backwards: bool = False) -
     expected, wanted = (edit.after, edit.before) if backwards else (edit.before, edit.after)
     sidecar = source_folder(folder, edit.proxy) / SIDECAR_DIR
     try:
+        # Another window may be saving that canvas right now.
+        with locked(sidecar):
+            return _write_note(sidecar, str(edit.proxy["element"]), expected, wanted)
+    except OSError as error:
+        return f"The original could not be opened: {error.strerror or error}"
+
+
+# Change one note in a saved canvas, if it still says what is expected.
+def _write_note(sidecar: Path, element: str, expected: str, wanted: str) -> str | None:
+    try:
         # Reading it the normal way first refuses damaged and too new canvases.
         load_shell_canvas(sidecar.parent)
         document = json.loads((sidecar / DOC_NAME).read_text(encoding="utf-8"))
     except (OSError, ValueError, TypeError, AttributeError) as error:
         return f"The original could not be opened: {error}"
     for record in document.get("cards") or []:
-        if record.get("placement_id") != edit.proxy["element"]:
+        if record.get("placement_id") != element:
             continue
         # Never write over words nobody here has seen.
         if str(record.get("note_text") or "") != expected:

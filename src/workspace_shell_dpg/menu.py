@@ -667,9 +667,11 @@ def build_canvas_menu(
         new = [
             _entry("tidy", "Tidy up", lambda: _request("tidy")),
             _entry("perspective", "Show the canvas   G", lambda: _request("perspective")),
+            _entry("open_beside", "Canvas in a new window", lambda: _request("open_beside")),
         ]
     else:
         more.append(_entry("perspective", "Show the graph   G", lambda: _request("perspective")))
+        more.append(_entry("open_beside", "Graph in a new window", lambda: _request("open_beside")))
     return MenuModel(
         target_id=None,
         sections=(

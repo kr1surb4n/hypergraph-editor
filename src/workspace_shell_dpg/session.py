@@ -13,12 +13,13 @@ from workspace_core.commands import Command, CommandResult, CommandScope
 from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
 from workspace_shell_dpg.camera import Camera
+from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.folder_scene import build_folder_scene
 from workspace_shell_dpg.hif import NotUsable, export_document, read_document, read_text, write_new_file
 from workspace_shell_dpg.hittest import select_many, select_only
-from workspace_shell_dpg.menu import add_link_command, add_note_command, add_things_command
+from workspace_shell_dpg.menu import add_link_command, add_note_command, add_things_command, set_note_text_command
 from workspace_shell_dpg.navigation import breadcrumb_label, portal_target_path_value, resolve_portal_target_folder
-from workspace_shell_dpg.persistence import CanvasFile
+from workspace_shell_dpg.persistence import CanvasFile, canvas_from, document_of, read_canvas
 from workspace_shell_dpg.relations import (
     COMMON_WORDS,
     Statement,
@@ -34,6 +35,7 @@ from workspace_shell_dpg.relations import (
 from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.scene import Scene, SceneCard
 from workspace_shell_dpg.scene_state import SceneState
+from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, refresh_links, source_folder, text_to_copy
 from workspace_shell_dpg.watch import FolderLook, Stamp, canvas_stamp, look_at_folder
 
@@ -43,6 +45,9 @@ SAVE_DELAY = 0.4
 # How often the disk is looked at, in seconds. A look that takes long makes the next one wait this many times longer.
 WATCH_EVERY = 0.5
 WATCH_REST = 20
+
+# How often to look whether another window changed this very canvas. This costs almost nothing.
+CANVAS_EVERY = 0.1
 
 # How many portals deep one can look before having to enter.
 MAX_LOOK_DEPTH = 3
@@ -104,6 +109,8 @@ class CanvasSession:
         self._data.scene = build_folder_scene(folder, self._data.scene)
         self.scene = self._data.scene
         refresh_links(folder, self.scene)
+        # The canvas as it was when this window last agreed with the disk. Every difference to it was made here.
+        self._agreed = document_of(folder, self._data)
         # Relations written in the folders above show here when all their ends are here.
         self._above_stamps = self._stamps_above()
         self._above = statements_above(folder)
@@ -230,14 +237,20 @@ class CanvasSession:
         self._others: dict[Path, FolderLook] = {}
         self._foreign_canvas: Stamp | None = None
         self._next_look = self.clock() + WATCH_EVERY
+        self._next_canvas_look = self.clock() + CANVAS_EVERY
 
     # Look at the disk when it is time to, and take over what changed. Say whether to draw again.
     def watch(self) -> bool:
+        news = [False]
+        # Two windows side by side should feel like one, so this look comes more often.
+        if self.clock() >= self._next_canvas_look:
+            self._next_canvas_look = self.clock() + CANVAS_EVERY
+            news.append(self._watch_own_canvas())
         if self.clock() < self._next_look:
-            return False
+            return any(news)
         started = time.perf_counter()
         # Each part must run, so no shortcut between them.
-        news = [self._watch_folder(), self._watch_others(), self._watch_above(), self._watch_own_canvas()]
+        news += [self._watch_folder(), self._watch_others(), self._watch_above()]
         self._next_look = self.clock() + max(WATCH_EVERY, WATCH_REST * (time.perf_counter() - started))
         return any(news)
 
@@ -271,6 +284,7 @@ class CanvasSession:
     # Compare the cards with the files that are there. Give back what came, what went and what was renamed.
     def _take_over_folder(self) -> tuple[list[str], list[str], dict[str, str]]:
         renames: dict[str, str] = {}
+        before = document_of(self.folder, self._data)
         # Cards of vanished files are asked too, because their file may be back.
         known = Scene(cards=[*self.scene.cards, *self.scene.parked])
         fresh = build_folder_scene(self.folder, known, renames=renames)
@@ -278,6 +292,8 @@ class CanvasSession:
         if renames:
             self.history.translate(lambda change: state.renamed_change(change, renames))
         came, gone = state.take_over(fresh, renames)
+        # Nobody arranged this by hand, so it must not look like a change made here.
+        self._agreed, _clashes = merge_documents(before, self._agreed, document_of(self.folder, self._data))
         return came, gone, renames
 
     # Say in the status line what happened outside.
@@ -320,14 +336,85 @@ class CanvasSession:
         self._show_inherited()
         return True
 
-    # Notice when another program writes the canvas that is open here.
+    # Notice when another window or program writes the canvas that is open here.
     def _watch_own_canvas(self) -> bool:
         foreign = self._file.changed_by_others()
         if foreign is None or foreign == self._foreign_canvas:
             return False
         self._foreign_canvas = foreign
-        self.message = "Another program changed this canvas. Reload shows its version; if you go on here, it is kept aside."
+        try:
+            return self._join_others()
+        except OSError as error:
+            self.message = f"Changes of another window could not be read: {error.strerror or error}"
+            return True
+
+    # Bring what others saved together with what was changed here. Say whether there was anything.
+    def _join_others(self) -> bool:
+        content = self._file.others_version()
+        if content is None:
+            return False
+        try:
+            theirs = read_canvas(self.folder, content)
+        except (ValueError, TypeError, AttributeError) as error:
+            # Saving will keep the unreadable version aside.
+            self.message = f"Another program changed this canvas, and it cannot be read ({error}). Yours goes on."
+            return True
+        # Compare like with like: both sides know the files that are here and the words behind the links.
+        theirs.scene = build_folder_scene(self.folder, theirs.scene)
+        refresh_links(self.folder, theirs.scene)
+        their_document = document_of(self.folder, theirs)
+        merged, clashes = merge_documents(self._agreed, document_of(self.folder, self._data), their_document)
+        # Nobody's words get lost, also when only one version can be shown.
+        kept = self._file.keep_aside() if clashes else None
+        # Mostly only the other side changed something, and then its version is ready to be shown.
+        if merged != their_document:
+            theirs = canvas_from(self.folder, merged)
+            theirs.scene = build_folder_scene(self.folder, theirs.scene)
+        self._show_merged(theirs)
+        self._agreed = their_document
+        self._file.took_over(content)
+        if kept is not None:
+            self.message = f"Two windows changed the same words. Yours are shown, the other version is in {kept.name}"
         return True
+
+    # Put a merged canvas on the screen, keeping undo, selection and view.
+    def _show_merged(self, data: ShellCanvasData) -> None:
+        fresh = data.scene
+        make_groups_sound(fresh)
+        # A file that the other window renamed is still the same file.
+        here, there = self.scene.index(), fresh.index()
+        lost = {card.file_id: name for name, card in here.items() if card.file_id and name not in there}
+        renames = {lost[card.file_id]: name for name, card in there.items() if name not in here and card.file_id in lost}
+        state = self.dispatcher.state
+        if renames:
+            self.history.translate(lambda change: state.renamed_change(change, renames))
+        state.take_over(fresh, renames)
+        data.scene = self.scene
+        self._data = data
+        refresh_links(self.folder, self.scene)
+        self._show_inherited()
+        self._looks.clear()
+        self._joined = self._has_joins()
+        if self.perspective == "graph":
+            self._choose_only_visible()
+
+    # ---- notes ----
+
+    # Take the words typed into a note that said something when the typing began.
+    def write_note(self, card: SceneCard, began_with: str, text: str) -> None:
+        if text == began_with:
+            return
+        now = self.scene.find_card(card.placement_id)
+        if now is None:
+            # Another window removed the note meanwhile, but what was typed must not vanish.
+            add = add_note_command(card.x, card.y, w=card.w, h=card.h, label=card.label, note_text=text)
+            with self.scene.seen_as("canvas"):
+                self.run(add)
+            self.message = "This note was removed in another window. Your words are in a new note on the canvas."
+            return
+        changed = now.note_text not in (began_with, text)
+        if self.run(set_note_text_command(now.placement_id, text, linked=now.proxy is not None)).ok and changed:
+            self.message = "This note was changed in another window meanwhile. Yours is shown; Ctrl+Z shows the other version."
 
     # ---- links ----
 
@@ -505,22 +592,29 @@ class CanvasSession:
     # ---- saving ----
 
     # Save when the canvas has rested long enough after the last change.
-    def save_if_due(self) -> None:
-        if self._changed_at is not None and self.clock() - self._changed_at >= SAVE_DELAY:
+    # Say whether it did, because saving may bring in changes of other windows.
+    def save_if_due(self) -> bool:
+        due = self._changed_at is not None and self.clock() - self._changed_at >= SAVE_DELAY
+        if due:
             self.flush()
+        return due
 
     # Save now if anything changed.
     def flush(self) -> None:
         if self._changed_at is None:
             return
+        self._changed_at = None
         try:
-            kept = self._file.save(self._data)
+            # Nobody else can save between looking at their version and writing ours.
+            with self._file.locked():
+                self._join_others()
+                kept = self._file.save(self._data)
         except OSError as error:
             # Keep the change waiting, but do not try again on every frame.
             self._changed_at = float("inf")
             self.message = f"Not saved: {error.strerror or error}"
             return
-        self._changed_at = None
+        self._agreed = document_of(self.folder, self._data)
         if kept is not None:
             self.message = f"Another version of this canvas was on disk. It is kept as {kept.name}"
 
@@ -596,9 +690,6 @@ class CanvasSession:
         folder = folder.resolve()
         if not folder.is_dir():
             self.message = f"Folder not found: {folder}"
-            return None
-        if folder == self.folder:
-            self.message = "This folder is open in this window. Two windows on one folder do not share their changes yet."
             return None
         # The new window reads the disk, so it must find the latest state there.
         self.flush()

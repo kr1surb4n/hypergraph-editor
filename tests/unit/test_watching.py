@@ -198,7 +198,11 @@ def test_another_writer(session, world):
     wait(session)
     assert session.message == ""
     path = world / ".canvas" / "shell_canvas.json"
-    path.write_text(json.dumps(json.loads(path.read_text())) + "\n\n")
+    document = json.loads(path.read_text())
+    next(one for one in document["cards"] if one["placement_id"] == A)["x"] = 777
+    path.write_text(json.dumps(document))
+    assert wait(session) and session.scene.card_by_id(A).x == 777
+    path.write_text("[]")
     wait(session)
     assert "Another program" in session.message
     session.message = ""

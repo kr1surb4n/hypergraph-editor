@@ -34,7 +34,7 @@ def test_changes_are_saved_first(session, world):
 
 # Without a place to go nothing opens, and the reason is said.
 def test_reasons(session, world, add_portal):
-    for number, (path, words) in enumerate((("", "no target"), ("nowhere", "not found"), (".", "this window"))):
+    for number, (path, words) in enumerate((("", "no target"), ("nowhere", "not found"))):
         assert session.folder_for_window(add_portal(session, path, name=f"p{number}")) is None
         assert words in session.message
     assert session.folder_for_window(session.scene.card_by_id("fs:a.txt")) is None
@@ -54,11 +54,12 @@ def test_the_menu(session, add_portal, graph):
 def test_the_command(tmp_path):
     command = command_for(tmp_path / "-odd name; rm")
     assert command[0] == sys.executable and command[-1] == str(tmp_path / "-odd name; rm")
+    assert "--graph" in command_for(tmp_path, "graph") and "--graph" not in command
 
 
 # A window that breaks down is reported once; one that was closed is not.
 def test_broken_windows_are_reported(tmp_path):
-    windows = Windows(lambda folder: [sys.executable, "-c", f"raise SystemExit({int(folder.name == 'bad')})"])
+    windows = Windows(lambda folder, _view: [sys.executable, "-c", f"raise SystemExit({int(folder.name == 'bad')})"])
     windows.open(tmp_path / "bad")
     windows.open(tmp_path / "good")
     broken, deadline = [], time.time() + 10
@@ -67,7 +68,7 @@ def test_broken_windows_are_reported(tmp_path):
         time.sleep(0.01)
     assert broken == [tmp_path / "bad"] and windows.broken() == []
     # A program that cannot even start gives a reason instead of an exception.
-    assert Windows(lambda folder: ["/nowhere/python"]).open(tmp_path)
+    assert Windows(lambda folder, _view: ["/nowhere/python"]).open(tmp_path)
 
 
 # What is done in the window of a folder shows through a portal to it in another window.

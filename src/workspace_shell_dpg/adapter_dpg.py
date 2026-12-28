@@ -31,7 +31,6 @@ from workspace_shell_dpg.menu import (
     relate_command,
     remove_command,
     rename_file_command,
-    set_note_text_command,
     set_portal_target_command,
     tidy_graph_command,
     to_edge_command,
@@ -266,6 +265,7 @@ class ShellWindow:
             "edit_portal_target": lambda: self.ask_target(card),
             "rename": lambda: self.ask_name(card),
             "enter_portal": lambda: self.session.enter_card(card),
+            "open_beside": self.open_beside,
             "open_window": lambda: self.open_window(card),
             "enter_card": lambda: self.session.enter_card(card),
             "use_here": lambda: self.use_here(card, asked),
@@ -312,6 +312,15 @@ class ShellWindow:
             # A warning about saving is more important than good news.
             self.session.message = reason or self.session.message or f"“{folder.name or folder}” opens in a new window"
 
+    # Open this folder in a second window that shows the other perspective.
+    def open_beside(self) -> None:
+        session = self.session
+        other = "canvas" if session.perspective == "graph" else "graph"
+        # The new window reads the disk.
+        session.message = ""
+        session.flush()
+        session.message = self.windows.open(session.folder, other) or session.message or f"The {other} opens in a new window"
+
     # Link the thing that was pointed at inside a portal, beside that portal.
     def use_here(self, portal: SceneCard, asked: Request) -> None:
         inside = asked.inside
@@ -326,12 +335,10 @@ class ShellWindow:
             self.session.message = READ_ONLY_REASON
             return
 
-        # Save through a command, so it can be undone like everything else.
-        def accept(text: str) -> None:
-            if text != card.note_text:
-                self.act(lambda: self.session.run(set_note_text_command(card.placement_id, text, linked=card.proxy is not None)))
-
-        self.dialogs.ask_text("Edit note", card.note_text, accept, multiline=True)
+        # The note may change in another window while the user types here.
+        began_with = card.note_text
+        accept = lambda text: self.act(lambda: self.session.write_note(card, began_with, text))
+        self.dialogs.ask_text("Edit note", began_with, accept, multiline=True)
 
     # Ask where a portal should lead.
     def ask_target(self, card: SceneCard) -> None:
@@ -575,10 +582,12 @@ class ShellWindow:
     # Do everything that belongs to one frame.
     def frame(self) -> None:
         self._follow_window_size()
-        self.session.save_if_due()
-        # A running drag must not have its cards changed under the pointer.
-        if not self.pointer.busy and self.session.watch():
-            self.needs_drawing = True
+        # A running drag must not have its cards changed under the pointer. Saving can do that too.
+        if not self.pointer.busy:
+            if self.session.save_if_due():
+                self.needs_drawing = True
+            if self.session.watch():
+                self.needs_drawing = True
         self._show_trail()
         self._show_title()
         for folder in self.windows.broken():
@@ -613,12 +622,17 @@ def _run_callbacks(window: ShellWindow) -> None:
 
 
 # Open a folder in a window and stay until it is closed.
-def main(cli_arg: str | None = None) -> int:
+def main(cli_arg: str | None = None, perspective: str = "canvas") -> int:
     folder = resolve_folder(cli_arg, os.environ, Path.cwd())
     if not folder.is_dir():
         print(f"Folder not found: {folder}", file=sys.stderr)
         return 1
     session = CanvasSession(folder)
+    if perspective != session.perspective:
+        # Switching clears the line at the bottom, but a problem with the saved canvas must stay visible.
+        problem = session.message
+        session.set_perspective(perspective)
+        session.message = problem
 
     dpg.create_context()
     # Callbacks run between frames on this thread, so nothing changes while it is drawn.

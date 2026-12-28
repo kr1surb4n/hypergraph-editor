@@ -16,6 +16,7 @@ from workspace_shell_dpg.portal_projection import normalized_portal_projection
 from workspace_shell_dpg.relations import relation_size, shown_words
 from workspace_shell_dpg.scene import STUB_PORTAL_TARGET, Scene, SceneCard
 from workspace_shell_dpg.persistence import SIDECAR_DIR
+from workspace_shell_dpg.sharing import make_groups_sound, merge_members
 from workspace_shell_dpg.sources import (
     FILE_ID_PREFIX,
     READ_ONLY,
@@ -68,6 +69,21 @@ def _geometry(payload: dict) -> tuple[float, float, float, float] | None:
 def _frozen(card: SceneCard) -> SceneCard:
     clone = copy.copy(card)
     clone.selected = False
+    return clone
+
+
+# Take one step on a card back, or make it again: only the fields that the step changed go from old to new.
+# Everything else stays as it is now, because another window may have changed it since.
+def _with_step(now: SceneCard, old: SceneCard, new: SceneCard) -> SceneCard:
+    clone = copy.copy(now)
+    for item in fields(SceneCard):
+        was, wanted = getattr(old, item.name), getattr(new, item.name)
+        if item.name == "selected" or was == wanted:
+            continue
+        # Cards that others put into a group or took out stay so.
+        if item.name == "members" and None not in (was, wanted, now.members):
+            wanted = tuple(merge_members(was, wanted, now.members))
+        setattr(clone, item.name, wanted)
     return clone
 
 
@@ -178,15 +194,23 @@ class SceneState:
                 return refuse(reason)
         wanted = {card.placement_id: card for card in self.scene.cards}
         known = set(change.order[0]) | set(change.order[1])
+        parked = {card.placement_id for card in self.scene.parked}
         for name, sides in change.cards.items():
-            if sides[side] is None:
+            old, new = sides[1 - side], sides[side]
+            if new is None:
                 wanted.pop(name, None)
-            else:
-                wanted[name] = sides[side]
+            elif old is None:
+                wanted[name] = new
+            elif name in wanted:
+                wanted[name] = _with_step(wanted[name], old, new)
+            # What another window removed stays removed. A file that is only away for now keeps its steps.
+            elif name in parked:
+                wanted[name] = new
         # Files may have come or gone since: newcomers stay, and what left is not missed.
         order = [name for name in change.order[side] if name in wanted]
         order += [name for name in wanted if name not in known]
         self._become(wanted, tuple(order))
+        make_groups_sound(self.scene)
         # Remembered cards may hold old words of a linked note.
         if self.folder is not None:
             refresh_links(self.folder, self.scene)
