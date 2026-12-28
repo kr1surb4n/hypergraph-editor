@@ -87,7 +87,7 @@ Approved by the user on 2026-12-28. Why and how: `design/2026-12-28-perspectives
 | 34 ✅ 2026-12-28 | relate things on two canvases |
 | 35 ✅ 2026-12-28 | define your own kinds of arrows: line, colour, arrowhead, roles, and a filter that comes with them |
 | 36 ✅ 2026-12-28 | save your own views and open them on other folders |
-| 37 | plug the library's answers into cards and canvases, and send changes back |
+| 37 ✅ 2026-12-28 | plug the library's answers into cards and canvases, and send changes back |
 
 ## Stage E: the hidden hypergraph of software (both parts)
 

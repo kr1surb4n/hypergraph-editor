@@ -188,7 +188,7 @@ You can also draw a pipe to a group you have, or to a **portal**: then the cards
 | `{"edge": 1, "attrs": {"name": "knows"}}` | the name of a relation |
 | `{"edge": 1, "node": 1, "direction": "tail"}` | the thing takes part in the relation; `tail` is the subject |
 
-With `"gone": true` in it, a record says that something is gone. A whole HIF file works too: `jq -c . file.hif.json`.
+With `"gone": true` in it, a record says that something is gone. The line `{"all": true}` says that this was everything, for programs that never end. A whole HIF file works too: `jq -c . file.hif.json`.
 
 - **Run again** and the cards follow: places, sizes and looks stay yours, names and words come from the program.
 - **Gone:** what a complete run did not speak of is marked in orange. *Remove what is gone* in the menu of the group or of an empty place takes it away. After an error or *Stop*, nothing is marked.
@@ -196,6 +196,34 @@ With `"gone": true` in it, a record says that something is gone. A whole HIF fil
 - A card that you remove comes back with the next run, as long as the program speaks of it. *Hide* it instead.
 - Ctrl+Z skips what arrived. At most 5000 things and relations fit into one plug.
 - A group or a portal at the **beginning** of a pipe sends what it holds as such lines, once for each run.
+
+## The relations of another folder, live
+
+Right-click a folder or a portal → **Show its relations here, live**. Two commands and a group appear and run. The group holds the relations of that folder and follows every change.
+
+**What you change in the group is changed there too:**
+
+- the word of a relation, its direction, or the whole relation when you remove it
+- a new relation between two cards of the group (choose both, press **R**)
+- Ctrl+Z sends the old state back
+
+Good to know:
+
+- Removing a *card* only takes it out of this view.
+- `1 change waits` in the title of the group: it is not taken over yet. It is saved and goes out with the next *Run*. *Forget my changes* in the menu of the group gives it up.
+- Files and notes get their names in their own folder, not here.
+- After opening a canvas nothing runs. Right-click one of the commands → *Run 3 connected cards*.
+
+**With your own programs:** a group between two pipes always works like this: `program | group | program`. The second program gets only what you change. Without the second pipe the cards are read-only.
+
+**The command `hypergraph`** works in every script and command on a canvas:
+
+| Type | You get |
+|---|---|
+| `hypergraph find --words` | the relations of this folder as sentences |
+| `hypergraph find --about app.py --above` | what is said about one file, also in the folders above |
+| `hypergraph watch ../design` | the relations of a folder, and every change |
+| `printf 'app.py\timplements\tplan.md\n' \| hypergraph change` | a new relation |
 
 ## Pipes
 
