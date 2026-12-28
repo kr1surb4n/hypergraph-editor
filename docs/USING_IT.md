@@ -190,6 +190,11 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 - *Delete … from the project…* deletes code. It lists what still uses it and asks first.
 - Removing a card changes only this view. *Show all classes again* on the group brings it back.
 
+**Tests and documents beside their code:** right-click a Python file or a class, *Show its tests and documents*.
+
+- The arrows "tests", "sets up" and "describes" follow the words in the files.
+- Choose it again to add what is new. For a file, the message names what no test uses.
+
 **In the browser:** right-click a page → *Open in browser*. What you save shows there at once. Only this computer can see it, and only while the canvas is open.
 
 ## Scripts

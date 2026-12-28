@@ -101,7 +101,7 @@ Approved by the user on 2026-12-28. Why and how: `design/2026-12-28-perspectives
 | 43 ✅ 2026-12-28 | follow connections between files, such as a class in HTML and its CSS; rename it everywhere at once |
 | 44 ✅ 2026-12-28 | see Python classes as UML that follows the code |
 | 45 ✅ 2026-12-28 | change the code by changing the UML |
-| 46 | have documents, tests and fixtures joined to their code |
+| 46 ✅ 2026-12-28 | have documents, tests and fixtures joined to their code |
 
 ## Stage F: hypergraphs for everybody (library)
 
