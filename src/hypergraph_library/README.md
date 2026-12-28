@@ -30,6 +30,7 @@ print(library.find(thing="fs:app.py", above=True)[0].sentence())  # app.py — i
 | `hypergraph get [FOLDER]` | says all relations and groups as lines |
 | `hypergraph find [FOLDER] [--about THING] [--word WORD] [--above] [--words]` | says relations as lines, or with `--words` as sentences |
 | `hypergraph watch …` | the same as `find`, and then every change |
+| `hypergraph analyse [FOLDER] [--here]` | says in plain words what stands out, for the folder and those below; needs `pip install hypernetx xgi` |
 | `hypergraph pieces FILE` | lists the pieces of a file, each with its line |
 | `hypergraph change [FOLDER]` | reads such lines and writes them down: what comes together in one step, or not at all |
 
@@ -51,6 +52,8 @@ In the editor every script finds the command. Elsewhere it is `src/hypergraph_li
 | `choosing.py` | gives the words of only the chosen pieces, with indentation and commas |
 | `blocks.py`, `code_words.py` | where rows of code may stand and what they need; suggestions for them |
 | `arranging.py` | changes, adds, moves and takes out pieces; refuses what would break the file |
+| `whole.py` | brings the libraries of a folder and all below it together |
+| `analysis.py` | says what HyperNetX and XGI find out, in sentences |
 | `joined.py` | finds the tests, fixtures and documents that belong to Python code |
 | `python_names.py` | finds every place of a class or a member in Python files, and renames it there only |
 | `python_changes.py` | changes members, bases and classes with as little other text as possible |

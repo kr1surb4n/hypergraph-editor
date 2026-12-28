@@ -182,7 +182,7 @@ class Library:
                 continue
         if thing is not None:
             # A link counts as what it leads to.
-            wanted = {(self.folder, thing), self._address({one.id: one for one in things_in(document)}, thing)}
+            wanted = {(self.folder, thing), self.address({one.id: one for one in things_in(document)}, thing)}
             found = [one for one in found if wanted & set(one.ends)]
         return [one for one in found if label is None or one.label == label]
 
@@ -195,7 +195,7 @@ class Library:
                 edge.id,
                 edge.label,
                 self.folder,
-                tuple(self._address(things, end) for end in edge.joins),
+                tuple(self.address(things, end) for end in edge.joins),
                 tuple(sentence_name(end, edges, things) for end in edge.joins),
             )
             for edge in edges.values()
@@ -203,7 +203,7 @@ class Library:
         ]
 
     # Say where a thing really lives. A link counts as its original.
-    def _address(self, things: dict[str, Thing], name: str) -> Address:
+    def address(self, things: dict[str, Thing], name: str) -> Address:
         thing = things.get(name)
         if thing is None or thing.canvas is None:
             return (self.folder, name)

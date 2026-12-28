@@ -126,6 +126,23 @@ def _say_pieces(path: Path) -> int:
     return 0
 
 
+# Say what stands out, one sentence on each line. Give 1 when the libraries for it are not there.
+def _say_findings(given: argparse.Namespace) -> int:
+    # Only this command needs them, and they are big.
+    from hypergraph_library.analysis import analyse
+    from hypergraph_library.whole import whole_of
+
+    whole = whole_of(given.folder, below=not given.here)
+    for name in whole.damaged:
+        _complain(f"the library of “{name}” cannot be read and was left out")
+    try:
+        _say("".join(f"{one.words}\n" for one in analyse(whole)))
+    except NotPossible as reason:
+        _complain(reason)
+        return 1
+    return 0
+
+
 # Describe the commands.
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="hypergraph", description=__doc__)
@@ -144,6 +161,10 @@ def _parser() -> argparse.ArgumentParser:
             command.add_argument("--above", action="store_true", help="also those from the folders above")
         if name == "find":
             command.add_argument("--words", action="store_true", help="sentences for people instead of lines")
+    words = "say in plain words what stands out among the relations of a folder and those below (needs HyperNetX and XGI)"
+    command = commands.add_parser("analyse", help=words, description=words)
+    command.add_argument("folder", nargs="?", default=".", type=Path, help="this folder when left out")
+    command.add_argument("--here", action="store_true", help="leave the folders below out")
     command = commands.add_parser("pieces", help="list the pieces of a file", description="list the pieces of a file, each with its line")
     command.add_argument("file", type=Path)
     return parser
@@ -161,6 +182,8 @@ def run() -> int:
         _complain(f"there is no folder “{given.folder}”")
         return 1
     try:
+        if given.command == "analyse":
+            return _say_findings(given)
         if given.command == "change":
             return _change(given.folder)
         if given.command == "watch":
