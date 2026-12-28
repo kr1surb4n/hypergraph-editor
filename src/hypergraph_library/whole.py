@@ -10,7 +10,7 @@ from typing import Any
 
 from hypergraph_library.library import Library
 from hypergraph_library.model import Address, Damaged
-from hypergraph_library.store import LIBRARY_NAME, SIDECAR_DIR
+from hypergraph_library.store import library_path
 
 # What stands between the folder and the id of something that lives in another folder.
 BETWEEN = "//"
@@ -78,7 +78,7 @@ def _name_from(id: str) -> str:
 # Find all folders that have a library.
 def folders_with(top: Path) -> Iterator[Path]:
     for folder, inside, _names in os.walk(top):
-        if (Path(folder) / SIDECAR_DIR / LIBRARY_NAME).is_file():
+        if library_path(Path(folder)).is_file():
             yield Path(folder)
         inside[:] = sorted(name for name in inside if not name.startswith(".") and name not in _SKIPPED)
 

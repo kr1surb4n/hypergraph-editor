@@ -165,6 +165,10 @@ def _parser() -> argparse.ArgumentParser:
     command = commands.add_parser("analyse", help=words, description=words)
     command.add_argument("folder", nargs="?", default=".", type=Path, help="this folder when left out")
     command.add_argument("--here", action="store_true", help="leave the folders below out")
+    words = "keep the library of a folder in a database, which stays fast when it is big, or as readable text"
+    command = commands.add_parser("store", help=words, description=words)
+    command.add_argument("kind", choices=("database", "text"))
+    command.add_argument("folder", nargs="?", default=".", type=Path, help="this folder when left out")
     command = commands.add_parser("pieces", help="list the pieces of a file", description="list the pieces of a file, each with its line")
     command.add_argument("file", type=Path)
     return parser
@@ -182,6 +186,11 @@ def run() -> int:
         _complain(f"there is no folder “{given.folder}”")
         return 1
     try:
+        if given.command == "store":
+            library = Library(given.folder)
+            kept, count = library.keep_in(given.kind), len(library.edges())
+            _say(f"{count} relation{'s' if count != 1 else ''} and groups in the {given.kind} {library.path}\n" + (f"the old file is kept: {kept}\n" if kept else ""))
+            return 0
         if given.command == "analyse":
             return _say_findings(given)
         if given.command == "change":

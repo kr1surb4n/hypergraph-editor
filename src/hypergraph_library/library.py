@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import time
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from pathlib import Path
 from typing import Any
 
+from hypergraph_library.database import Database
 from hypergraph_library.model import GROUP, RELATION, Address, Damaged, Edge, Kind, NotPossible, Statement, Thing, word_key
 from hypergraph_library.rules import in_circles, sound_groups
-from hypergraph_library.store import LIBRARY_NAME, SIDECAR_DIR, VERSION, keep_copy, locked, read_library, stamp_of, text_of, write_text
+from hypergraph_library.store import DATABASE_NAME, LIBRARY_NAME, SIDECAR_DIR, VERSION, keep_copy, library_path, locked, read_library, stamp_of, text_of, write_text
 
 # The fields of a saved relation or group that this version understands.
 _EDGE_FIELDS = {"id", "kind", "label", "joins", "values", "copy"}
@@ -76,6 +77,11 @@ def _thing_record(thing: Thing) -> dict[str, Any]:
     return {"id": thing.id, "kind": thing.kind, "name": thing.name, **where}
 
 
+# The same, keeping what an older record says beyond our fields.
+def _merged_thing(thing: Thing, old: dict[str, Any]) -> dict[str, Any]:
+    return _thing_record(thing) | {key: value for key, value in old.items() if key not in _THING_FIELDS}
+
+
 # Read one saved kind, or None when this version cannot use it. A part that makes no sense counts as not said.
 def _kind_from(record: Any, folder: Path) -> Kind | None:
     if not isinstance(record, dict) or not isinstance(record.get("word"), str) or not word_key(record["word"]):
@@ -111,7 +117,14 @@ def _check(edges: dict[str, Edge], new: Iterable[Edge]) -> None:
             raise NotPossible(f"The relation “{edge.label}” needs at least two different things")
     circles = in_circles({edge.id: edge.joins for edge in edges.values() if edge.kind == RELATION})
     if circles:
-        names = ", ".join(sorted(f"“{edges[name].label}”" for name in circles))
+        # Those that are only built on the circle are not to blame. What the new ones lead to is.
+        reached, waiting = set(), [edge.id for edge in new]
+        while waiting:
+            name = waiting.pop()
+            if name in circles and name not in reached:
+                reached.add(name)
+                waiting += edges[name].joins
+        names = ", ".join(sorted(f"“{edges[name].label}”" for name in reached or circles))
         raise NotPossible(f"Relations would point at each other in a circle: {names}")
     groups = {edge.id: edge.joins for edge in edges.values() if edge.kind == GROUP}
     for name, members in sound_groups(groups, set(groups)).items():
@@ -124,12 +137,37 @@ class Library:
     # What is joined with what in one folder.
     def __init__(self, folder: Path | str):
         self.folder = Path(folder).resolve()
-        self.path = self.folder / SIDECAR_DIR / LIBRARY_NAME
+
+    # The file that is the library now. It can change its kind while a program runs.
+    @property
+    def path(self) -> Path:
+        return library_path(self.folder)
+
+    # Give the database, or None when a text file is the library.
+    def _database(self) -> Database | None:
+        path = self.path
+        return Database(path) if path.name == DATABASE_NAME else None
 
     # Read the saved document. A folder without one has an empty library.
     def read(self) -> dict[str, Any]:
+        return self._ask(lambda database: database.read())
+
+    # Read only what has to do with some names, and what is needed to understand it. A text file is always read as a whole.
+    def near(self, names: Iterable[str], up: int | None = None, label: str | None = None) -> dict[str, Any]:
+        return self._ask(lambda database: database.near(names, up, label=label))
+
+    # Ask the database when there is one, else read the text file.
+    def _ask(self, question: Callable[[Database], dict[str, Any]]) -> dict[str, Any]:
+        database = self._database()
+        if database is not None:
+            try:
+                return question(database)
+            except Damaged:
+                # Somebody may have gone back to a text file at this very moment.
+                if database.path.exists():
+                    raise
         try:
-            content = self.path.read_bytes()
+            content = (self.folder / SIDECAR_DIR / LIBRARY_NAME).read_bytes()
         except (FileNotFoundError, NotADirectoryError):
             return {"version": VERSION, "edges": [], "things": []}
         except OSError as error:
@@ -140,7 +178,7 @@ class Library:
 
     # Give one relation, group or thing by its id, or None.
     def get(self, name: str) -> Edge | Thing | None:
-        document = self.read()
+        document = self.near([name], up=0)
         return next((one for one in (*edges_in(document), *things_in(document)) if one.id == name), None)
 
     # List all relations and groups of this folder.
@@ -171,20 +209,27 @@ class Library:
 
     # Find relations as sentences: about one thing, with one word, and also those written in the folders above.
     def find(self, thing: str | None = None, label: str | None = None, above: bool = False) -> list[Statement]:
-        document = self.read()
-        found = self._statements(document)
+        wanted: set[Address] = set()
+        if thing is not None:
+            # A link counts as what it leads to.
+            wanted = {(self.folder, thing), self.address({one.id: one for one in things_in(self.near([thing], up=0))}, thing)}
+        found = self._statements(self._about(wanted, label))
         for folder in folders_above(self.folder) if above else ():
             other = Library(folder)
             try:
-                found += other._statements(other.read())
+                found += other._statements(other._about(wanted, label))
             except Damaged:
                 # A library that cannot be read simply has nothing to say here.
                 continue
         if thing is not None:
-            # A link counts as what it leads to.
-            wanted = {(self.folder, thing), self.address({one.id: one for one in things_in(document)}, thing)}
             found = [one for one in found if wanted & set(one.ends)]
         return [one for one in found if label is None or one.label == label]
+
+    # Read what can have to do with some places or a word; without both, everything.
+    def _about(self, wanted: set[Address], label: str | None) -> dict[str, Any]:
+        if wanted:
+            return self.near([element for _folder, element in wanted], up=1)
+        return self.near([], up=0, label=label) if label is not None else self.read()
 
     # Read the relations of a document as sentences.
     def _statements(self, document: dict[str, Any]) -> list[Statement]:
@@ -226,6 +271,10 @@ class Library:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # Nobody else can write between reading and writing.
         with locked(self.path.parent):
+            database = self._database()
+            if database is not None:
+                self._change_database(database, put, remove, things, kinds, dropped)
+                return
             document = self.read()
             edges = {edge.id: edge for edge in edges_in(document) if edge.id not in remove} | {edge.id: edge for edge in put}
             _check(edges, put)
@@ -233,31 +282,74 @@ class Library:
             changed["things"] = _put_things(document.get("things", []), things, changed["edges"])
             if kinds or dropped:
                 changed["kinds"] = _put_kinds(document.get("kinds", []), kinds, dropped)
+                if not changed["kinds"]:
+                    del changed["kinds"]
             if changed != document:
                 write_text(self.path, text_of(changed))
 
+    # The same change in a database, where only what is near is looked at.
+    def _change_database(self, database: Database, put: list[Edge], remove: set[str], things: list[Thing], kinds: list[Kind], dropped: set[str]) -> None:
+        with database.change() as change:
+            if put:
+                near = change.near({name for edge in put for name in (edge.id, *edge.joins)})
+                _check({edge.id: edge for edge in edges_in(near) if edge.id not in remove} | {edge.id: edge for edge in put}, put)
+            change.edges({edge.id: lambda old, edge=edge: _record_of(edge, old) for edge in put}, remove)
+            change.things({thing.id: lambda old, thing=thing: _merged_thing(thing, old) for thing in things})
+            if kinds or dropped:
+                change.kinds(lambda old: _put_kinds(old, kinds, dropped))
+
+    # Keep the library in a “database” or as “text” from now on. Give back where the old file is kept, or None when nothing had to be done.
+    def keep_in(self, kind: str) -> Path | None:
+        sidecar = self.folder / SIDECAR_DIR
+        sidecar.mkdir(parents=True, exist_ok=True)
+        text, database, now = sidecar / LIBRARY_NAME, sidecar / DATABASE_NAME, time.strftime("%Y%m%d-%H%M%S")
+        with locked(sidecar):
+            if (kind == "database") == database.exists():
+                return None
+            document = self.read()
+            if kind == "database":
+                # From here on the database counts, and should the program end now, both say the same.
+                Database(database).create(document)
+                old = text
+            else:
+                # A text file beside a database did not count, but it may be somebody's.
+                if text.exists():
+                    keep_copy(text, f"{text.stem}.kept-{now}")
+                write_text(text, text_of(document))
+                old = database
+            if not old.exists():
+                return None
+            kept = keep_copy(old, f"{old.stem}.before-{now}")
+            old.unlink()
+            return kept
+
     # Move a library that cannot be read out of the way under a new name.
     def keep_aside(self) -> Path:
-        kept = keep_copy(self.path, f"{self.path.stem}.kept-{time.strftime('%Y%m%d-%H%M%S')}")
-        self.path.unlink()
+        path = self.path
+        kept = keep_copy(path, f"{path.stem}.kept-{time.strftime('%Y%m%d-%H%M%S')}")
+        path.unlink()
         return kept
 
     # ---- the fourth door: watch ----
 
     # Begin to watch for changes that others make.
     def watch(self) -> Watch:
-        return Watch(self.path)
+        return Watch(self.folder)
 
 
 class Watch:
     # Remembers which version of a library was seen last.
-    def __init__(self, path: Path):
-        self._path = path
-        self._seen = stamp_of(path)
+    def __init__(self, folder: Path):
+        self._paths = [folder / SIDECAR_DIR / name for name in (LIBRARY_NAME, DATABASE_NAME)]
+        self._seen = self._stamps()
+
+    # Describe both files that can be the library.
+    def _stamps(self) -> list[Any]:
+        return [stamp_of(path) for path in self._paths]
 
     # Say whether the library was written since the last question.
     def changed(self) -> bool:
-        now = stamp_of(self._path)
+        now = self._stamps()
         changed, self._seen = now != self._seen, now
         return changed
 
@@ -303,7 +395,7 @@ def _put_things(records: list[Any], things: list[Thing], edges: list[Any]) -> li
     for record in records:
         name = _id_of(record)
         if name in new:
-            found.append(_thing_record(new.pop(name)) | {key: value for key, value in record.items() if key not in _THING_FIELDS})
+            found.append(_merged_thing(new.pop(name), record))
         elif name is None or name in joined:
             found.append(record)
     return found + [_thing_record(thing) for thing in new.values()]

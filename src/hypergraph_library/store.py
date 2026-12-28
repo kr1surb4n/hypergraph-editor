@@ -19,6 +19,8 @@ from hypergraph_library.model import Damaged
 # The folder beside the things in which everything about them is kept.
 SIDECAR_DIR = ".canvas"
 LIBRARY_NAME = "hypergraph.json"
+# When this one is there, it is the library, and the text file does not count.
+DATABASE_NAME = "hypergraph.db"
 VERSION = 1
 
 # How long to wait for another program that is just saving in the same folder, in seconds.
@@ -27,8 +29,8 @@ LOCK_WAIT = 2.0
 # The folders that this thread keeps to itself right now.
 _mine = threading.local()
 
-# What tells one version of a file from another: slot on the disk, time of writing, size.
-Stamp = tuple[int, int, int]
+# What tells one version of a file from another: slot on the disk, time of writing, size. For a database its own count of changes follows.
+Stamp = tuple[int, ...]
 
 
 # Keep other programs from saving in a folder until this is done. The folder must exist.
@@ -66,9 +68,21 @@ def locked(sidecar: Path) -> Iterator[None]:
 def stamp_of(path: Path) -> Stamp | None:
     try:
         info = path.stat()
+        found = (info.st_ino, info.st_mtime_ns, info.st_size)
+        if path.suffix == ".db":
+            # It is changed in place, so two quick changes can look the same from outside. SQLite counts them here.
+            with open(path, "rb") as file:
+                file.seek(24)
+                found += (int.from_bytes(file.read(4), "big"),)
     except OSError:
         return None
-    return (info.st_ino, info.st_mtime_ns, info.st_size)
+    return found
+
+
+# Find the file of a folder's library: the database when there is one, else the text file.
+def library_path(folder: Path) -> Path:
+    database = folder / SIDECAR_DIR / DATABASE_NAME
+    return database if database.exists() else folder / SIDECAR_DIR / LIBRARY_NAME
 
 
 # Write a text in one step, so nobody ever sees half of it.
@@ -87,10 +101,14 @@ def write_text(target: Path, text: str) -> None:
 
 # Give a file a second name that nobody uses yet, so writing over it loses nothing.
 def keep_copy(path: Path, name: str) -> Path:
-    target, number = path.with_name(f"{name}.json"), 1
+    target, number = path.with_name(f"{name}{path.suffix}"), 1
     while target.exists():
         number += 1
-        target = path.with_name(f"{name}-{number}.json")
+        target = path.with_name(f"{name}-{number}{path.suffix}")
+    # A database is changed in place, and a second name would change with it.
+    if path.suffix == ".db":
+        shutil.copy2(path, target)
+        return target
     try:
         os.link(path, target)
     except OSError:

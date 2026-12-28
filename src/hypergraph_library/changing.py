@@ -31,7 +31,7 @@ class Changes:
     def write(self) -> tuple[list[str], list[str]]:
         said, self.said = self.said, []
         library = Library(self.folder)
-        document = library.read()
+        document = library.near(_names_in(said))
         step = _Step(library.folder, {edge.id: edge for edge in edges_in(document)}, {thing.id: thing for thing in things_in(document)})
         step.take(said)
         put = [edge for name, edge in step.edges.items() if step.before.get(name) != edge]
@@ -40,6 +40,12 @@ class Changes:
         done = [sentence_name(edge.id, step.edges, step.things).strip("()") for edge in put]
         done += [f"removed: {sentence_name(name, step.before, step.things).strip('()')}" for name in sorted(removed)]
         return done, step.reasons
+
+
+# List every name that lines speak of, also as the file that may be meant.
+def _names_in(said: list[tuple[str, dict[str, Any]]]) -> set[str]:
+    names = {str(one[key]).removeprefix(".//") for _section, one in said for key in ("edge", "node") if key in one}
+    return names | {f"{_FILE}{name}" for name in names}
 
 
 class _Step:

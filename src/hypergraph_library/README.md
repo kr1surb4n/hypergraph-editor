@@ -2,7 +2,7 @@
 
 Keeps what is joined with what: relations and groups of things. It knows no editor and needs no other package; only taking files apart needs tree-sitter.
 
-Everything about a folder is in its `.canvas/hypergraph.json`, with one line for each relation, group and thing.
+Everything about a folder is in its `.canvas/hypergraph.json`, with one line for each relation, group and thing. A big library can be kept in `.canvas/hypergraph.db` instead, a database with the same records.
 
 ```python
 from hypergraph_library import Edge, Library, Thing
@@ -30,6 +30,7 @@ print(library.find(thing="fs:app.py", above=True)[0].sentence())  # app.py — i
 | `hypergraph get [FOLDER]` | says all relations and groups as lines |
 | `hypergraph find [FOLDER] [--about THING] [--word WORD] [--above] [--words]` | says relations as lines, or with `--words` as sentences |
 | `hypergraph watch …` | the same as `find`, and then every change |
+| `hypergraph store database [FOLDER]`, `hypergraph store text [FOLDER]` | keeps the library in a database, or as readable text; the old file stays under another name |
 | `hypergraph analyse [FOLDER] [--here]` | says in plain words what stands out, for the folder and those below; needs `pip install hypernetx xgi` |
 | `hypergraph pieces FILE` | lists the pieces of a file, each with its line |
 | `hypergraph change [FOLDER]` | reads such lines and writes them down: what comes together in one step, or not at all |
@@ -52,6 +53,7 @@ In the editor every script finds the command. Elsewhere it is `src/hypergraph_li
 | `choosing.py` | gives the words of only the chosen pieces, with indentation and commas |
 | `blocks.py`, `code_words.py` | where rows of code may stand and what they need; suggestions for them |
 | `arranging.py` | changes, adds, moves and takes out pieces; refuses what would break the file |
+| `database.py` | keeps a big library in an SQLite file, and reads only what is near |
 | `whole.py` | brings the libraries of a folder and all below it together |
 | `analysis.py` | says what HyperNetX and XGI find out, in sentences |
 | `joined.py` | finds the tests, fixtures and documents that belong to Python code |
