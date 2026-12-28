@@ -1,0 +1,161 @@
+"""The library as a command: get, find, watch and change what a folder keeps about its things and relations."""
+
+from __future__ import annotations
+
+import argparse
+import os
+import select
+import signal
+import sys
+from collections.abc import Iterator
+from pathlib import Path
+from typing import Any
+
+from hypergraph_library.changing import Changes
+from hypergraph_library.library import Library, folders_above
+from hypergraph_library.lines import ALL, as_lines, differences, records_in
+from hypergraph_library.model import Damaged, NotPossible, word_key
+
+# How often to look for changes, in milliseconds.
+LOOK_EVERY = 500
+
+# When nothing more comes for this long, in seconds, what came until then belongs together.
+PAUSE = 0.2
+
+
+# Say something at once, not only when much has gathered.
+def _say(text: str) -> None:
+    sys.stdout.write(text)
+    sys.stdout.flush()
+
+
+# Say what went wrong, without holding anything up.
+def _complain(reason: object) -> None:
+    print(f"hypergraph: {reason}", file=sys.stderr, flush=True)
+
+
+# Collect what was asked for.
+def _records(given: argparse.Namespace) -> list[dict[str, Any]]:
+    if given.command == "get":
+        return records_in(given.folder, groups=True)
+    return records_in(given.folder, given.about, given.word, given.above)
+
+
+# Say relations as sentences for people.
+def _say_words(given: argparse.Namespace) -> None:
+    asked = {one["edge"] for one in _records(given) if "edge" in one and "node" not in one}
+    for one in Library(given.folder).find(above=given.above):
+        name = one.relation_id if one.folder == given.folder else f"{os.path.relpath(one.folder, given.folder)}//{one.relation_id}"
+        if name in asked and (given.word is None or word_key(one.label) == word_key(given.word)):
+            _say(f"{one.sentence(given.folder)}\n")
+
+
+# Say everything, and then every change, until nobody listens any more.
+def _watch(given: argparse.Namespace) -> None:
+    folders = [given.folder, *(folders_above(given.folder) if given.above else ())]
+    watches = [Library(folder).watch() for folder in folders]
+    known: list[dict[str, Any]] = []
+    listener = select.poll()
+    # This asks only whether the other side is still there.
+    listener.register(sys.stdout.fileno(), 0)
+    first = True
+    while True:
+        # Every watch has to be asked, or a change would be told twice.
+        if any([watch.changed() for watch in watches]) or first:
+            try:
+                now = _records(given)
+                news = differences(known, now)
+                if news or first:
+                    _say(as_lines([*news, ALL]))
+                known, first = now, False
+            except Damaged as error:
+                # Somebody may repair it, so this goes on.
+                _complain(error)
+                first = False
+        if listener.poll(LOOK_EVERY):
+            return
+
+
+# Read lines as they come, those that come together at once. The last ones may still be unfinished.
+def _batches() -> Iterator[list[str]]:
+    rest, ready, source = b"", [], sys.stdin.fileno()
+    while True:
+        if ready and not select.select([source], [], [], PAUSE)[0]:
+            yield ready
+            ready = []
+        piece = os.read(source, 65536)
+        *lines, rest = (rest + piece).split(b"\n") if piece else (rest, b"")
+        ready += [line for line in (one.decode("utf-8", errors="replace").strip() for one in lines) if line]
+        if not piece:
+            yield ready
+            return
+
+
+# Write what lines say into the library. Give 1 when something was refused.
+def _change(folder: Path) -> int:
+    code = 0
+    for lines in _batches():
+        changes = Changes(folder)
+        reasons = [reason for reason in map(changes.read, lines) if reason is not None]
+        try:
+            done, more = changes.write()
+            reasons += more
+            _say("".join(f"{one}\n" for one in done))
+        except (NotPossible, Damaged, OSError) as error:
+            reasons.append(f"nothing was changed: {error}")
+        for reason in reasons:
+            _complain(reason)
+            code = 1
+    return code
+
+
+# Describe the four commands.
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="hypergraph", description=__doc__)
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name, words in (
+        ("get", "say all relations and groups of a folder as lines"),
+        ("find", "say relations as lines"),
+        ("watch", "say relations as lines, and then every change"),
+        ("change", "read lines and write what they say into the library"),
+    ):
+        command = commands.add_parser(name, help=words, description=words)
+        command.add_argument("folder", nargs="?", default=".", type=Path, help="this folder when left out")
+        if name in ("find", "watch"):
+            command.add_argument("--about", metavar="THING", help="only relations of this file, note or id")
+            command.add_argument("--word", help="only relations with this word")
+            command.add_argument("--above", action="store_true", help="also those from the folders above")
+        if name == "find":
+            command.add_argument("--words", action="store_true", help="sentences for people instead of lines")
+    return parser
+
+
+# Do what the command line asks for.
+def run() -> int:
+    given = _parser().parse_args()
+    # Whoever stops reading ends this without a word, as with other commands.
+    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+    given.folder = given.folder.resolve()
+    if not given.folder.is_dir():
+        _complain(f"there is no folder “{given.folder}”")
+        return 1
+    try:
+        if given.command == "change":
+            return _change(given.folder)
+        if given.command == "watch":
+            _watch(given)
+        elif given.command == "find" and given.words:
+            _say_words(given)
+        else:
+            _say(as_lines(_records(given)))
+    except Damaged as error:
+        _complain(error)
+        return 1
+    except KeyboardInterrupt:
+        return 130
+    return 0
+
+
+# Run when this package is started as a program.
+if __name__ == "__main__":
+    raise SystemExit(run())

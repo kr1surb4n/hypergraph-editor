@@ -12,7 +12,7 @@ from hypergraph_library.rules import in_circles, sound_groups
 from hypergraph_library.store import LIBRARY_NAME, SIDECAR_DIR, VERSION, keep_copy, locked, read_library, stamp_of, text_of, write_text
 
 # The fields of a saved relation or group that this version understands.
-_EDGE_FIELDS = {"id", "kind", "label", "joins", "values"}
+_EDGE_FIELDS = {"id", "kind", "label", "joins", "values", "copy"}
 
 # The same for things.
 _THING_FIELDS = {"id", "kind", "name", "canvas", "element"}
@@ -49,14 +49,15 @@ def _edge_from(record: Any) -> Edge | None:
     else:
         values = None
     extra = {key: value for key, value in record.items() if key not in _EDGE_FIELDS}
-    return Edge(name, record["kind"], str(record.get("label") or ""), joins, values or None, extra)
+    return Edge(name, record["kind"], str(record.get("label") or ""), joins, values or None, extra, record.get("copy") is True)
 
 
 # Turn a relation or group into its saved form. What an older record says beyond our fields stays.
 def _record_of(edge: Edge, old: dict[str, Any]) -> dict[str, Any]:
     unknown = {key: value for key, value in old.items() if key not in _EDGE_FIELDS}
     known = {"id": edge.id, "kind": edge.kind, "label": edge.label, "joins": list(edge.joins)}
-    return {**known, **({"values": edge.values} if edge.values else {}), **unknown, **edge.extra}
+    more = {**({"values": edge.values} if edge.values else {}), **({"copy": True} if edge.copy else {})}
+    return {**known, **more, **unknown, **edge.extra}
 
 
 # Read one saved thing, or None when this version cannot use it.
@@ -126,7 +127,7 @@ class Library:
         self.path = self.folder / SIDECAR_DIR / LIBRARY_NAME
 
     # Read the saved document. A folder without one has an empty library.
-    def _read(self) -> dict[str, Any]:
+    def read(self) -> dict[str, Any]:
         try:
             content = self.path.read_bytes()
         except (FileNotFoundError, NotADirectoryError):
@@ -139,23 +140,23 @@ class Library:
 
     # Give one relation, group or thing by its id, or None.
     def get(self, name: str) -> Edge | Thing | None:
-        document = self._read()
+        document = self.read()
         return next((one for one in (*edges_in(document), *things_in(document)) if one.id == name), None)
 
     # List all relations and groups of this folder.
     def edges(self) -> list[Edge]:
-        return edges_in(self._read())
+        return edges_in(self.read())
 
     # List what the library knows of single things.
     def things(self) -> list[Thing]:
-        return things_in(self._read())
+        return things_in(self.read())
 
     # List the kinds of relations, also those of the folders above. Of two with one word the nearest counts.
     def kinds(self, above: bool = False) -> list[Kind]:
         found: dict[str, Kind] = {}
         for library in (self, *map(Library, folders_above(self.folder) if above else ())):
             try:
-                records = library._read().get("kinds", [])
+                records = library.read().get("kinds", [])
             except Damaged:
                 # Only the folder that was asked for has to be readable.
                 if library is self:
@@ -170,12 +171,12 @@ class Library:
 
     # Find relations as sentences: about one thing, with one word, and also those written in the folders above.
     def find(self, thing: str | None = None, label: str | None = None, above: bool = False) -> list[Statement]:
-        document = self._read()
+        document = self.read()
         found = self._statements(document)
         for folder in folders_above(self.folder) if above else ():
             other = Library(folder)
             try:
-                found += other._statements(other._read())
+                found += other._statements(other.read())
             except Damaged:
                 # A library that cannot be read simply has nothing to say here.
                 continue
@@ -195,7 +196,7 @@ class Library:
                 edge.label,
                 self.folder,
                 tuple(self._address(things, end) for end in edge.joins),
-                tuple(_name_of(end, edges, things) for end in edge.joins),
+                tuple(sentence_name(end, edges, things) for end in edge.joins),
             )
             for edge in edges.values()
             if edge.kind == RELATION
@@ -225,7 +226,7 @@ class Library:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         # Nobody else can write between reading and writing.
         with locked(self.path.parent):
-            document = self._read()
+            document = self.read()
             edges = {edge.id: edge for edge in edges_in(document) if edge.id not in remove} | {edge.id: edge for edge in put}
             _check(edges, put)
             changed = {**document, "edges": _put_edges(document.get("edges", []), put, remove)}
@@ -267,13 +268,13 @@ def things_in(document: dict[str, Any]) -> list[Thing]:
 
 
 # Name something that a relation joins. A relation is named by its whole sentence.
-def _name_of(name: str, edges: dict[str, Edge], things: dict[str, Thing]) -> str:
+def sentence_name(name: str, edges: dict[str, Edge], things: dict[str, Thing]) -> str:
     edge = edges.get(name)
     if edge is None:
         return things[name].name if name in things else f"{name.removeprefix(_FILE_ID_PREFIX)} (not found)"
     if edge.kind == GROUP:
         return edge.label or name
-    first, *others = [_name_of(one, edges, things) for one in edge.joins]
+    first, *others = [sentence_name(one, edges, things) for one in edge.joins]
     return f"({first} — {edge.label} → {', '.join(others)})"
 
 

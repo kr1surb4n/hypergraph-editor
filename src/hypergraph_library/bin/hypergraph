@@ -1,0 +1,5 @@
+#!/bin/sh
+# Runs the library as a command, without installing anything. The editor puts this folder on the way of every card.
+here="$(dirname "$(dirname "$(dirname "$(readlink -f "$0")")")")"
+# Python must not take files of the current folder for its own modules, so it is kept apart from there.
+exec "${HYPERGRAPH_PYTHON:-python3}" -I -c 'import sys; sys.path.insert(0, sys.argv.pop(1)); from hypergraph_library.__main__ import run; sys.exit(run())' "$here" "$@"

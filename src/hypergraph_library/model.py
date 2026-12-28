@@ -33,6 +33,8 @@ class Edge:
     values: dict[str, str] | None = None
     # Fields this version does not know.
     extra: dict[str, Any] = field(default_factory=dict)
+    # Whether it only shows what some program said, so that nobody takes it for something this folder says itself.
+    copy: bool = False
 
 
 @dataclass(frozen=True)
