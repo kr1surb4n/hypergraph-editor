@@ -44,12 +44,14 @@ from workspace_shell_dpg.relations import short_name
 from workspace_shell_dpg.scene import Scene, SceneCard, portal_target_display_text, portal_target_path
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.sources import READ_ONLY_REASON, may_edit_source
+from workspace_shell_dpg.windows import Windows
 
 DRAWLIST = "canvas_drawlist"
 WINDOW = "main_window"
 TRAIL = "breadcrumb_bar"
 STATUS = "status_text"
 SWITCH = "perspective_button"
+TITLE = "Hypergraph Workspace"
 
 # Height kept free for the bar above the canvas and the status line below it.
 BARS_H = 84
@@ -68,6 +70,9 @@ class ShellWindow:
         self.dialogs = Dialogs()
         self.needs_drawing = True
         self._shown_trail: list[str] = []
+        self._shown_title = ""
+        # The windows that were opened from this one.
+        self.windows = Windows()
         with dpg.window(tag=WINDOW, no_scrollbar=True, no_scroll_with_mouse=True):
             with dpg.group(horizontal=True):
                 dpg.add_button(label="Open", callback=lambda: self.act(self.ask_folder))
@@ -261,6 +266,7 @@ class ShellWindow:
             "edit_portal_target": lambda: self.ask_target(card),
             "rename": lambda: self.ask_name(card),
             "enter_portal": lambda: self.session.enter_card(card),
+            "open_window": lambda: self.open_window(card),
             "enter_card": lambda: self.session.enter_card(card),
             "use_here": lambda: self.use_here(card, asked),
             "make_real_copy": lambda: self.session.make_real_copy(card),
@@ -297,6 +303,14 @@ class ShellWindow:
             select_only(self.session.scene, command.payload["placement_id"])
             if command.name == "add_note":
                 self.edit_note(self.session.scene.card_by_id(command.payload["placement_id"]))
+
+    # Open the folder behind a card in a window of its own.
+    def open_window(self, card: SceneCard) -> None:
+        folder = self.session.folder_for_window(card)
+        if folder is not None:
+            reason = self.windows.open(folder)
+            # A warning about saving is more important than good news.
+            self.session.message = reason or self.session.message or f"“{folder.name or folder}” opens in a new window"
 
     # Link the thing that was pointed at inside a portal, beside that portal.
     def use_here(self, portal: SceneCard, asked: Request) -> None:
@@ -521,6 +535,14 @@ class ShellWindow:
             if not last:
                 dpg.add_text(">", parent=TRAIL)
 
+    # Name the window after what it shows, so that several can be told apart.
+    def _show_title(self) -> None:
+        graph = " · graph" if self.session.perspective == "graph" else ""
+        title = f"{self.session.trail[-1].label}{graph} — {TITLE}"
+        if title != self._shown_title:
+            self._shown_title = title
+            dpg.set_viewport_title(title)
+
     # Say the last message, or the usual facts when there is none.
     def _status(self) -> str:
         session = self.session
@@ -558,6 +580,9 @@ class ShellWindow:
         if not self.pointer.busy and self.session.watch():
             self.needs_drawing = True
         self._show_trail()
+        self._show_title()
+        for folder in self.windows.broken():
+            self.session.message = f"The window of “{folder.name or folder}” ended with an error"
         if self.session.wants_fit:
             self.act(self.fit)
         other = "Canvas" if self.session.perspective == "graph" else "Graph"
@@ -598,7 +623,7 @@ def main(cli_arg: str | None = None) -> int:
     dpg.create_context()
     # Callbacks run between frames on this thread, so nothing changes while it is drawn.
     dpg.configure_app(manual_callback_management=True)
-    dpg.create_viewport(title="Hypergraph Workspace", width=1024, height=768)
+    dpg.create_viewport(title=TITLE, width=1024, height=768)
     window = ShellWindow(session)
     dpg.setup_dearpygui()
     dpg.show_viewport()

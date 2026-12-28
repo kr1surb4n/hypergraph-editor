@@ -16,6 +16,7 @@
 | Relations: write, follow, search; shown in the folders below | `test_relations.py`, `test_relation_drawing.py`, `test_relations_window.py` |
 | The graph: arranging, moving there, most connected | `test_graph.py`, `test_graph_window.py` |
 | Exchange with other programs (HIF) | `test_hif.py`, `test_graph_window.py` |
+| A folder or portal in a window of its own | `test_new_window.py`, `test_second_window.py` |
 | Groups; taking cards out and putting them in | `test_scene_layout.py`, `test_group_members.py`, `test_canvas_window.py` |
 | Choosing with a rectangle; finding a card; opening a folder | `test_canvas_input.py`, `test_finding.py`, `test_find_and_open_window.py` |
 | Real files: locked, unlocked per card, never overwritten, undo | `test_real_files.py`, `test_real_files_window.py` |

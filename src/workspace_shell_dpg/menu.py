@@ -525,12 +525,18 @@ def _portal_beside_command(card: Any) -> Command:
     return command
 
 
+# Build the entry that opens the folder behind a card in a window of its own.
+def _new_window_item(placement_id: str) -> MenuItem:
+    return _entry("open_window", "Open in new window", lambda: _request("open_window", placement_id=placement_id))
+
+
 # Build the entries that fit the kind of the target card.
 def _kind_items(card: Any, placement_id: str) -> list[MenuItem]:
     kind = getattr(card, "kind", None)
     items: list[MenuItem] = []
     if kind == "folder" and getattr(card, "source_path", None):
         items.append(_entry("enter_card", "Enter", lambda: _request("enter_card", placement_id=placement_id)))
+        items.append(_new_window_item(placement_id))
         items.append(_entry("open_as_portal", "Open as portal", lambda: _portal_beside_command(card)))
     if kind == "group":
         folded = bool(card.collapsed)
@@ -757,6 +763,7 @@ def build_context_menu(
     # Portals get entries to enter, toggle projection, and choose or clear their destination.
     if placement_id is not None and _is_portal_target(target):
         action_items.append(_enter_portal_item(placement_id))
+        action_items.append(_new_window_item(placement_id))
         action_items.append(_toggle_portal_projection_item(target, placement_id))
         action_items.append(_set_portal_target_item(placement_id))
     if placement_id is not None:

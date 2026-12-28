@@ -85,7 +85,7 @@
 | ✅ | Enter a folder and come back along the trail | 🟡 | tabs instead of a trail |
 | ✅ | Look into another folder on this canvas (portal), also nested; loops are stopped | 🟡 | a floating window instead |
 | ⬜ | Several folders open in tabs | yes | wanted (2026-12-28); a window still shows one at a time |
-| ⬜ | Open a folder or a group in a new window | – | step 17; portals not decided |
+| 🟡 | Open a folder, a portal or a group in a new window | – | folders and portals; groups after step 15 |
 | ✅ | Use a note, file or folder from another canvas here (link) | – | |
 | ⬜ | Link a portal or a group | – | |
 | ✅ | Links are read-only until you allow editing | – | |

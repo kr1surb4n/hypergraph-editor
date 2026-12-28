@@ -574,15 +574,35 @@ class CanvasSession:
 
     # Go where a card leads: into a folder, or through a portal.
     def enter_card(self, card: SceneCard) -> bool:
+        folder = self._folder_behind(card)
+        return folder is not None and self.enter(folder)
+
+    # Find the folder a card leads to, or None when it leads nowhere.
+    def _folder_behind(self, card: SceneCard) -> Path | None:
         if card.kind == "portal":
             target = portal_target_path_value(card.portal)
             if not target:
                 self.message = "This portal has no target yet. Right-click it and choose Set target…"
-                return False
-            return self.enter(resolve_portal_target_folder(self.folder, target))
-        if card.kind == "folder" and card.source_path:
-            return self.enter(self.folder / card.source_path)
-        return False
+                return None
+            return resolve_portal_target_folder(self.folder, target)
+        return self.folder / card.source_path if card.kind == "folder" and card.source_path else None
+
+    # Find the folder that a new window should show for a card, or say why there is none.
+    def folder_for_window(self, card: SceneCard) -> Path | None:
+        self.message = ""
+        folder = self._folder_behind(card)
+        if folder is None:
+            return None
+        folder = folder.resolve()
+        if not folder.is_dir():
+            self.message = f"Folder not found: {folder}"
+            return None
+        if folder == self.folder:
+            self.message = "This folder is open in this window. Two windows on one folder do not share their changes yet."
+            return None
+        # The new window reads the disk, so it must find the latest state there.
+        self.flush()
+        return folder
 
     # ---- looking into portals ----
 

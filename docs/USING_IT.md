@@ -59,6 +59,14 @@ Right-click → *Represent as…* shows a file as its name, a preview, a picture
 - When the original disappears, the link stays, shows the last known words, and works again when the original returns.
 - Links can point at notes, files and folders. Only linked notes can be edited.
 
+## Several windows
+
+Right-click a folder or a portal → **Open in new window**. A portal opens the folder it looks into. Dock the windows with your window manager; each is named after its folder.
+
+- Each window has its own perspective, undo and trail. Closing one leaves the others open.
+- What you change in one shows in the portals, links and relations of the others within about a second.
+- Do not work on the **same** folder in two windows yet: they do not share changes. The last one to save wins, and the other version is kept aside in `.canvas`.
+
 ## Relations
 
 ![Relations](pictures/5-relations.png)
