@@ -51,6 +51,7 @@ In the editor every script finds the command. Elsewhere it is `src/hypergraph_li
 | `choosing.py` | gives the words of only the chosen pieces, with indentation and commas |
 | `blocks.py`, `code_words.py` | where rows of code may stand and what they need; suggestions for them |
 | `arranging.py` | changes, adds, moves and takes out pieces; refuses what would break the file |
+| `shared_names.py` | follows classes, ids, variables and links through HTML, CSS and JavaScript, and renames them everywhere |
 | `gathered.py` | looks at pieces of many files at once, and puts changed words back |
 | `html_words.py` | suggests names of elements, attributes and values |
 | `patches.py` | changes parts of several files, all or none, and takes it back |

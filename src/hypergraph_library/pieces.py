@@ -102,7 +102,7 @@ def language_of(path: Path) -> str | None:
 
 # Get the parser of a language ready.
 @lru_cache
-def _grammar(language: str) -> Any:
+def grammar(language: str) -> Any:
     try:
         tree_sitter = importlib.import_module("tree_sitter")
         return tree_sitter.Language(importlib.import_module(f"tree_sitter_{language}").language())
@@ -163,8 +163,8 @@ def pieces_of(path: Path, text: str) -> Pieces:
 
 # Find the pieces in some bytes that begin at a place of the file. Give them, and the broken lines.
 def _parse(language: str, data: bytes, base: int, fixed: list[tuple[int, int]], first_line: int = 1) -> tuple[list[Piece], list[int]]:
-    tree_sitter, rule = importlib.import_module("tree_sitter") if _grammar(language) else None, RULES[language]
-    root = tree_sitter.Parser(_grammar(language)).parse(data).root_node
+    tree_sitter, rule = importlib.import_module("tree_sitter") if grammar(language) else None, RULES[language]
+    root = tree_sitter.Parser(grammar(language)).parse(data).root_node
     roots: list[Piece] = []
     broken: list[int] = []
     embedding: list[Piece] = []
