@@ -286,11 +286,23 @@ A relation says in words how cards belong together: `water.py` *implements* `pla
 - Drag the word to bend the arrow. Double-click it to change it. Right-click it to go to an end, turn it around or remove it.
 - **Relations** in the bar lists them all; type to search, click to go there. A card's right-click menu lists only its own.
 - **A relation also shows in the folders below**, when everything it joins is there. It is paler and says "from …". It can only be changed where it was written; its menu takes you there.
-- To relate things in another folder, bring them here first: *Use on this canvas* (see links).
 - Removing a card removes its relations too. Undo brings both back.
 
 - **A relation can point at a relation:** choose a card, Ctrl+click the word of a relation, press R.
 - A long phrase is cut on the arrow. The list shows all of it.
+
+### Between two canvases
+
+1. Click a card and press **R**, or right-click it → *Relate with something on another canvas…*. The line at the bottom says what waits. **Esc** stops it.
+2. Go to the other canvas: through a folder, a link or a portal, or in another window that is open.
+3. Click the other card, press **R** and type the word. Inside an open portal, right-click the thing instead → *Relate “…” with this…*.
+
+- Both canvases show their half as a tag: `→ implements · design/plan.md` where the relation starts, `← implements · src/app.py` where it ends. A click goes to the other thing.
+- Right-click the tag to change the words, turn it around or remove it, from either side.
+- The tag finds its own place near its card. When both things are on one canvas (one as a link), it is an ordinary arrow.
+- It is kept once, in the nearest folder around both canvases, or in your home folder when there is none you can write in.
+- The tag follows when you rename a file or rewrite a note while its canvas is open. It does not follow a file that moves to another folder.
+- Pipes work only on one canvas. The graph, the list and the table do not show tags yet; the *Relations* list does.
 
 ## The graph
 

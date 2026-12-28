@@ -84,7 +84,7 @@ Approved by the user on 2026-12-28. Why and how: `design/2026-12-28-perspectives
 | Step | What you can do after it |
 |---|---|
 | 33 ✅ 2026-12-28 | (inside) relations and groups live in the library; the editor looks and works as before |
-| 34 | relate things on two canvases |
+| 34 ✅ 2026-12-28 | relate things on two canvases |
 | 35 | define your own kinds of arrows: line, colour, arrowhead, roles, and a filter that comes with them |
 | 36 | save your own views and open them on other folders |
 | 37 | plug the library's answers into cards and canvases, and send changes back |

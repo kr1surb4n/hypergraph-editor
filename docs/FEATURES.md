@@ -116,6 +116,7 @@
 | ✅ | The relations as a graph that arranges itself | – | G |
 | ✅ | A relation that points at another relation | – | |
 | ✅ | Relations from parent folders also show below | code | paler, changed only where written |
+| ✅ | Relations between things on two canvases, also from window to window | – | each canvas shows its half as a tag; no pipes yet |
 | ✅ | Exchange with other hypergraph programs (HIF) | – | edges with one node are left out |
 | 🟡 | Calculations, such as "what is most connected" | – | only that one so far |
 
