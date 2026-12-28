@@ -46,6 +46,9 @@ LINK_W = 160.0
 LINK_H = 80.0
 PORTAL_PLACEHOLDER_LABEL = "Portal"
 
+# From so many relations on a database is offered.
+MANY_RELATIONS = 2000
+
 
 @dataclass(frozen=True)
 class MenuItem:
@@ -831,6 +834,8 @@ def build_canvas_menu(
     running: int = 0,
     gone: list[str] | None = None,
     found: bool = False,
+    relations: int = 0,
+    in_database: bool = False,
 ) -> MenuModel:
     # The menu only carries the click position; the note id is generated when the action runs.
     def build_note_command(**_kwargs: Any) -> Command:
@@ -860,6 +865,11 @@ def build_canvas_menu(
     more.append(_entry("analyse", "Analyse the relations…", lambda: _request("analyse")))
     if found:
         more.append(_entry("findings", "What the analysis found…", lambda: _request("findings")))
+    # Only where it is of use: a text file is fast enough for the others, and can be read.
+    if in_database:
+        more.append(_entry("keep_in_text", "Keep the relations as text", lambda: _request("keep_library", to="text")))
+    elif relations >= MANY_RELATIONS:
+        more.append(_entry("keep_in_database", "Keep the relations in a database", lambda: _request("keep_library", to="database")))
     more.append(_entry("kinds", "Kinds of arrows…", lambda: _request("kinds")))
     more.append(_entry("ask_export", "Export to HIF…", lambda: _request("ask_export")))
     more.append(_entry("ask_import", "Import from HIF…", lambda: _request("ask_import")))

@@ -13,7 +13,7 @@ from typing import Any, NamedTuple
 from hypergraph_library import Damaged, Library, NotPossible, Thing
 from hypergraph_library.library import edges_in, things_in
 from hypergraph_library.rules import in_circles
-from hypergraph_library.store import LIBRARY_NAME, SIDECAR_DIR, keep_copy, locked, read_library, stamp_of, write_text
+from hypergraph_library.store import DATABASE_NAME, LIBRARY_NAME, SIDECAR_DIR, keep_copy, library_path, locked, read_library, stamp_of, text_of, write_text
 from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg.names import relation_size, short_name, shown_words
 from workspace_shell_dpg.scene import CANVAS_LINK, LEAST_LETTERS, MOST_LETTERS, Scene, SceneCard
@@ -480,15 +480,27 @@ def _bytes_of(path: Path) -> bytes | None:
         return None
 
 
+# Read the bytes of a library. One in a database is given as the text that says the same.
+def _library_bytes(folder: Path) -> bytes | None:
+    path = library_path(Path(folder))
+    if path.name != DATABASE_NAME:
+        return _bytes_of(path)
+    try:
+        return text_of(Library(folder).read()).encode("utf-8")
+    except (Damaged, ValueError):
+        # Its own bytes are no text, so whoever reads them finds out that it is damaged.
+        return _bytes_of(path)
+
+
 # Read the two files of a folder as they belong together.
 def read_saved(folder: Path) -> Saved:
     sidecar = Path(folder) / SIDECAR_DIR
     try:
         # Another window may have written only one of them so far.
         with locked(sidecar):
-            return Saved(_bytes_of(sidecar / DOC_NAME), _bytes_of(sidecar / LIBRARY_NAME))
+            return Saved(_bytes_of(sidecar / DOC_NAME), _library_bytes(folder))
     except OSError:
-        return Saved(_bytes_of(sidecar / DOC_NAME), _bytes_of(sidecar / LIBRARY_NAME))
+        return Saved(_bytes_of(sidecar / DOC_NAME), _library_bytes(folder))
 
 
 # Put the bytes of the two files together into one document. A damaged library can be left out on purpose.
@@ -579,11 +591,14 @@ def canvas_from(folder: Path, document: Any) -> ShellCanvasData:
     if version not in SUPPORTED_VERSIONS:
         raise ValueError(f"unsupported shell canvas version: {version}")
     scene = Scene()
+    # Asking the scene for each card would take far too long when there are many.
+    taken: set[str] = set()
     # Restore every saved durable card, skipping any helper the save step left out.
     for record in [*(document.get("cards") or []), *(document.get("groups") or [])]:
         card = _card_from_dict(record)
         if card is not None:
             scene.cards.append(card)
+            taken.add(card.placement_id)
     # Materialize saved portal records into durable portal scene cards.
     portals: list[dict[str, Any]] = []
     for record in _copy_records(document.get("portals")):
@@ -591,9 +606,10 @@ def canvas_from(folder: Path, document: Any) -> ShellCanvasData:
         if card is None:
             continue
         # Skip duplicate portal ids defensively to avoid collisions.
-        if scene.find_card(card.placement_id) is not None:
+        if card.placement_id in taken:
             continue
         scene.cards.append(card)
+        taken.add(card.placement_id)
         portals.append(_portal_card_to_record(card))
     # Synthesize a minimal canvas for older sidecars or documents missing a canvas section.
     canvas = document.get("canvas")
@@ -603,19 +619,21 @@ def canvas_from(folder: Path, document: Any) -> ShellCanvasData:
     proxies: list[dict[str, Any]] = []
     for record in _copy_records(document.get("proxies")):
         card = _link_from_record(record)
-        if card is None or scene.find_card(card.placement_id) is not None:
+        if card is None or card.placement_id in taken:
             proxies.append(record)
         else:
             scene.cards.append(card)
+            taken.add(card.placement_id)
     # Relations come last, because they join everything else. Unusable ones are kept aside.
     unused: list[Any] = []
     saved_relations = document.get("relations")
     for record in saved_relations if isinstance(saved_relations, list) else []:
         card = _relation_from_record(record)
-        if card is None or scene.find_card(card.placement_id) is not None:
+        if card is None or card.placement_id in taken:
             unused.append(record)
         else:
             scene.cards.append(card)
+            taken.add(card.placement_id)
     unused += _take_out_circles(scene, saved_relations if isinstance(saved_relations, list) else [])
     # These came from the library a moment ago, so they are whole.
     scene.far = {one["placement_id"]: Thing(one["placement_id"], one["kind"], one["name"], one["canvas"], one["element"]) for one in document.get("far") or []}
@@ -628,19 +646,20 @@ class CanvasFile:
     def __init__(self, folder: Path):
         self.folder = Path(folder)
         self.path = self.folder / SIDECAR_DIR / DOC_NAME
-        self.library = self.folder / SIDECAR_DIR / LIBRARY_NAME
+        # One of these is the library.
+        self.libraries = [self.folder / SIDECAR_DIR / name for name in (LIBRARY_NAME, DATABASE_NAME)]
         # Says in plain words why the saved canvas could not be used, or None when all is well.
         self.problem: str | None = None
         self._seen = self._stamp()
         # The bytes this program last read or wrote. They tell our own version from others when the stamp cannot.
         self._content = Saved(None, None)
 
-    # Describe the two files on disk closely enough to notice when someone else writes one.
-    def _stamp(self) -> tuple[Any, Any]:
-        return (stamp_of(self.path), stamp_of(self.library))
+    # Describe the files on disk closely enough to notice when someone else writes one.
+    def _stamp(self) -> tuple[Any, ...]:
+        return tuple(map(stamp_of, (self.path, *self.libraries)))
 
     # Describe the files when somebody else wrote one since we last did, or None.
-    def changed_by_others(self) -> tuple[Any, Any] | None:
+    def changed_by_others(self) -> tuple[Any, ...] | None:
         now = self._stamp()
         return now if now != self._seen else None
 
@@ -698,7 +717,7 @@ class CanvasFile:
     def save(self, data: ShellCanvasData) -> Path | None:
         # Make the document first, so that a canvas that cannot be saved moves nothing.
         document = document_of(self.folder, data)
-        there = self.path.exists() or self.library.exists()
+        there = any(path.exists() for path in (self.path, *self.libraries))
         kept = self.keep_aside() if there and (self.problem is not None or read_saved(self.folder) != self._content) else []
         self._clear_damaged_library()
         save_document(self.folder, document)
@@ -708,14 +727,16 @@ class CanvasFile:
 
     # Take a library away that cannot be read. It was given a second name before.
     def _clear_damaged_library(self) -> None:
-        content = _bytes_of(self.library)
+        content = _library_bytes(self.folder)
         try:
             if content is not None:
                 read_library(content)
         except Damaged:
-            self.library.unlink()
+            # A text file beside a damaged database is old, and must not come back now.
+            for path in self.libraries:
+                path.unlink(missing_ok=True)
 
     # Give the current files second names, so writing over them loses nothing.
     def keep_aside(self) -> list[Path]:
         when = time.strftime("%Y%m%d-%H%M%S")
-        return [keep_copy(path, f"{path.stem}.kept-{when}") for path in (self.path, self.library) if path.exists()]
+        return [keep_copy(path, f"{path.stem}.kept-{when}") for path in (self.path, *self.libraries) if path.exists()]

@@ -798,7 +798,7 @@ class ShellWindow:
             ]
             # Rows do not show places, so new cards go where there is room.
             place = session.room_below() if session.in_rows else request.place
-            menu = build_canvas_menu(*place, hidden_ids=hidden, perspective=session.perspective, running=session.running_count(), gone=session.gone_things(), found=bool(session.findings))
+            menu = build_canvas_menu(*place, hidden_ids=hidden, perspective=session.perspective, running=session.running_count(), gone=session.gone_things(), found=bool(session.findings), relations=session.count_joined(), in_database=session.in_database)
             self.dialogs.show_menu(menu, lambda action: self.choose(action, None))
         elif request.kind == "card_menu":
             selected = session.scene.selected_ids()
@@ -905,6 +905,7 @@ class ShellWindow:
             "perspective": lambda: self.switch_perspective(command.payload["to"]),
             "most_connected": self.list_most_connected,
             "analyse": self.analyse,
+            "keep_library": lambda: self.session.keep_library_in(command.payload["to"]),
             "findings": self.list_findings,
             "ask_export": self.ask_export,
             "ask_import": self.ask_import,

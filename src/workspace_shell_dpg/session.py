@@ -15,7 +15,7 @@ from workspace_core.commands import Command, CommandResult, CommandScope
 from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
 from workspace_core.representations import set_representation_command
-from hypergraph_library import Kind
+from hypergraph_library import Damaged, Kind, Library
 from hypergraph_library.gathered import Gathered
 from hypergraph_library.gathered import Place as SomePlace
 from hypergraph_library.joined import Joined
@@ -27,6 +27,7 @@ from hypergraph_library.python_changes import PythonChanges
 from hypergraph_library.python_classes import PythonClasses
 from hypergraph_library.python_names import PythonName, PythonNames
 from hypergraph_library.shared_names import Name, SharedNames, Use, names_in
+from hypergraph_library.store import DATABASE_NAME, SIDECAR_DIR
 from hypergraph_library.whole import folder_and_id
 from workspace_shell_dpg.analysing import Analysing, whole_from
 from workspace_shell_dpg.across import End, begin_waiting, end_waiting, read_waiting, tell
@@ -1947,6 +1948,27 @@ class CanvasSession:
         counts = Counter(name for card in joins for name in card.ends if name in known)
         named = [(-count, name_of_end(name, known), name) for name, count in counts.items()]
         return [(f"{shown} — {-less} relation{'s' if less != -1 else ''}", name) for less, shown, name in sorted(named)]
+
+    # Count the relations and groups of this canvas.
+    def count_joined(self) -> int:
+        return sum(card.ends is not None or card.members is not None for card in self.scene.cards)
+
+    # Say whether the relations of this folder are kept in a database.
+    @property
+    def in_database(self) -> bool:
+        return Library(self.folder).path.name == DATABASE_NAME
+
+    # Keep the relations in a “database” or as “text” from now on. The old file stays under another name.
+    def keep_library_in(self, kind: str) -> None:
+        # What is not saved yet belongs into it as well.
+        self.flush()
+        try:
+            kept = Library(self.folder).keep_in(kind)
+        except (Damaged, OSError, ValueError) as error:
+            self.message = f"The relations stay where they are: {error}"
+            return
+        where = "in a database" if kind == "database" else "as readable text"
+        self.message = f"The relations are kept {where} now" + (f". The old file is {kept.name} in {SIDECAR_DIR}" if kept else "")
 
     # Begin to find out what stands out among the relations of this canvas and the folders below. Say whether it began.
     def analyse(self) -> bool:
