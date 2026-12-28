@@ -22,8 +22,8 @@ MOST_EDITED = 5_000_000
 DRAFTS = "drafts"
 
 # The languages that open as a nested list, and what is said about all others.
-LISTED = {"html", "yaml", "json"}
-NO_LIST = "So far only HTML, YAML and JSON files open as a list"
+LISTED = {"html", "css", "javascript", "python", "yaml", "json"}
+NO_LIST = "Only HTML, CSS, JavaScript, Python, YAML and JSON files open as a list"
 
 
 class NotText(Exception):

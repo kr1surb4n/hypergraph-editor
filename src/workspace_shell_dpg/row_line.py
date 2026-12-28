@@ -28,6 +28,8 @@ class RowLine:
         self.row = row
         self.outer = outer
         self.index = index
+        # Whether a new row was asked for in "outer" and not beside another row.
+        self.inside = False
         self.began = words
         self._offer = offer
         # Which suggestion is marked, and whether that was done with the arrows.

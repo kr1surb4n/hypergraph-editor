@@ -224,3 +224,31 @@ def test_pulling_at_once(tmp_path):
     editor.drag(200.0, editor.list.y_of(2) + 1.0)
     editor.release()
     assert [words for _depth, words in rows(editor)][2:4] == ["li Shop", "li Home"]
+
+
+# Code shows the first lines of its blocks, and blocks move with the keys.
+def test_blocks_of_code(tmp_path):
+    text = "import os\n\n\n# One.\ndef one():\n    return 1\n\n\ndef two(a):\n    if a:\n        return 2\n    else:\n        pass\n"
+    editor = listed(tmp_path, text, "a.py")
+    assert rows(editor) == [(0, "import os"), (0, "# One."), (0, "def one()"), (1, "return 1"), (0, "def two(a)"), (1, "if a"), (2, "return 2"), (2, "else"), (3, "pass")]
+    click(editor, "def two")
+    editor.key("up", alt=True)
+    assert [words for depth, words in rows(editor) if not depth] == ["import os", "def two(a)", "# One.", "def one()"]
+    editor.key("down", alt=True)
+    assert editor.buffer.text() == text
+    click(editor, "if a")
+    editor.type("\n")
+    assert editor.list.line.words == "if a"
+    editor.type(" and o")
+    assert "os" in drawn(editor)
+    editor.type("\t\n")
+    assert "    if a and os:\n" in editor.buffer.text()
+    click(editor, "return 2")
+    editor.key("enter", control=True)
+    editor.type("for i in a\n")
+    assert (3, "pass") in rows(editor) and "        for i in a:\n            pass\n    else:" in editor.buffer.text()
+    # Behind a branch only another branch fits.
+    click(editor, "else")
+    editor.key("enter", control=True)
+    editor.type("x()\n")
+    assert editor.list.line is not None and "branch" in editor.message

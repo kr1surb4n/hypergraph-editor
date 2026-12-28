@@ -5,13 +5,17 @@ from __future__ import annotations
 from bisect import bisect_right
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from functools import lru_cache
 from pathlib import Path
 
-from hypergraph_library.arranging import Arranged, CannotArrange, change, holds, inserted, moved, own_words, pasted, typed, without
+from hypergraph_library.arranging import Arranged, CannotArrange, change, holds, inserted, moved, own_words, pasted, together, typed, without
+from hypergraph_library.blocks import CODE, language_in, language_of_row
 from hypergraph_library.choosing import VALUES, content, words_of
+from hypergraph_library.code_words import suggest_code, taken_code
 from hypergraph_library.html_words import suggest, taken
 from hypergraph_library.pieces import Piece, Pieces, pieces_of
-from workspace_shell_dpg.drawing import CHOSEN, CURSOR, INDENT, NOTHING, PAGE_COLORS, STRIPE, Box, Line, Words
+from workspace_shell_dpg.code_colours import colour_lines, lexer_for
+from workspace_shell_dpg.drawing import CHOSEN, CURSOR, INDENT, NOTHING, PAGE_COLORS, STRIPE, Box, Color, Line, Words
 from workspace_shell_dpg.row_line import RowLine
 from workspace_shell_dpg.text_buffer import TextBuffer
 from workspace_shell_dpg.text_layout import text_width
@@ -49,6 +53,34 @@ class Row:
         return self.after - self.number - 1
 
 
+# The bands beside blocks: definitions, styles, conditions and loops, everything else.
+_BANDS: dict[str, Color] = {
+    "class": (150, 110, 190, 255), "function": (84, 130, 196, 255), "rule": (84, 130, 196, 255), "at-rule": (150, 110, 190, 255),
+    "if": (196, 150, 70, 255), "loop": (92, 160, 104, 255), "other": (96, 104, 122, 255),
+}  # fmt: skip
+
+
+# Give the colour of the band beside a block, or None for a row that is no block of code.
+def _band(row: Row) -> Color | None:
+    if "head" not in row.piece.spans:
+        return None
+    word = row.words.split(" ")[0].strip("({:")
+    return _BANDS.get(row.piece.kind) or _BANDS["loop" if word in ("for", "while", "do", "async") else "if" if word in ("if", "elif", "else", "match", "switch", "case", "default") else "other"]
+
+
+# Colour a row of code. The words of a language are the same everywhere, so this is remembered.
+@lru_cache(maxsize=4096)
+def _coloured(words: str, language: str) -> tuple[tuple[str, str], ...]:
+    lexer = lexer_for({"python": "a.py", "javascript": "a.js", "css": "a.css"}[language], "")
+    if lexer is None:
+        return ((words, "text"),)
+    parts, done = [], 0
+    for first, last, style in colour_lines(words, lexer)[0]:
+        parts += [(words[done:first], "text"), (words[first:last], style)]
+        done = last
+    return tuple(part for part in [*parts, (words[done:], "text")] if part[0])
+
+
 # Bring words into one line. What is far behind is out of sight anyway.
 def _one_line(text: str) -> str:
     return " ".join(text[: 4 * MOST_SAID].split())[:MOST_SAID]
@@ -74,6 +106,11 @@ def _say(found: Pieces, piece: Piece) -> tuple[list[tuple[str, str]], list[Piece
         return [(name, "name"), *([(value, "string")] if value else [])], []
     if piece.kind == "declaration":
         return [(at("name") + ":", "name"), (at("value"), "string")], []
+    language = language_of_row(found, piece)
+    if language in CODE and piece.kind != "comment":
+        # Code is coloured when it is drawn, because most rows are never seen.
+        words = at("head") if "head" in piece.spans else _one_line(found.text_of(piece))
+        return [(words, language)], []
     if piece.kind in ("text", "comment"):
         return [(_one_line(found.text_of(piece)), piece.kind)], []
     return [(piece.name if inside else _one_line(found.text_of(piece)), "keyword")], []
@@ -290,9 +327,14 @@ class PieceList:
             first = self.rows[first].after
         return found
 
-    # Suggest words for what is typed. Only HTML has suggestions.
+    # Say in which language the open line is written.
+    def _line_language(self) -> str:
+        return language_in(self.found, self.line.outer.piece if self.line is not None and self.line.outer is not None else None)
+
+    # Suggest words for what is typed. YAML and JSON have no words of their own.
     def _offer(self, words: str, column: int) -> list[str]:
-        return suggest(words, column, self.found) if self.found.language == "html" else []
+        language = self._line_language()
+        return suggest(words, column, self.found) if language == "html" else suggest_code(words, column, self.found, language) if language in CODE else []
 
     # Begin to type in the row that was used last.
     def type_in_row(self) -> None:
@@ -317,12 +359,19 @@ class PieceList:
         words = ""
         if kind == "any" and not (like is not None and like.piece.kind == "text"):
             words = f"<{like.parts[0][0]}>" if like is not None and like.piece.kind == "element" else "<"
+        if kind == "code" and inside and outer is not None:
+            # A new row in a block stands before its branches.
+            index = next((number for number, one in enumerate(content(outer.piece)) if one.kind == "branch"), index)
         self.line = RowLine(words, None, outer, index, self._offer)
+        self.line.inside = inside
         self.show()
 
     # Take the marked suggestion. Say whether there was one.
     def take_offered(self) -> bool:
-        return self.line is not None and self.line.take(taken)
+        if self.line is None:
+            return False
+        language = self._line_language()
+        return self.line.take(taken if language == "html" else lambda words, column, word: taken_code(words, column, word, language))
 
     # Give the text with the typed row, or None when nothing was typed.
     def typed_text(self) -> Arranged | None:
@@ -332,7 +381,10 @@ class PieceList:
         if line.row is not None:
             return change(self.found, line.row.piece, line.words)
         outer = line.outer.piece if line.outer is not None else None
-        return inserted(self.found, [typed(self.found, outer, line.words)], outer, line.index)
+        unit, beside = typed(self.found, outer, line.words), content(outer) if outer is not None else []
+        if unit.kind not in ("branch", "any") and 0 < line.index <= len(beside) and beside[line.index - 1].kind == "branch" and not line.inside:
+            raise CannotArrange("Behind a branch only another branch fits, such as else")
+        return inserted(self.found, [unit], outer, line.index)
 
     # Give everything that belongs to the chosen rows.
     def _pieces(self) -> list[Piece]:
@@ -377,7 +429,10 @@ class PieceList:
         if any(row.outer is not outer for row in tops):
             raise CannotArrange("Choose rows that are beside each other")
         beside = self._inside(outer)
-        first, last = beside.index(tops[0]), beside.index(tops[-1])
+        # Comments that belong to a row go along with it, and are stepped over with it.
+        pieces = {id(row.piece): number for number, row in enumerate(beside)}
+        group = lambda row: sorted(pieces[id(one)] for one in together(self.found, row.piece) if id(one) in pieces)
+        first, last = group(tops[0])[0], group(tops[-1])[-1]
         if way == "out":
             if outer is None:
                 raise CannotArrange("These rows are not in another one")
@@ -385,16 +440,16 @@ class PieceList:
         if way == "down":
             if last + 1 == len(beside):
                 raise CannotArrange("This is the last row here")
-            return self._moved(outer, last + 2)
+            # A comment belongs to what stands below it.
+            behind = next((number for number in range(last + 1, len(beside)) if beside[number].piece.kind != "comment" and last + 1 in group(beside[number])), last + 1)
+            return self._moved(outer, group(beside[behind])[-1] + 1)
         if first == 0:
             raise CannotArrange("This is the first row here" if way == "up" else "There is no row above into which this one could go")
+        # A comment behind the row before belongs to that one.
+        before = next((number for number in range(first - 1, -1, -1) if first - 1 in group(beside[number]) and beside[number].piece.kind != "comment"), first - 1)
         if way == "in":
-            return self._moved(beside[first - 1], len(content(beside[first - 1].piece)))
-        # Up means over the row before and the remark that belongs to it.
-        place = first - 1
-        while place > 0 and beside[place].piece.kind == "comment" and beside[place].piece.line == beside[place - 1].piece.line:
-            place -= 1
-        return self._moved(outer, place)
+            return self._moved(beside[before], len(content(beside[before].piece)))
+        return self._moved(outer, group(beside[before])[0])
 
     # Find out where rows would go that are pulled to a height.
     def aim(self, y: float) -> None:
@@ -417,7 +472,7 @@ class PieceList:
     def text_dropped(self) -> Arranged:
         row, how = self.target
         self.target = None
-        if how == "into":
+        if how == "into" or (how == "behind" and row.piece.kind == "branch" and not (row.size and row.key not in self.folded)):
             return self._moved(row, len(content(row.piece)))
         if how == "behind" and row.size and row.key not in self.folded:
             # Right below an open row is its inside.
@@ -564,11 +619,15 @@ class PieceList:
                 ops.append(Box(0.0, y, view.width, bottom, ground, ground))
             if row is self.current:
                 ops.append(Box(0.0, y, 3.0, bottom, CURSOR, CURSOR))
-            # Thin lines lead down from everything that is around this row.
-            for depth in range(row.depth):
-                x = LEFT + (depth + 0.3) * self._step
-                if x < view.width:
+            # Thin lines lead down from everything that is around this row, and bands from blocks of code.
+            around: Row | None = row if _band(row) is not None else row.outer
+            while around is not None:
+                x, band = LEFT + (around.depth + 0.3) * self._step, _band(around)
+                if x < view.width and band is not None:
+                    ops.append(Box(x - 11.0, y + (1.0 if around is row else 0.0), x - 8.0, bottom, band, band))
+                elif x < view.width:
                     ops.append(Line(x, y, x, bottom, PAGE_COLORS["shade"], 1.0))
+                around = around.outer
             if self.line is None or self.line.row is not row:
                 ops += self._words(row, y)
         if self.target is not None:
@@ -614,12 +673,18 @@ class PieceList:
             yield Words(x, y, "+" if folded else "-", size, PAGE_COLORS["dim"], "mono")
         x += self._step
         count = [(f"· {row.size}", "dim")] if row.size and folded else []
-        for words, style in [*row.parts, *count]:
+        # Pieces of code stand without room between them.
+        parts = [(part, colour, 0.0) for words, style in row.parts if style in CODE for part, colour in _coloured(words, style)]
+        parts = parts or [(words, style, self.view.letter_w) for words, style in row.parts]
+        if parts and count:
+            parts = [*parts[:-1], (*parts[-1][:2], self.view.letter_w)]
+        for words, style, room in [*parts, *((*one, 0.0) for one in count)]:
             columns = (end - x) / self.view.letter_w
             if columns < 2:
                 return
             if text_width(words, size, "mono") > end - x:
                 # Leave room for the sign that says that there is more.
                 words = words[: wrap(words.replace(" ", "\u00a0"), columns - 1)[0][1]] + "…"
-            yield Words(x, y, words, size, PAGE_COLORS[style], "mono")
-            x += text_width(words, size, "mono") + self.view.letter_w
+            if words.strip():
+                yield Words(x, y, words, size, PAGE_COLORS[style], "mono")
+            x += text_width(words, size, "mono") + room

@@ -110,3 +110,21 @@ def test_pull_a_row(page, world):
     page.wait_for(lambda: page.sees("of 4"), "one row less")
     page.key("ctrl+s")
     page.wait_for(lambda: path.read_text() == PAGE.replace("    <li>Home</li>\n", ""), "the saved file")
+
+
+# Python opens as blocks. A function moves into a class with the mouse, and Python can still read it.
+def test_blocks_window(screen, world):
+    path = world / "alpha.py"
+    (world / "alpha.txt").rename(path)
+    path.write_text("# Say it.\ndef say(self):\n    print(1)\n\n\nclass Shop:\n    size = 1\n")
+    window = ShellWindow(screen, world)
+    window.choose(90, 90, "Open as nested list")
+    window.wait_for(lambda: window.sees("alpha.py · 5 rows"), "the blocks")
+    window.click(200, 34)
+    window.wait_for(lambda: window.sees("row 2 of 5"), "the chosen function")
+    window.drag((200, 34), (200, 8 + 19 * 3 + 8))
+    window.wait_for(lambda: window.sees("unsaved"), "the moved function")
+    window.key("ctrl+s")
+    changed = "class Shop:\n    size = 1\n\n    # Say it.\n    def say(self):\n        print(1)\n"
+    window.wait_for(lambda: path.read_text() == changed, "the saved file")
+    window.close()

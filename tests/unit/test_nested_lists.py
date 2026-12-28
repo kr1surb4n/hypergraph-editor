@@ -236,4 +236,4 @@ def test_menus(tmp_path):
 def test_no_list(tmp_path):
     (tmp_path / "a.txt").write_text("words")
     editor = TextEditor(open_text(tmp_path / "a.txt"), Clip())
-    assert not editor.show_list() and editor.list is None and "HTML, YAML and JSON" in editor.message
+    assert not editor.show_list() and editor.list is None and "YAML and JSON" in editor.message
