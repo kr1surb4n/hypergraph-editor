@@ -1063,14 +1063,18 @@ def _draw_curve(pen: _Pen, values: list[Value], area: Rect) -> None:
 # Draw what is in a file, or a sign that it comes soon.
 def _draw_file(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path, area: Rect) -> None:
     x, y, w, h = area
-    # Letters that are too small to be read need no reading.
-    if BODY_SIZE * pen.view.zoom < SMALLEST_TEXT and card.representation_id != RENDERED and not (card.source_path or "").lower().endswith(DRAWN):
+    path, look, instead = session.file_shown(card, folder)
+    if path is None:
+        pen.block(x + PAD, y, w - 2 * PAD, h - PAD, instead, DIM)
         return
-    page = session.shelf.page(folder / (card.source_path or ""), card.representation_id, part_wanted(card), scrolls(card))
+    # Letters that are too small to be read need no reading.
+    if BODY_SIZE * pen.view.zoom < SMALLEST_TEXT and look != RENDERED and not path.name.lower().endswith(DRAWN):
+        return
+    page = session.shelf.page(path, look, part_wanted(card), scrolls(card))
     if page is None:
         pen.words(x + PAD, y, "…", BODY_SIZE, DIM)
     elif page.picture:
-        _draw_picture(pen, folder / (card.source_path or ""), area, whole=True)
+        _draw_picture(pen, path, area, whole=True)
     elif page.strips:
         _draw_strips(pen, session, card, page, area, scrolls(card) and folder == session.folder)
     elif page.image is not None:
@@ -1089,7 +1093,7 @@ def _draw_file(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
     elif page.table is not None and scrolls(card) and folder == session.folder:
         # What the table is called stands above it.
         used = _draw_page(pen, page, (x + PAD, y, w - 2 * PAD, h / 3)) + 4.0
-        _draw_table(pen, session, card, page, (x + PAD, y + used, w - 2 * PAD, h - used - PAD))
+        _draw_table(pen, session, card, page, path, (x + PAD, y + used, w - 2 * PAD, h - used - PAD))
     elif scrolls(card) and folder == session.folder:
         _draw_scrolled(pen, session, card, page, (x + PAD, y, w - 2 * PAD, h - PAD))
     else:
@@ -1097,7 +1101,7 @@ def _draw_file(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
 
 
 # Draw the rows of a long table that are in sight. The names of its columns and the numbers of its rows stay where they are.
-def _draw_table(pen: _Pen, session: CanvasSession, card: SceneCard, page: Page, area: Rect) -> None:
+def _draw_table(pen: _Pen, session: CanvasSession, card: SceneCard, page: Page, path: Path, area: Rect) -> None:
     x, y, w, h = area
     table, pitch = page.table, line_pitch(BODY_SIZE) + 4.0
     side = text_width("0", BODY_SIZE) * len(str(table.count)) + 14.0
@@ -1119,7 +1123,7 @@ def _draw_table(pen: _Pen, session: CanvasSession, card: SceneCard, page: Page, 
     # Each portion is asked for once, and what is not there yet is a sign.
     portions = {}
     for number in range(first // PORTION, (last - 1) // PORTION + 1):
-        found = session.shelf.page(session.folder / card.source_path, f"{ROWS}{page.part} {number}", page.part)
+        found = session.shelf.page(path, f"{ROWS}{page.part} {number}", page.part)
         portions[number] = found.blocks[0].rows if found is not None and found.blocks and isinstance(found.blocks[0], Grid) else ()
     for row in range(first, last):
         top = y + pitch + row * pitch - place.y + 2.0

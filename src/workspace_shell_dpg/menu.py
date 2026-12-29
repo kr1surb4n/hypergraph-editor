@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import shlex
 import uuid
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Sequence
 
@@ -22,6 +22,7 @@ from workspace_shell_dpg.piece_cards import PIECES
 from workspace_shell_dpg.portal_projection import is_portal_projection_open
 from workspace_shell_dpg.sending import changes_in
 from workspace_shell_dpg.kinds import COLORS
+from workspace_shell_dpg.own_looks import Look, look_of
 from workspace_shell_dpg.scene import ARRIVED, CANVAS_LINK, METER_LOOKS, PLUG, has_arrived, is_canvas_link, may_scroll, scrolls, SceneCard
 from workspace_shell_dpg.sources import READ_ONLY, READ_WRITE, may_edit_source
 
@@ -219,6 +220,11 @@ def add_things_command(cards: list[Any], more: dict[str, list[dict]] | None = No
 # Open the file of a card with a program of the system.
 def open_with_command(placement_id: str, program: str) -> Command:
     return _request("open_with", placement_id=placement_id, program=program)
+
+
+# Give a card a look that the user made.
+def look_command(placement_id: str, look: Look) -> Command:
+    return _view_command("set_look", placement_id=placement_id, look=asdict(look))
 
 
 # Give cards a colour, or with None the usual one.
@@ -1054,6 +1060,7 @@ def build_context_menu(
     browsable: bool = False,
     programs: Sequence[Any] = (),
     playing: str | None = None,
+    own_looks: Sequence[Look] | None = None,
     member: str | None = None,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
@@ -1067,6 +1074,14 @@ def build_context_menu(
         label="Represent as...",
         items=_represent_as_items(target, registry, placement_id, current_id),
     )
+    # The looks of the user follow, and a way to make another one.
+    mine = look_of(_target_object(target))
+    if placement_id is not None and own_looks is not None:
+        items = tuple(replace(item, checked=False) for item in represent_as.items) if mine is not None else represent_as.items
+        own = [_entry(f"own:{one.name}", one.name, lambda look=one: _request("use_look", placement_id=placement_id, look=asdict(look))) for one in own_looks]
+        own = [replace(item, checked=mine is not None and item.label == mine.name) for item in own]
+        new = _entry("new_look", "New look…", lambda: _request("ask_look", placement_id=placement_id))
+        represent_as = replace(represent_as, items=(*items, *own, new))
     # Only a note at which something arrives can be a meter.
     if getattr(_target_object(target), "kind", None) == "note" and script is None:
         meters = {f"represent_as:{name}" for name in METER_LOOKS}
@@ -1080,6 +1095,11 @@ def build_context_menu(
         action_items.append(_entry("edit_text", "Edit text", lambda: _request("edit_text", placement_id=placement_id)))
     if placement_id is not None and listable:
         action_items.append(_entry("open_list", "Open as nested list", lambda: _request("open_list", placement_id=placement_id)))
+    if placement_id is not None and mine is not None and own_looks is not None:
+        action_items.append(_entry("run_look", "Run this look", lambda: _request("run_look", placement_id=placement_id)))
+        action_items.append(_entry("change_look", "Change this look…", lambda: _request("ask_look", placement_id=placement_id, look=asdict(mine))))
+        if any(one.name == mine.name for one in own_looks):
+            action_items.append(_entry("drop_look", "Take this look off the list", lambda: _request("drop_look", placement_id=placement_id, name=mine.name)))
     if placement_id is not None and playing is not None:
         action_items.append(_entry("play", f"{playing}   Space", lambda: _request("play", placement_id=placement_id)))
     if placement_id is not None and programs:

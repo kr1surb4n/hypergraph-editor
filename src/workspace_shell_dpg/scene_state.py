@@ -5,7 +5,7 @@ from __future__ import annotations
 import copy
 import math
 import os
-from dataclasses import dataclass, field, fields
+from dataclasses import asdict, dataclass, field, fields
 from pathlib import Path
 from typing import Any
 
@@ -18,6 +18,7 @@ from workspace_shell_dpg.materialize import FolderStep, NotPossible, plan, real_
 from workspace_shell_dpg.portal_projection import get_portal_projection, is_portal_projection_open, normalized_portal_projection
 from workspace_shell_dpg.across import EdgeStep, changed_relation, new_relation
 from workspace_shell_dpg.kinds import KindStep, is_color, kind_problem
+from workspace_shell_dpg.own_looks import KEPT_LOOK, OWN, look_from
 from workspace_shell_dpg.relations import relation_size, shown_words
 from workspace_shell_dpg.flow import PIPE, is_pipe_word
 from workspace_shell_dpg.scene import (
@@ -664,6 +665,17 @@ class SceneState:
             return False
         every = _number(payload, "every")
         card.every = every if every is not None and every >= 1 else None
+        return True
+
+    # Give a card a look that the user made. The card keeps what the look is.
+    def _set_look(self, payload: dict) -> bool | CommandResult:
+        card, look = self._target(payload), look_from(payload.get("look"))
+        if card is None or look is None:
+            return False
+        if card.kind not in ("file", "folder") or not card.source_path:
+            return refuse("Only a file or a folder can have a look of your own")
+        card.extra = {**card.extra, KEPT_LOOK: asdict(look)}
+        card.representation_id = OWN
         return True
 
     # Give cards a colour of their own, or the usual one again.
@@ -1507,6 +1519,7 @@ class SceneState:
         "set_every": _set_every,
         "set_part": _set_part,
         "set_scrolling": _set_scrolling,
+        "set_look": _set_look,
         "set_color": _set_color,
         "set_pieces": _set_pieces,
         "show_classes": _show_classes,

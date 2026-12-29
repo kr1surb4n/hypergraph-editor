@@ -36,6 +36,7 @@ from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg import desktop
 from workspace_shell_dpg.desktop import Program
+from workspace_shell_dpg.own_looks import OWN, Answers, Look, look_of, read_looks
 from workspace_shell_dpg.page import Reel
 from workspace_shell_dpg.playing import BIG, SMALL, Player, control_at, lay_controls, share_of
 from workspace_shell_dpg.class_cards import CLASS, GONE, MOST_CLASSES, class_id, code_relations, diagram_in, diagram_of, follow_code, has_classes, info_of, is_python, member_at, source_of
@@ -77,6 +78,8 @@ from workspace_shell_dpg.scrolling import Scrolled
 from workspace_shell_dpg.scene_state import UNTOUCHING, SceneState
 from workspace_shell_dpg.sending import is_fixed, lines_out, look, note_changes
 from workspace_shell_dpg.serving import BROWSABLE, PageServer
+from workspace_shell_dpg.views import RENDERED
+from workspace_shell_dpg.web_pages import PAGES as WEB_PAGES
 from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
 from workspace_shell_dpg.sources import FILE_ID_PREFIX, refresh_links, source_folder, text_to_copy
 from workspace_shell_dpg.text_files import FilesStep, NotText, TextFile, digest, looks_like_text, may_list, open_text, read_draft, remove_draft, text_step, write_draft
@@ -185,6 +188,7 @@ class CanvasSession:
         self.runner = Runner(clock)
         # What was read of files. It stays when another canvas is opened.
         self.shelf = Shelf()
+        self.answers = Answers()
         # The pieces of files that cards show, and where each stands on its card, counted from the top of the card.
         self.gathered = Gathered()
         self.piece_areas: dict[str, list[tuple[float, float]]] = {}
@@ -241,6 +245,10 @@ class CanvasSession:
         if self.pages is not None and self.pages.folder != folder:
             self._end_pages()
         self.stop_playing()
+        self.answers.stop()
+        # Which looks were started here, with the command that each had then, and what they showed last.
+        self._live_looks: set[tuple[str, str]] = set()
+        self._last_answers: dict[tuple[str, str], Path] = {}
         # Programs belong to the canvas that was left. The next one starts nothing by itself, whatever it says.
         self.runner.stop_all()
         # The scripts somebody started here that run again, and when.
@@ -1515,6 +1523,7 @@ class CanvasSession:
         news = self._take_code() or news
         news = self._take_arrivals() or news
         news = self._go_on_playing() or news
+        news = self.answers.take_news() or news
         # Previews that had to wait come with the next picture.
         news = self.shelf.take_news() or news
         # A command whose card is gone or says something else could not be stopped by hand any more.
@@ -1546,6 +1555,7 @@ class CanvasSession:
         self.stop_places()
         self.runner.close()
         self.stop_playing()
+        self.answers.stop()
         self.shelf.close()
 
     # ---- editing text ----
@@ -1754,6 +1764,50 @@ class CanvasSession:
         if not self.message.startswith("Not saved"):
             self.message = f"Saved “{name_of(place)}” in “{place.file}”"
         return "saved"
+
+    # ---- looks of the user ----
+
+    # List the looks that can be given to a card, or None when it can have none.
+    def looks_for(self, card: SceneCard) -> list[Look] | None:
+        if card.kind not in ("file", "folder") or not card.source_path or card.proxy is not None or card.missing:
+            return None
+        return [look for look in read_looks() if look.is_for(Path(card.source_path).name)]
+
+    # Run the look of a card. From now on it runs again when the file changes, until this canvas is left.
+    def run_look(self, card: SceneCard) -> None:
+        look = look_of(card)
+        if look is None or not card.source_path:
+            return
+        self._live_looks.add((card.placement_id, look.command))
+        key = self.answers.key(look, self.folder / card.source_path)
+        if key is not None:
+            self.answers.forget(key)
+            self.answers.ask(key, look, self.folder / card.source_path, card.placement_id)
+
+    # Say which file a card shows, in which look, and what stands there when it shows none.
+    def file_shown(self, card: SceneCard, folder: Path) -> tuple[Path | None, str, str]:
+        path = folder / (card.source_path or "")
+        if card.representation_id != OWN:
+            return path, card.representation_id, ""
+        look = look_of(card)
+        if look is None or not card.source_path:
+            return None, OWN, "What this look was is not known any more"
+        key = self.answers.key(look, path)
+        if key is None:
+            return None, OWN, "This cannot be reached right now"
+        answer, name = self.answers.find(key), (str(folder), card.placement_id)
+        if answer is None:
+            if key in self.answers.failed:
+                return None, OWN, self.answers.failed[key]
+            if folder != self.folder or (card.placement_id, look.command) not in self._live_looks:
+                return None, OWN, f"To see this, right-click and choose “Run this look”. It runs:\n{look.command}"
+            self.answers.ask(key, look, path, card.placement_id)
+            # What was there before stays in sight until then.
+            answer = self._last_answers.get(name)
+            if answer is None or not answer.exists():
+                return None, OWN, "…"
+        self._last_answers[name] = answer
+        return answer, RENDERED if answer.suffix in WEB_PAGES else "preview", ""
 
     # ---- films and sounds ----
 

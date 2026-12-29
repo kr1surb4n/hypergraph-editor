@@ -29,7 +29,7 @@ NAME_H = 26.0
 METER_LOOKS = ("number", "bars", "curve")
 RUN_LOOKS = ("output", *METER_LOOKS)
 # These show what is in a file: in the way that fits it, as plain text, or as bytes.
-FILE_LOOKS = ("preview", "rendered", "text", "bytes")
+FILE_LOOKS = ("preview", "rendered", "own", "text", "bytes")
 _WORDY_LOOKS = {"virtual_note", "pieces", "class", *FILE_LOOKS, "properties", "properties_raw", *RUN_LOOKS}
 
 # One step bigger, and how small and how big letters can get.
@@ -144,7 +144,7 @@ def scrolls(card: SceneCard) -> bool:
 
 # Say whether a card shows something that can scroll: words of a file, or a note.
 def may_scroll(card: SceneCard) -> bool:
-    return (card.kind == "file" and card.representation_id in FILE_LOOKS) or (card.kind == "note" and card.representation_id == "virtual_note")
+    return (card.kind == "file" and card.representation_id in FILE_LOOKS) or (card.kind == "folder" and card.representation_id == "own") or (card.kind == "note" and card.representation_id == "virtual_note")
 
 
 # The look of a portal that is only a link to another canvas.

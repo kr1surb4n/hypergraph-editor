@@ -37,6 +37,7 @@ from workspace_shell_dpg.menu import (
     note_to_file_command,
     add_canvas_link_command,
     add_command_command,
+    look_command,
     add_note_command,
     build_canvas_menu,
     build_context_menu,
@@ -74,6 +75,7 @@ from workspace_shell_dpg.painter_dpg import Painter
 from workspace_shell_dpg.persistence import load_shell_canvas
 from workspace_shell_dpg.flow import is_pipe_word
 from workspace_shell_dpg.kinds import describe, is_color
+from workspace_shell_dpg.own_looks import EXAMPLE, HELP, Look, NotALook, keep_look, look_from, read_look, write_look
 from workspace_shell_dpg.kind_dialog_dpg import ask_kind
 from workspace_shell_dpg.rename_dialog_dpg import ask_new_name
 from workspace_shell_dpg.relations import short_name
@@ -876,6 +878,7 @@ class ShellWindow:
                 browsable=session.can_browse(request.card),
                 programs=session.programs_for(request.card),
                 playing=session.play_label(request.card),
+                own_looks=session.looks_for(request.card),
                 member=session.member_at(request.card, request.place[1]),
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
@@ -917,6 +920,10 @@ class ShellWindow:
             "go_to_source": lambda: self.session.go_to_source(card, *self.canvas_size()),
             "follow_link": lambda: self.session.follow_link(card, *self.canvas_size()),
             "ask_unix_link": lambda: self.ask_unix_link((command.payload["x"], command.payload["y"])),
+            "use_look": lambda: self.use_look(card, look_from(command.payload["look"])),
+            "ask_look": lambda: self.ask_look(card, look_from(command.payload.get("look"))),
+            "run_look": lambda: self.session.run_look(card),
+            "drop_look": lambda: keep_look(None, command.payload["name"]),
             "play": lambda: self.session.play_or_pause(card),
             "open_with": lambda: self.session.open_with(card, command.payload["program"]),
             "ask_color": lambda: self.ask_color(command.payload["placement_ids"]),
@@ -1314,6 +1321,30 @@ class ShellWindow:
                 select_only(self.session.scene, card.placement_id)
 
         self.dialogs.show_list("Add which monitor?", [one.name for one in MONITORS], lambda number: self.act(lambda: accept(number)))
+
+    # Give a card a look of the user and run it.
+    def use_look(self, card: SceneCard, look: Look | None) -> None:
+        if look is not None and self.session.run(look_command(card.placement_id, look)).ok:
+            self.session.run_look(card)
+
+    # Ask what a look of the user is, for a new one or to change one.
+    def ask_look(self, card: SceneCard, look: Look | None) -> None:
+        # Say what is wrong with the typed lines, or None.
+        def problem_with(text: str) -> str | None:
+            try:
+                read_look(text)
+            except NotALook as reason:
+                return str(reason)
+            return None
+
+        # Keep it for other cards too, and show it on this one.
+        def accept(text: str) -> None:
+            wanted = read_look(text)
+            keep_look(wanted, look.name if look is not None else "")
+            self.use_look(card, wanted)
+
+        words = f"{HELP}\n\n{write_look(look) if look is not None else EXAMPLE}"
+        self.dialogs.ask_text("A look of your own", words, lambda text: self.act(lambda: accept(text)), multiline=True, problem_with=problem_with, yes="Keep and run")
 
     # Ask for a line to send to a running program, and show what it said last.
     def ask_line(self, card: SceneCard) -> None:
