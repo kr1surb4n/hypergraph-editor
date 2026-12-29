@@ -195,6 +195,11 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 - The arrows "tests", "sets up" and "describes" follow the words in the files.
 - Choose it again to add what is new. For a file, the message names what no test uses.
 
+**A project's code:** works for Python, C, C++, PHP and JavaScript.
+
+- Right-click the canvas, *Show how the code is connected*: arrows between the files and folders here. `G` arranges them. Ask again after the code changed.
+- Right-click the canvas, *Analyse the relations…*: what stands out, in plain words. A click on a sentence leads to the files.
+
 **New files:** right-click the canvas, *New text file…* or *New folder…*. Right-click a note, *Turn into a text file…*. Ctrl+Z puts the new file into the trash.
 
 **The command `hypergraph`:** `./tasks.sh hypergraph find FOLDER` in the folder of this project; `./tasks.sh hypergraph --help` lists what else it can do. On cards it is there by itself.

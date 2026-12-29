@@ -136,6 +136,7 @@
 | ✅ | Your own kinds of arrows: line, head, colour, roles, a filter | – | a kind belongs to its word |
 | ✅ | Relations between things on two canvases, also from window to window | – | each canvas shows its half as a tag; no pipes yet |
 | ✅ | Exchange with other hypergraph programs (HIF) | – | edges with one node are left out |
+| ✅ | How the files of a project are connected: Python, C, C++, PHP, JavaScript; as arrows and in plain words | – | right-click the canvas; whole files, not single functions |
 | 🟡 | Calculations, such as "what is most connected" | – | only that one so far |
 
 ## 8. Several views
