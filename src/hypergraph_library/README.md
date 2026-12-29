@@ -48,7 +48,7 @@ print(library.find(thing="fs:app.py", above=True)[0].sentence())  # app.py — i
 | `hypergraph watch …` | the same as `find`, and then every change |
 | `hypergraph talk [FOLDER]` | talks with a program in any language: one line of JSON for a question, one for the answer |
 | `hypergraph store database [FOLDER]`, `hypergraph store text [FOLDER]` | keeps the library in a database, or as readable text; the old file stays under another name |
-| `hypergraph analyse [FOLDER] [--here]` | says in plain words what stands out, for the folder and those below; needs `pip install hypernetx xgi` |
+| `hypergraph analyse [FOLDER] [--here]` | says in plain words how the code is connected and what stands out, for the folder and those below; the second needs `pip install hypernetx xgi` |
 | `hypergraph pieces FILE` | lists the pieces of a file, each with its line |
 | `hypergraph change [FOLDER]` | reads such lines and writes them down: what comes together in one step, or not at all |
 
@@ -72,6 +72,7 @@ In the editor every script finds the command. Elsewhere it is `src/hypergraph_li
 | `arranging.py` | changes, adds, moves and takes out pieces; refuses what would break the file |
 | `easy.py` | the library in everyday words: `Hypergraph` and `Relation` |
 | `talking.py` | the same for every other language, over a pipe |
+| `code_links.py` | which files of a project use which others: Python, C, C++, PHP, JavaScript |
 | `space.py` | gives everything in a hypergraph a place in space |
 | `database.py` | keeps a big library in an SQLite file, and reads only what is near |
 | `whole.py` | brings the libraries of a folder and all below it together |

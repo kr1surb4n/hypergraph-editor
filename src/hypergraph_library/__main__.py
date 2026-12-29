@@ -130,14 +130,14 @@ def _say_pieces(path: Path) -> int:
 # Say what stands out, one sentence on each line. Give 1 when the libraries for it are not there.
 def _say_findings(given: argparse.Namespace) -> int:
     # Only this command needs them, and they are big.
-    from hypergraph_library.analysis import analyse
+    from hypergraph_library.analysis import analyse, analyse_with_code
     from hypergraph_library.whole import whole_of
 
     whole = whole_of(given.folder, below=not given.here)
     for name in whole.damaged:
         _complain(f"the library of “{name}” cannot be read and was left out")
     try:
-        _say("".join(f"{one.words}\n" for one in analyse(whole)))
+        _say("".join(f"{one.words}\n" for one in (analyse(whole) if given.here else analyse_with_code(whole, given.folder))))
     except NotPossible as reason:
         _complain(reason)
         return 1
@@ -165,10 +165,10 @@ def _parser() -> argparse.ArgumentParser:
     words = "talk with a program in any language: one line of JSON for a question, one for the answer"
     command = commands.add_parser("talk", help=words, description=words)
     command.add_argument("folder", nargs="?", default=".", type=Path, help="this folder when left out")
-    words = "say in plain words what stands out among the relations of a folder and those below (needs HyperNetX and XGI)"
+    words = "say in plain words how the code of a folder is connected (Python, C, C++, PHP, JavaScript), and what stands out among its relations"
     command = commands.add_parser("analyse", help=words, description=words)
     command.add_argument("folder", nargs="?", default=".", type=Path, help="this folder when left out")
-    command.add_argument("--here", action="store_true", help="leave the folders below out")
+    command.add_argument("--here", action="store_true", help="leave the folders below out, and the code")
     words = "keep the library of a folder in a database, which stays fast when it is big, or as readable text"
     command = commands.add_parser("store", help=words, description=words)
     command.add_argument("kind", choices=("database", "text"))

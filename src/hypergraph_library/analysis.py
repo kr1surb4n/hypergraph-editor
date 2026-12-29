@@ -12,6 +12,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
 
+from hypergraph_library.code_links import FROM_CODE, links_in, sentences, with_code
 from hypergraph_library.model import GROUP, NotPossible
 from hypergraph_library.whole import Whole
 
@@ -83,6 +84,21 @@ def analyse(whole: Whole) -> list[Finding]:
         findings += _close(whole, edges, graph, hypernetx, xgi, kumar)
         findings += _repeated(whole, edges, graph)
     return findings
+
+
+# Say what stands out in a folder with its code: first the code, then everything that is joined.
+def analyse_with_code(whole: Whole, folder: Path) -> list[Finding]:
+    links = links_in(folder)
+    said = [Finding(kind, words, things) for kind, words, things in sentences(links)]
+    if not links.uses:
+        # Files without connections are only worth a word when nothing else is there to say.
+        return said + analyse(whole)
+    try:
+        # That two files use each other was said as a circle already.
+        return said + [one for one in analyse(with_code(whole, links)) if one.kind != "same" or not all(name.startswith(FROM_CODE) for name in one.relations)]
+    except NotPossible as reason:
+        # What is said about the code needs no other library.
+        return [*said, Finding("less", str(reason))]
 
 
 # Say how much there is.
@@ -203,7 +219,7 @@ def run() -> int:
     if asked.get("below"):
         whole = whole.with_below(Path(asked["below"]))
     try:
-        findings = analyse(whole)
+        findings = analyse_with_code(whole, Path(asked["below"])) if asked.get("below") else analyse(whole)
     except NotPossible as reason:
         json.dump({"problem": str(reason)}, sys.stdout)
         return 1
