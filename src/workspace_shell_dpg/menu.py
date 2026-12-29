@@ -1053,6 +1053,7 @@ def build_context_menu(
     piece: tuple[int, str, int, list[tuple[int, str, dict]]] | None = None,
     browsable: bool = False,
     programs: Sequence[Any] = (),
+    playing: str | None = None,
     member: str | None = None,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
@@ -1079,6 +1080,8 @@ def build_context_menu(
         action_items.append(_entry("edit_text", "Edit text", lambda: _request("edit_text", placement_id=placement_id)))
     if placement_id is not None and listable:
         action_items.append(_entry("open_list", "Open as nested list", lambda: _request("open_list", placement_id=placement_id)))
+    if placement_id is not None and playing is not None:
+        action_items.append(_entry("play", f"{playing}   Space", lambda: _request("play", placement_id=placement_id)))
     if placement_id is not None and programs:
         listed = [_entry(f"open_with:{one.id}", one.name + " (usual)" * (number == 0), lambda name=one.id: open_with_command(placement_id, name)) for number, one in enumerate(programs[:MOST_PROGRAMS])]
         action_items.append(MenuItem(id="open_with", label="Open with", items=tuple(listed)))

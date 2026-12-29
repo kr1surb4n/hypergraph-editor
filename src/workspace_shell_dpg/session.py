@@ -36,6 +36,8 @@ from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.canvas_state import ShellCanvasData
 from workspace_shell_dpg import desktop
 from workspace_shell_dpg.desktop import Program
+from workspace_shell_dpg.page import Reel
+from workspace_shell_dpg.playing import BIG, SMALL, Player, control_at, lay_controls, share_of
 from workspace_shell_dpg.class_cards import CLASS, GONE, MOST_CLASSES, class_id, code_relations, diagram_in, diagram_of, follow_code, has_classes, info_of, is_python, member_at, source_of
 from workspace_shell_dpg.folder_scene import build_folder_scene
 from workspace_shell_dpg.graph import arrange
@@ -188,6 +190,13 @@ class CanvasSession:
         self.piece_areas: dict[str, list[tuple[float, float]]] = {}
         # Shows this folder to the web browser, once somebody asked for that.
         self.pages: PageServer | None = None
+        # What plays now or was paused, the card that it belongs to, how loud things play, and whether a new picture came.
+        self.player: Player | None = None
+        self._plays: tuple[str, str | None] | None = None
+        self.volume = 80
+        self.new_picture = False
+        # The control that is held with the mouse: the card, which one, and how far along.
+        self.held_control: tuple[str, str, float] | None = None
         # The note that is being written on its card.
         self.writing: NoteEditor | None = None
         # The things, here or elsewhere, that wait for the other end of a relation.
@@ -231,6 +240,7 @@ class CanvasSession:
         self.piece_areas.clear()
         if self.pages is not None and self.pages.folder != folder:
             self._end_pages()
+        self.stop_playing()
         # Programs belong to the canvas that was left. The next one starts nothing by itself, whatever it says.
         self.runner.stop_all()
         # The scripts somebody started here that run again, and when.
@@ -1504,6 +1514,7 @@ class CanvasSession:
         news = self._take_findings() or news
         news = self._take_code() or news
         news = self._take_arrivals() or news
+        news = self._go_on_playing() or news
         # Previews that had to wait come with the next picture.
         news = self.shelf.take_news() or news
         # A command whose card is gone or says something else could not be stopped by hand any more.
@@ -1534,6 +1545,7 @@ class CanvasSession:
             self._linking.stop()
         self.stop_places()
         self.runner.close()
+        self.stop_playing()
         self.shelf.close()
 
     # ---- editing text ----
@@ -1742,6 +1754,100 @@ class CanvasSession:
         if not self.message.startswith("Not saved"):
             self.message = f"Saved “{name_of(place)}” in “{place.file}”"
         return "saved"
+
+    # ---- films and sounds ----
+
+    # Say what plays in the file of a card, or None when nothing does or it is not known yet.
+    def reel_of(self, card: SceneCard) -> Reel | None:
+        if card.kind != "file" or card.representation_id != "preview" or not card.source_path or card.proxy is not None or card.missing:
+            return None
+        page = self.shelf.shown(self.folder / card.source_path, "preview")
+        return page.reel if page is not None else None
+
+    # Give the player of a card when it is the one that plays or was paused.
+    def player_of(self, card: SceneCard) -> Player | None:
+        return self.player if self._plays == (card.placement_id, card.source_path) else None
+
+    # Name what the menu offers for a film or a sound.
+    def play_label(self, card: SceneCard) -> str | None:
+        if self.reel_of(card) is None:
+            return None
+        player = self.player_of(card)
+        return "Pause" if player is not None and player.playing else "Play"
+
+    # Play the file of a card, from some place on or from where it was. Another one that plays ends.
+    def play(self, card: SceneCard, at: float | None = None) -> None:
+        reel = self.reel_of(card)
+        if reel is None:
+            return
+        if self.player_of(card) is None:
+            self.stop_playing()
+            wide = self.scene.bounds(card.placement_id)[2] * self.camera.zoom
+            self.player = Player(self.folder / card.source_path, reel, self.volume, BIG if wide > 700 else SMALL)
+            self._plays = (card.placement_id, card.source_path)
+        self.player.play(at)
+        self.message = self.player.trouble
+
+    # Play, or pause when it plays already.
+    def play_or_pause(self, card: SceneCard) -> None:
+        player = self.player_of(card)
+        if player is not None and player.playing:
+            player.pause()
+        else:
+            self.play(card)
+
+    # End what plays and forget where it was.
+    def stop_playing(self) -> None:
+        if self.player is not None:
+            self.player.pause()
+        self.player, self._plays = None, None
+
+    # Say which control of a card lies at a point of the screen, and how far along it that is.
+    def control_under(self, card: SceneCard, x: float, y: float) -> tuple[str, float] | None:
+        if self.in_rows or self.reel_of(card) is None:
+            return None
+        left, top, wide, high = self.scene.bounds(card.placement_id)
+        px, py = self.camera.screen_to_world(x, y)
+        size = card.letters
+        return control_at(lay_controls(0.0, 0.0, wide / size, high / size), (px - left) / size, (py - top) / size)
+
+    # Use a control of a card, at some part of its length from 0 to 1.
+    def use_control(self, card: SceneCard, name: str, share: float) -> None:
+        reel = self.reel_of(card)
+        if reel is None:
+            return
+        if name == "play":
+            self.play_or_pause(card)
+        elif name == "place" and reel.length:
+            self.play(card, share * reel.length)
+        elif name == "volume":
+            self.volume = round(share * 100)
+            self.message = f"Loudness {self.volume}%"
+            if self.player is not None:
+                self.player.set_volume(self.volume)
+
+    # Say how far along a control a point of the screen is, also when it lies beside it.
+    def share_at(self, card: SceneCard, name: str, x: float) -> float:
+        left, _top, wide, high = self.scene.bounds(card.placement_id)
+        rect = lay_controls(0.0, 0.0, wide / card.letters, high / card.letters).get(name)
+        return share_of(rect, (self.camera.screen_to_world(x, 0.0)[0] - left) / card.letters) if rect is not None else 0.0
+
+    # Bring a film up to now. Say whether the canvas has to be drawn again; for a new picture alone it has not.
+    def _go_on_playing(self) -> bool:
+        player = self.player
+        if player is None or not player.playing:
+            return False
+        card = self.scene.find_card(self._plays[0])
+        # Nobody could stop what plays on a card that is gone or shows something else now.
+        if card is None or self.player_of(card) is None or card.representation_id != "preview":
+            self.stop_playing()
+            return True
+        had, before = player.picture is not None, int(player.at * 4)
+        self.new_picture = player.step() or self.new_picture
+        if not player.playing:
+            self.message = player.trouble or self.message
+            return True
+        return int(player.at * 4) != before or had != (player.picture is not None)
 
     # ---- programs of the system ----
 

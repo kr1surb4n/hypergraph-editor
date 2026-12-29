@@ -13,7 +13,7 @@ from pathlib import Path
 
 from PIL import Image, ImageDraw
 
-from workspace_shell_dpg.page import Page, say
+from workspace_shell_dpg.page import Page, Reel, say
 from workspace_shell_dpg.text_layout import load_note_font
 
 PDF = (".pdf",)
@@ -175,7 +175,7 @@ def read_media(path: Path, _part: int, place: Path) -> Page:
             ["ffmpeg", "-v", "error", "-nostdin", "-y", "-t", str(MOST_SOUND), *source, "-filter_complex", f"[0:a:0]{curve}", "-frames:v", "1", f"file:{picture}"],
             needs="ffmpeg",
         )
-    return Page(tuple(rows), image=picture)
+    return Page(tuple(rows), image=picture, reel=Reel(length, bool(films), bool(sounds)))
 
 
 # Take six pictures from beginning to end and lay them out in two rows.

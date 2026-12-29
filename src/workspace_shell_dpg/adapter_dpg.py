@@ -401,6 +401,8 @@ class ShellWindow:
         elif key in (_PAGE_UP, _PAGE_DOWN) and len(selected) == 1:
             card = session.scene.card_by_id(selected[0])
             self.act(lambda: session.turn_page(card, 1 if key == _PAGE_DOWN else -1))
+        elif key == dpg.mvKey_Spacebar and len(selected) == 1 and session.reel_of(session.scene.card_by_id(selected[0])) is not None:
+            self.act(lambda: session.play_or_pause(session.scene.card_by_id(selected[0])))
         elif key == dpg.mvKey_R and not control:
             self.act(self.ask_relation)
         elif key == dpg.mvKey_F5:
@@ -873,6 +875,7 @@ class ShellWindow:
                 piece=session.about_piece(request.card, request.place[1]),
                 browsable=session.can_browse(request.card),
                 programs=session.programs_for(request.card),
+                playing=session.play_label(request.card),
                 member=session.member_at(request.card, request.place[1]),
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
@@ -914,6 +917,7 @@ class ShellWindow:
             "go_to_source": lambda: self.session.go_to_source(card, *self.canvas_size()),
             "follow_link": lambda: self.session.follow_link(card, *self.canvas_size()),
             "ask_unix_link": lambda: self.ask_unix_link((command.payload["x"], command.payload["y"])),
+            "play": lambda: self.session.play_or_pause(card),
             "open_with": lambda: self.session.open_with(card, command.payload["program"]),
             "ask_color": lambda: self.ask_color(command.payload["placement_ids"]),
             "ask_new_file": lambda: self.ask_new_file((command.payload["x"], command.payload["y"])),
@@ -1697,10 +1701,14 @@ class ShellWindow:
                 self.editor.settle(*self.canvas_size())
                 shapes = self.editor.draw()
             else:
-                shapes = draw_canvas(self.session, *self.canvas_size())
+                shapes = draw_canvas(self.session, *self.canvas_size(), held=self.pointer.held)
             if self.pointer.band is not None:
                 shapes += draw_band(self.pointer.band, *self.canvas_size())
-            self.painter.paint(shapes)
+            self.painter.paint(shapes, self.session.player.picture if self.session.player is not None else None)
+        elif self.session.new_picture and self.session.player is not None:
+            # A new picture of a film needs nothing else to be drawn.
+            self.painter.show_film(self.session.player.picture)
+        self.session.new_picture = False
         status = self._status_with_view()
         if dpg.get_value(STATUS) != status:
             dpg.set_value(STATUS, status)

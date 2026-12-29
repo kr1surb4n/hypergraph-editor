@@ -74,9 +74,16 @@ class CanvasInput:
         self._moved = False
         # While the bar of a card that scrolls is dragged: the card, which bar, and where the pointer was last.
         self._bar: tuple[Scrolled, int, float] | None = None
+        # While a control of a film is held: the card, which one, and how far along it the pointer is.
+        self._control: tuple[SceneCard, str, float] | None = None
         # While a rectangle is drawn: the cards that were chosen before and stay chosen.
         self._band_keeps: list[str] | None = None
         self._pointer = (0.0, 0.0)
+
+    # Say which control is held, on which card, and how far along: a bar shows it before it is let go.
+    @property
+    def held(self) -> tuple[str, str, float] | None:
+        return (self._control[0].placement_id, *self._control[1:]) if self._control is not None else None
 
     # Give the rectangle that is being drawn on screen, or None.
     @property
@@ -124,7 +131,7 @@ class CanvasInput:
     # Report whether a mouse button is doing something right now.
     @property
     def busy(self) -> bool:
-        return self._gesture is not None or self._pan_from is not None or self._inner_pan is not None or self._band_keeps is not None or self._bar is not None
+        return self._gesture is not None or self._pan_from is not None or self._inner_pan is not None or self._band_keeps is not None or self._bar is not None or self._control is not None
 
     # Find the card under a point. The titles above rows cover what is scrolled behind them.
     def _hit(self, x: float, y: float) -> str | None:
@@ -191,6 +198,14 @@ class CanvasInput:
             self._gesture = ResizeGesture(session.scene, session.camera, handle, x, y, min_w=MIN_CARD_W, min_h=MIN_CARD_H)
             return None
 
+        # So do the controls of films and sounds.
+        card = session.scene.find_card(hit)
+        control = session.control_under(card, x, y) if card is not None else None
+        if control is not None:
+            select_only(session.scene, hit)
+            self._control = (card, control[0], control[1])
+            return None
+
         # The bars of a card that scrolls lie on the card, so they come before it.
         place = self._scrolled_at(hit)
         way = place.bar_at(x, y) if place is not None else None
@@ -249,6 +264,10 @@ class CanvasInput:
         if not self._moved and max(abs(dx), abs(dy)) < CLICK_SLOP:
             return False
         self._moved = True
+        if self._control is not None:
+            card, name, _share = self._control
+            self._control = (card, name, self.session.share_at(card, name, x))
+            return True
         if self._bar is not None:
             place, way, last = self._bar
             place.drag(way, (x, y)[way] - last)
@@ -277,6 +296,12 @@ class CanvasInput:
         if self._is_stale() or button not in (LEFT, MIDDLE):
             return
         self.move(x, y)
+        control = self._control
+        if control is not None:
+            # Going to a place starts the programs again, so it is done once, at the end.
+            self._forget()
+            self.session.use_control(*control)
+            return
         gesture, clicked, moved, band = self._gesture, self._clicked, self._moved, self._band_keeps
         self._forget()
         if band is not None:
@@ -322,6 +347,9 @@ class CanvasInput:
         card = session.scene.find_card(self._hit(x, y))
         if card is None:
             return None
+        # Two quick clicks on a control were two clicks.
+        if session.control_under(card, x, y) is not None:
+            return None
         if card.kind == "relation":
             return Request("rename", card)
         # What a running program waits for is an answer.
@@ -343,6 +371,8 @@ class CanvasInput:
             session.enter_card(card)
         elif card.leads_to is not None:
             return Request("follow_link", card)
+        elif session.reel_of(card) is not None:
+            session.play_or_pause(card)
         elif card.kind == "file":
             return Request("edit_text", card)
         return None

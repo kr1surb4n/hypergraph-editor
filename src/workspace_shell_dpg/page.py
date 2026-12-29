@@ -73,6 +73,14 @@ class Dump:
     above: float = 0.0
 
 
+@dataclass(frozen=True)
+class Reel:
+    # What there is to play in a file: how long it takes in seconds (0 when nobody knows), and whether there are pictures and sound.
+    length: float
+    film: bool
+    sound: bool
+
+
 # Two pages are the same only when they are one, so that a layout can be remembered cheaply.
 @dataclass(eq=False)
 class Page:
@@ -88,6 +96,8 @@ class Page:
     part: int = 1
     parts: int = 1
     part_name: str = "page"
+    # What plays in it, for films and sounds.
+    reel: Reel | None = None
     _layouts: dict[tuple[float, float, float], tuple] = field(default_factory=dict, repr=False)
 
 

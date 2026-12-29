@@ -21,7 +21,7 @@ from workspace_shell_dpg.navigation import resolve_portal_target_folder
 from workspace_shell_dpg.note_view import Row, lay_out_note
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect
 from workspace_shell_dpg.file_types import FileType, type_of
-from workspace_shell_dpg.page import Page, Patch, lay_out, lay_out_whole
+from workspace_shell_dpg.page import Page, Patch, Reel, lay_out, lay_out_whole
 from workspace_shell_dpg.scrolling import BAR, Scrolled
 from workspace_shell_dpg.properties import properties_lines_for_card
 from workspace_shell_dpg.code_colours import coloured_lines
@@ -50,6 +50,7 @@ from workspace_shell_dpg.scene import (
 )
 from workspace_shell_dpg.meters import Value, end_of_scale, latest
 from workspace_shell_dpg.runner import MOST_PAST, Run
+from workspace_shell_dpg.playing import CONTROLS, THICK, Player, lay_controls
 from workspace_shell_dpg.views import DRAWN, RENDERED
 from workspace_shell_dpg.web_pages import STRIP
 from workspace_shell_dpg.session import CanvasSession
@@ -326,7 +327,8 @@ class _Pen:
 
 
 # Draw the whole canvas for a screen of the given size.
-def draw_canvas(session: CanvasSession, width: float, height: float) -> list:
+def draw_canvas(session: CanvasSession, width: float, height: float, held: tuple[str, str, float] | None = None) -> list:
+    session.held_control = held
     session.shelf.begin()
     if session.in_rows:
         return _draw_rows(session, float(width), float(height))
@@ -1071,11 +1073,70 @@ def _draw_file(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
     elif page.image is not None:
         # The facts get as much room as they need, but at most a third.
         used = _draw_page(pen, page, (x + PAD, y, w - 2 * PAD, h / 3)) + 4.0
-        _draw_picture(pen, page.image, (x, y + used, w, h - used), whole=True)
+        # Only here can it be played, not where one looks through a portal.
+        controls = lay_controls(0.0, 0.0, w, y + h) if page.reel is not None and folder == session.folder and session.reel_of(card) is not None else {}
+        room = (x, y + used, w, h - used - (CONTROLS if controls else 0.0))
+        player = session.player_of(card) if controls else None
+        if player is not None and player.picture is not None:
+            _draw_film(pen, player, room)
+        else:
+            _draw_picture(pen, page.image, room, whole=True)
+        if controls:
+            _draw_controls(pen, session, card, page.reel, player, controls)
     elif scrolls(card) and folder == session.folder:
         _draw_scrolled(pen, session, card, page, (x + PAD, y, w - 2 * PAD, h - PAD))
     else:
         _draw_page(pen, page, (x + PAD, y, w - 2 * PAD, h - PAD))
+
+
+# Leave a place for the picture of the film that plays. The window fills it, many times a second.
+def _draw_film(pen: _Pen, player: Player, area: Rect) -> None:
+    x, y, w, h = area
+    if w <= 4 or h <= 4:
+        return
+    rect = pen.view.rect(x + 2, y, w - 4, h - 2)
+    seen = overlap(rect, pen.view.clip)
+    if seen is not None:
+        pen.ops.append(Picture(("film", *player.size), "", *rect, clip=seen if seen != rect else None, whole=True))
+
+
+# Write how long something is, or where one is in it.
+def _moment(seconds: float) -> str:
+    whole = int(seconds + 1e-6)
+    hours, minutes = whole // 3600, whole // 60 % 60
+    return f"{hours}:{minutes:02d}:{whole % 60:02d}" if hours else f"{minutes}:{whole % 60:02d}"
+
+
+# Draw the button, the time and the bars of a film or a sound.
+def _draw_controls(pen: _Pen, session: CanvasSession, card: SceneCard, reel: Reel, player: Player | None, controls: dict[str, Rect]) -> None:
+    held = session.held_control[1:] if session.held_control is not None and session.held_control[0] == card.placement_id else None
+    at = player.at if player is not None else 0.0
+    # While the bar is held it says where one would go.
+    if held is not None and held[0] == "place":
+        at = held[1] * reel.length
+    x, y, w, h = controls["play"]
+    middle = y + h / 2
+    if player is not None and player.playing:
+        for left in (x + 9.0, x + 17.0):
+            pen.box(left, middle - 7.0, 5.0, 14.0, BRIGHT, BRIGHT)
+    else:
+        tip = pen.view.rect(x + 24.0, middle, 0, 0)[:2]
+        back = pen.view.rect(x + 9.0, middle - 8.0, 0, 16.0)
+        # An arrow head cannot be cut, so it is drawn only when all of it is seen.
+        if overlap((back[0], back[1], tip[0], back[3]), pen.view.clip) == (back[0], back[1], tip[0], back[3]):
+            pen.ops.append(Head(*tip, back[0], back[1], back[0], back[3], BRIGHT))
+    if "time" in controls:
+        x, y, w, h = controls["time"]
+        # A round number of seconds, so that the end is really reached.
+        words = f"{_moment(at)} / {_moment(round(reel.length))}" if reel.length else _moment(at)
+        pen.words(x, middle - line_pitch(BODY_SIZE) / 2, shorten(words, w, BODY_SIZE), BODY_SIZE, DIM)
+    loud = held[1] if held is not None and held[0] == "volume" else session.volume / 100
+    for name, share in (("place", at / reel.length if reel.length else 0.0), ("volume", loud)):
+        if name in controls:
+            x, y, w, h = controls[name]
+            pen.box(x, middle - THICK / 2, w, THICK, TRACK, TRACK)
+            if share > 0:
+                pen.box(x, middle - THICK / 2, w * min(1.0, share), THICK, METER if name == "place" else BAR_COLOR, METER if name == "place" else BAR_COLOR)
 
 
 # Draw a long picture as wide as the card, but only those strips of it that are in sight.

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from array import array
 from dataclasses import replace
 from pathlib import Path
 
@@ -25,6 +26,8 @@ class Painter:
         self.drawlist = drawlist
         self._textures: dict[object, tuple[int, int, int] | str] = {}
         self._registry = dpg.add_texture_registry()
+        # The texture of the film that plays, and its numbers.
+        self._film: tuple[tuple[int, int, int], array] | None = None
         self._fonts: dict[str, int] = {}
         self._load_fonts()
 
@@ -54,20 +57,40 @@ class Painter:
             self._paint_shape(op, drawlist)
 
     # Replace everything on the drawlist with the given shapes.
-    def paint(self, ops: list) -> None:
+    def paint(self, ops: list, film: array | None = None) -> None:
         dpg.delete_item(self.drawlist, children_only=True)
         used = set()
         for op in ops:
             if isinstance(op, Picture):
                 used.add(op.key)
+                if op.key[0] == "film":
+                    self._make_film(op.key, film)
                 self._paint_picture(op)
             else:
                 self._paint_shape(op, self.drawlist)
         # Free pictures that are no longer on screen, including old versions of changed files.
         for key in [key for key in self._textures if key not in used]:
             texture = self._textures.pop(key)
+            if self._film is not None and texture == self._film[0]:
+                self._film = None
             if isinstance(texture, tuple):
                 dpg.delete_item(texture[0])
+
+    # Make the place for the pictures of a film, once for each size.
+    def _make_film(self, key: tuple, picture: array | None) -> None:
+        if key not in self._textures:
+            _name, width, height = key
+            dots = array("f", picture) if picture is not None else array("f", bytes(width * height * 16))
+            item = dpg.add_raw_texture(width, height, dots, format=dpg.mvFormat_Float_rgba, parent=self._registry)
+            self._textures[key] = (item, width, height)
+            self._film = (self._textures[key], dots)
+        elif picture is not None:
+            self.show_film(picture)
+
+    # Show the next picture of a film. The window reads the same numbers again for each frame, so they are only overwritten.
+    def show_film(self, picture: array | None) -> None:
+        if self._film is not None and picture is not None and len(picture) == len(self._film[1]):
+            self._film[1][:] = picture
 
     # Draw one box, word, line or arrow head.
     def _paint_shape(self, op: Box | Words | Line | Ball | Head, drawlist: str) -> None:
