@@ -4,6 +4,7 @@
 # Usage:
 #   ./tasks.sh venv          # create .venv and install the project
 #   ./tasks.sh run [FOLDER]  # open a folder as a canvas
+#   ./tasks.sh demo [--fresh]  # build the demo project once and open it; --fresh builds it anew
 #   ./tasks.sh hypergraph …  # the library as a command, for example: hypergraph find
 #   ./tasks.sh test          # run every test (unit + gui)
 #   ./tasks.sh test-unit     # run the fast tests that need no window
@@ -33,6 +34,19 @@ run_tests() {
     setup_venv
     cd "$HERE"
     "$VENV/bin/pytest" -q "$@"
+}
+
+# Build the demo project when it is not there, and open it. The old one is never deleted, only moved aside.
+open_demo() {
+    setup_venv
+    if [ "${1:-}" = "--fresh" ] && [ -e "$HERE/demo" ]; then
+        local old
+        old="$HERE/demo-old-$(date +%Y-%m-%d_%H-%M-%S)"
+        mv "$HERE/demo" "$old"
+        echo "The old demo is in $old"
+    fi
+    [ -e "$HERE/demo" ] || "$VENV/bin/python" "$HERE/examples/build_demo.py" "$HERE/demo"
+    exec "$VENV/bin/python" -m workspace_shell_dpg "$HERE/demo"
 }
 
 # Make a package of the library alone, without the editor, in dist/.
@@ -89,6 +103,7 @@ run_all_tests() {
 case "${1:-}" in
     venv)         setup_venv ;;
     run)          setup_venv; shift; exec "$VENV/bin/python" -m workspace_shell_dpg "$@" ;;
+    demo)         open_demo "${2:-}" ;;
     hypergraph)   setup_venv; shift; exec "$VENV/bin/hypergraph" "$@" ;;
     test)         run_all_tests ;;
     test-unit)    run_tests -m "not gui" ;;
@@ -98,5 +113,5 @@ case "${1:-}" in
     tour)         setup_venv; exec "$VENV/bin/python" "$HERE/tests/gui/tour.py" "$HERE/docs/pictures" ;;
     # The old code is not installed, so its own pytest settings find it.
     test-archive) setup_venv; cd "$OLD"; "$VENV/bin/pytest" -q tests ;;
-    *) echo "usage: $0 {venv|run [FOLDER]|hypergraph …|test|test-unit|test-gui|test-archive|tour|library}" >&2; exit 2 ;;
+    *) echo "usage: $0 {venv|run [FOLDER]|demo [--fresh]|hypergraph …|test|test-unit|test-gui|test-archive|tour|library}" >&2; exit 2 ;;
 esac
