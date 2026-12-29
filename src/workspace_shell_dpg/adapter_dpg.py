@@ -950,6 +950,7 @@ class ShellWindow:
             "perspective": lambda: self.switch_perspective(command.payload["to"]),
             "most_connected": self.list_most_connected,
             "show_things": self.show_things,
+            "show_code": self.session.show_code,
             "analyse": self.analyse,
             "keep_library": lambda: self.session.keep_library_in(command.payload["to"]),
             "findings": self.list_findings,

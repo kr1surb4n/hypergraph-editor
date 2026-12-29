@@ -877,6 +877,7 @@ def build_canvas_menu(
     more.append(_entry("most_connected", "Most connected…", lambda: _request("most_connected")))
     if without_card:
         more.append(_entry("show_things", f"Show what programs wrote here ({without_card})", lambda: _request("show_things")))
+    more.append(_entry("show_code", "Show how the code is connected", lambda: _request("show_code")))
     more.append(_entry("analyse", "Analyse the relations…", lambda: _request("analyse")))
     if found:
         more.append(_entry("findings", "What the analysis found…", lambda: _request("findings")))

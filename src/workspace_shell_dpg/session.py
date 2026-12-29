@@ -16,6 +16,7 @@ from workspace_core.dispatcher import Dispatcher
 from workspace_core.history import History
 from workspace_core.representations import set_representation_command
 from hypergraph_library import Damaged, Kind, Library, Thing
+from hypergraph_library.code_links import FROM_CODE, LANGUAGES, USES
 from hypergraph_library.gathered import Gathered
 from hypergraph_library.gathered import Place as SomePlace
 from hypergraph_library.joined import Joined
@@ -42,7 +43,7 @@ from workspace_shell_dpg.hittest import select_many, select_only
 from workspace_shell_dpg.materialize import real_files
 from workspace_shell_dpg.arrivals import Arrivals, Told, lines_of
 from workspace_shell_dpg.kinds import dress, kinds_around, place_name
-from workspace_shell_dpg.menu import PIECES_H, PIECES_W, add_pieces_command, set_pieces_command, add_command_command, add_link_command, add_note_command, add_things_command, relate_across_command, relate_command, repeat_command, set_kind_command, set_view_command, set_note_text_command, show_library_command, set_part_command, write_text_command
+from workspace_shell_dpg.menu import PIECES_H, PIECES_W, add_pieces_command, set_pieces_command, add_command_command, add_link_command, add_note_command, add_things_command, remove_command, relate_across_command, relate_command, repeat_command, set_kind_command, set_view_command, set_note_text_command, show_library_command, set_part_command, write_text_command
 from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, filter_of, flow_of, is_pipe, is_pipe_word, pipe_words, pipes_of
 from workspace_shell_dpg.meters import Value, values_in
 from workspace_shell_dpg.monitors import Monitor
@@ -135,6 +136,8 @@ class Look:
     # The folders passed on the way here, used to notice loops.
     chain: tuple[Path, ...] = field(default_factory=tuple)
 
+# So many arrows are made from code. With more, nobody could follow them.
+MOST_ARROWS = 400
 # So many things of other programs come onto the canvas in one step.
 MOST_AT_ONCE = 300
 
@@ -205,9 +208,11 @@ class CanvasSession:
         # What programs wrote here, and for which version of the library's files that was found.
         self._written: tuple[tuple, list[Thing]] | None = None
         # Questions about the canvas that was left need no answer any more.
-        for asked in (getattr(self, "_analysing", None), getattr(self, "_placing", None)):
+        for asked in (getattr(self, "_analysing", None), getattr(self, "_placing", None), getattr(self, "_linking", None)):
             if asked is not None:
                 asked.stop()
+        # The code that is being read for arrows.
+        self._linking: Asking | None = None
         # What stands out among the relations: the question that is worked on, the last answer, and the folder it is about.
         self._analysing: Asking | None = None
         self.findings: list[dict[str, Any]] | None = None
@@ -1487,6 +1492,7 @@ class CanvasSession:
     def tick(self) -> bool:
         news = self.runner.tick()
         news = self._take_findings() or news
+        news = self._take_code() or news
         news = self._take_arrivals() or news
         # Previews that had to wait come with the next picture.
         news = self.shelf.take_news() or news
@@ -1514,6 +1520,8 @@ class CanvasSession:
         self._end_pages()
         if self._analysing is not None:
             self._analysing.stop()
+        if self._linking is not None:
+            self._linking.stop()
         self.stop_places()
         self.runner.close()
         self.shelf.close()
@@ -2039,6 +2047,60 @@ class CanvasSession:
             return self._refuse("The analysis is working already").ok
         self._analysing, self.findings = Asking("analysis", self.folder, whole_from(self.folder, self.scene)), None
         self.message = "Looking at all relations…"
+        return True
+
+    # Say whether the code of this canvas is being read right now.
+    @property
+    def reading_code(self) -> bool:
+        return self._linking is not None
+
+    # Begin to find out which files here use which others. The arrows come when that is done.
+    def show_code(self) -> bool:
+        if self._linking is not None:
+            return self._refuse("The code is being read already").ok
+        self._linking = Asking("code_links", self.folder, Whole({}, {}))
+        self.message = "Reading the code…"
+        return True
+
+    # Make the arrows between the cards when the code was read. What lies in a folder counts for its card.
+    def _take_code(self) -> bool:
+        found = self._linking.answer() if self._linking is not None else None
+        if found is None:
+            return False
+        self._linking = None
+        if "problem" in found:
+            self.message = found["problem"]
+            return True
+        if not found["files"]:
+            self.message = f"There is no code here in a language that is known: {', '.join(dict.fromkeys(LANGUAGES.values()))}"
+            return True
+        here = {card.placement_id for card in self.scene.cards if card.ends is None}
+        counted = Counter()
+        for pair in found["pairs"]:
+            ends = tuple(f"{FILE_ID_PREFIX}{name.split('/')[0]}" for name in pair)
+            if ends[0] != ends[1] and here.issuperset(ends):
+                counted[ends] += 1
+        wanted = [ends for ends, _count in counted.most_common(MOST_ARROWS)]
+        arrows = {card.placement_id: card.ends for card in self.scene.cards if card.ends is not None and card.label == USES}
+        old = [name for name, ends in arrows.items() if name.startswith(FROM_CODE) and ends not in counted]
+        drawn = set(arrows.values())
+        new = [
+            SceneCard(f"{FROM_CODE}{one}|{other}", 0.0, 0.0, *relation_size(USES), label=USES, kind="relation", representation_id="relation", ends=(one, other))
+            for one, other in wanted if (one, other) not in drawn
+        ]  # fmt: skip
+        if old:
+            self.run(remove_command(old))
+        if new:
+            self.run(add_things_command(new))
+        unread = f" {_count(found['broken'], 'file')} could not be read." if found["broken"] else ""
+        if new or old:
+            gone = f", {len(old)} old gone" if old else ""
+            left = f" {len(counted) - len(wanted)} more were left out." if len(counted) > len(wanted) else ""
+            self.message = f"{_count(len(new), 'arrow')} from the code{gone}. Press G to have them arranged.{left}{unread}"
+        elif counted:
+            self.message = f"All {_count(len(counted), 'connection')} of the code {'is' if len(counted) == 1 else 'are'} here already.{unread}"
+        else:
+            self.message = f"{_count(found['files'], 'file')} with code, but no card here uses another one.{unread}"
         return True
 
     # Take the answer of the analysis when it is there. Say whether it came.
