@@ -195,6 +195,8 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 - The arrows "tests", "sets up" and "describes" follow the words in the files.
 - Choose it again to add what is new. For a file, the message names what no test uses.
 
+**Scrolling inside a card:** right-click a card that shows words, *Scroll its contents*. Then the wheel goes down and up, Shift + wheel to the side, and Ctrl + wheel zooms. The bars can be dragged.
+
 **A project's code:** works for Python, C, C++, PHP and JavaScript.
 
 - Right-click the canvas, *Show how the code is connected*: arrows between the files and folders here. `G` arranges them. Ask again after the code changed.

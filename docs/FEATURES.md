@@ -51,6 +51,7 @@
 | ✅ | Name, text preview, picture, properties, raw properties, plain card | – | the first one showed names only |
 | ✅ | Preview of coloured code, Markdown, CSV, SVG, fonts, archives; bytes of any file | – | the beginning only |
 | ✅ | Preview of PDF, video, sound, office documents, SQLite; turning their pages | – | not the old doc, xls, ppt; no playing |
+| ✅ | Scroll text, code, tables, databases and notes inside a card | – | right-click, *Scroll its contents*; wheel, Shift + wheel, or the bars |
 | ✅ | Choose the look per card with a right-click | – | |
 | 🟡 | Add a new look without changing the core | – | works in code; no plug-in folder, no settings per look |
 | ✅ | Edit text files: select, copy, paste, undo, search; unsaved words survive a crash | – | up to 5 MB |
