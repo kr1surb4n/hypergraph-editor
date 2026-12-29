@@ -5,6 +5,7 @@
 The folder must not exist yet. Nothing on the canvases is run while building.
 """
 
+import shlex
 import shutil
 import sqlite3
 import subprocess
@@ -21,6 +22,9 @@ from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.sketches import Sketch
 
 HERE = Path(__file__).resolve().parent
+
+# What a canvas says while its files are not downloaded.
+NOT_YET = "**Nothing is here yet.** Go up one folder and run the download card there."
 
 
 class Canvas:
@@ -62,6 +66,11 @@ class Canvas:
     # Draw a shape.
     def draw(self, shape, x, y, w=1.0, h=1.0, color=None, text="", points=(), **style) -> str:
         return self.do(menu.add_drawing_command(x, y, w, h, Sketch(shape, points, **style), color, text))
+
+    # Put an open frame that shows another canvas.
+    def window(self, x, y, label, path, zoom=None, w=600.0, h=520.0) -> None:
+        view = menu.add_portal_command(x, y, w=w, h=h, label=label, target={"path": path, "kind": "folder_canvas"})
+        self.do(menu.set_portal_projection_command(self.do(view), open=True, zoom=zoom))
 
     # Say how things belong together.
     def relate(self, word, *names) -> str:
@@ -261,29 +270,73 @@ def connected(folder: Path, words: str, columns: int = 4) -> None:
             raise SystemExit(f"{folder.name}: no connections were found: {canvas.session.message}")
 
 
+# Say on a canvas that its files are not there yet.
+def not_yet(folder: Path) -> None:
+    folder.mkdir(parents=True, exist_ok=True)
+    with Canvas(folder) as canvas:
+        canvas.note(20, 20, 300, 110, NOT_YET)
+
+
+# Take that note away again, because now they are.
+def now_there(folder: Path) -> None:
+    with Canvas(folder) as canvas:
+        gone = [card.placement_id for card in canvas.session.scene.cards if card.note_text == NOT_YET]
+        if gone:
+            canvas.do(menu.remove_command(gone))
+
+
+# Put the card on a canvas that downloads a project. Like every command it waits for Run.
+def download_card(canvas: Canvas, name: str, words: str, x: float, y: float) -> None:
+    script = shlex.quote(str(HERE / "get_sources.py"))
+    canvas.command(x, y, 320, 110, f'"${{HYPERGRAPH_PYTHON:-python3}}" {script} {name} .', words)
+
+
 def django(folder: Path) -> None:
-    inner = folder / "django"
-    connected(inner / "forms", "# How Django's forms are connected\nMade with *Show how the code is connected* in the menu of an empty place. An arrow means that a file uses something of another one.\n- **G** shows it as a graph.\n- *Analyse the relations…* says what stands out.")
-    with Canvas(inner / "core") as canvas:
+    for name in ("forms", "core"):
+        not_yet(folder / "django" / name)
+    with Canvas(folder) as canvas:
+        canvas.note(20, 20, 320, 270, "# A part of Django\nReal code, to be taken apart. It belongs to others, so you get it yourself:\n1. Right-click the card below → **Run**. It downloads 11 MB.\n2. *Forms* shows how its files are connected.\n3. The frame at the right shows the classes of `paginator.py`.\n4. Go to *Core* and double-click a line of a class: change it, and the code changes too. Ctrl+Z takes it back.")
+        download_card(canvas, "django", "Download Django", 20, 310)
+        canvas.link(20, 440, "django/forms", "Forms", 150)
+        canvas.link(190, 440, "django/core", "Core", 150)
+        for at, name in enumerate(("django", "ABOUT.md")):
+            canvas.place(name, 20 + at * 170, 530, 150, 80)
+        canvas.window(380, 20, "core", "django/core", 0.7)
+
+
+# Arrange Django's files after they were downloaded.
+def django_files(home: Path) -> None:
+    for name in ("forms", "core"):
+        now_there(home / name)
+    connected(home / "forms", "# How Django's forms are connected\nMade with *Show how the code is connected* in the menu of an empty place. An arrow means that a file uses something of another one.\n- **G** shows it as a graph.\n- *Analyse the relations…* says what stands out.")
+    with Canvas(home / "core") as canvas:
         for at, name in enumerate(("paginator.py", "validators.py", "__init__.py")):
             canvas.place(name, 20, 20 + at * 110, 180, 80)
         canvas.diagram("paginator.py", 260, 20)
-    with Canvas(inner) as canvas:
-        for at, name in enumerate(("forms", "dispatch", "core", "__init__.py")):
-            canvas.place(name, 20 + at * 200, 20, 170, 80)
-    with Canvas(folder) as canvas:
-        canvas.note(20, 20, 320, 260, "# A part of Django\nReal code, to be taken apart.\n1. *Forms* shows how its files are connected.\n2. The frame at the right shows the classes of `paginator.py`.\n3. Go to *Core* and double-click a line of a class: change it, and the code changes too. Ctrl+Z takes it back.")
-        canvas.link(20, 310, "django/forms", "Forms", 150)
-        canvas.link(190, 310, "django/core", "Core", 150)
-        for at, name in enumerate(("django", "ABOUT.md", "LICENSE")):
-            canvas.place(name, 20 + at % 2 * 170, 410 + at // 2 * 100, 150, 80)
-        view = menu.add_portal_command(380, 20, w=600, h=520, label="core", target={"path": "django/core", "kind": "folder_canvas"})
-        canvas.do(view)
-        canvas.do(menu.set_portal_projection_command(view.payload["placement_id"], open=True, zoom=0.7))
+    with Canvas(home) as canvas:
+        for at, name in enumerate(("forms", "dispatch", "core", "__init__.py", "LICENSE")):
+            canvas.place(name, 20 + at * 190, 20, 170, 80)
 
 
 def bash(folder: Path) -> None:
-    connected(folder, "# A part of bash, in C\nThe shell itself. The arrows show which file uses which header, and which functions of another file.\n- Right-click `alias.c` → *Open as nested list*.\n- Right-click `command.h` → *Show classes as UML* shows its structs.")
+    not_yet(folder / "bash")
+    with Canvas(folder) as canvas:
+        canvas.note(20, 20, 320, 200, "# A part of bash, in C\nThe shell itself. It belongs to others, so you get it yourself:\n1. Right-click the card below → **Run**. It downloads 11 MB.\n2. *Its files* shows how they are connected.")
+        download_card(canvas, "bash", "Download bash", 20, 240)
+        canvas.link(20, 370, "bash", "Its files", 150)
+        canvas.place("ABOUT.md", 190, 370, 150, 80)
+        canvas.place("bash", 20, 470, 150, 80)
+        canvas.window(380, 20, "bash", "bash", 0.55)
+
+
+# Arrange the files of bash after they were downloaded.
+def bash_files(home: Path) -> None:
+    now_there(home)
+    connected(home, "# How some files of bash are connected\nThe arrows show which file uses which header, and which functions of another file.\n- Right-click `alias.c` → *Open as nested list*.\n- Right-click `command.h` → *Show classes as UML* shows its structs.")
+
+
+# What arranges downloaded code.
+SOURCE_CANVASES = {"django": django_files, "bash": bash_files}
 
 
 def hypergraph_command(folder: Path) -> None:
@@ -308,9 +361,7 @@ def together(folder: Path) -> None:
     with Canvas(folder) as canvas:
         canvas.note(20, 20, 300, 290, "# Canvases together\n- The two frames are **portals**: they look into other folders. Turn the wheel in one to make it bigger.\n- `spring.md` and `beds.txt` are related, although they lie on different canvases. Go into one: the tag beside it leads to the other.\n- *Relate with something on another canvas…* makes such a relation.\n- *Open in new window* shows both at once.")
         for at, name in enumerate(("plans", "garden")):
-            view = menu.add_portal_command(360, 20 + at * 270, w=420, h=250, label=name, target={"path": name, "kind": "folder_canvas"})
-            canvas.do(view)
-            canvas.do(menu.set_portal_projection_command(view.payload["placement_id"], open=True))
+            canvas.window(360, 20 + at * 270, name, name, w=420, h=250)
             canvas.place(name, 20 + at * 170, 340, 150, 80)
 
 

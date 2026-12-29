@@ -1,2 +1,2 @@
-Some files of [GNU bash](https://www.gnu.org/software/bash/), unchanged. The shell is written in C.
-Copyright Free Software Foundation. The terms (GPL, version 3 or later) are in `COPYING` and hold for the files in this folder only.
+GNU bash is not a part of this project. **Run** the card *Download bash* to get a few files of version 5.3 from [ftp.gnu.org](https://ftp.gnu.org/gnu/bash/).
+Its licence, the GPL, comes with it, as `bash/COPYING`.

@@ -7,5 +7,5 @@
 - `demo/` is not in the repository, so playing with it changes nothing there.
 - A test builds the demo, runs its commands and looks up every menu entry that its notes name.
 - The first canvas has a link to every other one. Each canvas begins with a note that says what to try.
-- Real code: parts of Django (its own licence), parts of bash (GPL, with its text beside it), and small programs in C++, Java and Rust.
+- Real code: small programs in C++, Java and Rust. Parts of Django and bash are downloaded by the user, see `2026-12-29-get-sources-design.md`.
 - Building runs none of the commands on the canvases. They wait for *Run*.

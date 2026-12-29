@@ -199,7 +199,7 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 
 **The structure of a program:** right-click a file or a folder with Python, C, C++, Java or Rust, *Show classes as UML*. A double-click on a class opens its code.
 
-**The demo:** `./tasks.sh demo` opens a project in which every feature has its own canvas. `./tasks.sh demo --fresh` makes a new one and keeps the old one.
+**The demo:** `./tasks.sh demo` opens a project in which every feature has its own canvas. `./tasks.sh demo --fresh` makes a new one and keeps the old one. The code of Django and bash is not a part of this project: *Run* the download card on their canvases to get it.
 
 **Drawing:** D shows the tools; V R O D L A P T E take them, Shift makes them straight, Esc puts them away. Ctrl+C, X, V and D copy cards. *Line up …* is in the menu of several chosen cards.
 
