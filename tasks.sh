@@ -49,15 +49,17 @@ build_library() {
     ls "$HERE/dist"/hypergraph_library-*.whl
 }
 
-# Run the window tests in eighteen independent groups side by side, each on its own screen.
-run_gui_tests() {
+# Run all tests with a mark in so many independent groups side by side. No test shares a folder or a screen with another.
+run_in_groups() {
     setup_venv
     cd "$HERE"
     local logs status=0 pids=()
     logs="$(mktemp -d)"
     # Collect the test names once and deal them out like cards.
-    "$VENV/bin/pytest" -q -m gui --collect-only | grep '::' > "$logs/all"
-    split -n r/18 "$logs/all" "$logs/group."
+    "$VENV/bin/pytest" -q -m "$1" --collect-only | grep '::' > "$logs/all"
+    # Without a single test something is wrong.
+    [ -s "$logs/all" ] || { echo "no tests were found" >&2; rm -r "$logs"; return 1; }
+    split -n "r/$2" "$logs/all" "$logs/group."
     for group in "$logs"/group.*; do
         [ -s "$group" ] || continue
         xargs -d '\n' "$VENV/bin/pytest" -q -p no:cacheprovider < "$group" > "$group.log" 2>&1 &
@@ -69,12 +71,17 @@ run_gui_tests() {
     return "$status"
 }
 
+# Run the window tests, each group on its own screens.
+run_gui_tests() {
+    run_in_groups gui 18
+}
+
 # Run the quick tests and the window tests at the same time; fail when either fails.
 run_all_tests() {
     setup_venv
     local status=0
     run_gui_tests & local gui=$!
-    run_tests -m "not gui" || status=1
+    run_in_groups "not gui" 5 || status=1
     wait "$gui" || status=1
     return "$status"
 }
