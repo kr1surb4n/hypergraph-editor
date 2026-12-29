@@ -112,6 +112,25 @@ Approved by the user on 2026-12-28. Why and how: `design/2026-12-28-perspectives
 | 49 ✅ 2026-12-28 | fly through the whole hypergraph in 3D |
 | 50 ✅ 2026-12-28 | build your own application: a small Python library with examples and a tutorial, and the four doors open to other languages |
 
+## Stage G: what was missing in daily use
+
+Asked for by the user on 2026-12-29, after using the program. The order is by how often it gets in the way.
+
+| Step | What you can do after it |
+|---|---|
+| 51 | make a new text file or folder on the canvas, and turn a note into a text file |
+| 52 | scroll the text inside a card, down and to the right, without changing its shape; on or off for each card |
+| 53 | see the type of every file, in words and colour, and choose the colour of a note or any card |
+| 54 | see C, C++, Java, Rust, bash and XML as nested lists, and change them like HTML |
+| 55 | see the structure of C, C++, Java and Rust programs as UML |
+| 56 | open a file with the program your system uses for it, or another one, and see the system's icons |
+| 57 | see an HTML page rendered inside its card |
+| 58 | play video and sound, with controls |
+| 59 | open an SQLite file and scroll through all its rows and columns |
+| 60 | add your own looks to cards: a command that gets the name, path and contents, and whose answer is shown |
+| 61 | draw as in Excalidraw: shapes, lines, pen, text, styles, lining up, copy and paste |
+| 62 | open a demo project that shows every feature, each in its own folder, with real source code to take apart (Django, bash, and small C++, Java and Rust programs) and the `hypergraph` command |
+
 ## How every step is done
 
 1. Write what a person should be able to do, in one sentence.
