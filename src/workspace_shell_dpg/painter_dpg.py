@@ -8,7 +8,7 @@ from pathlib import Path
 
 import dearpygui.dearpygui as dpg
 
-from workspace_shell_dpg.drawing import Ball, Box, Head, Line, Picture, Words, cut_picture, fit_picture
+from workspace_shell_dpg.drawing import Area, Ball, Box, Head, Line, Picture, Words, cut_picture, fit_picture
 from workspace_shell_dpg.image_preview import cover_uv, decode_image_for_card, image_fallback_lines
 from workspace_shell_dpg.text_layout import FONTS, font_file, line_factor
 
@@ -102,6 +102,8 @@ class Painter:
                 dpg.bind_item_font(item, self._fonts[op.font])
         elif isinstance(op, Line):
             dpg.draw_line((op.x1, op.y1), (op.x2, op.y2), color=op.color, thickness=op.thickness, parent=drawlist)
+        elif isinstance(op, Area):
+            dpg.draw_polygon([list(point) for point in (*op.points, op.points[0])], color=op.color, fill=op.color, thickness=1, parent=drawlist)
         elif isinstance(op, Ball):
             dpg.draw_circle((op.x, op.y), op.size, color=op.fill, fill=op.fill, parent=drawlist)
             if op.ring is not None:

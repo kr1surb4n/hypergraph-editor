@@ -18,6 +18,8 @@ from workspace_shell_dpg.materialize import FolderStep, NotPossible, plan, real_
 from workspace_shell_dpg.portal_projection import get_portal_projection, is_portal_projection_open, normalized_portal_projection
 from workspace_shell_dpg.across import EdgeStep, changed_relation, new_relation
 from workspace_shell_dpg.kinds import KindStep, is_color, kind_problem
+from workspace_shell_dpg.sketches import DRAWING, LEAST_SIDE, SHAPES, kept_sketch, lined_up, restyled, sketch_from, sketch_of, text_box
+from workspace_shell_dpg.persistence import card_from_dict
 from workspace_shell_dpg.own_looks import KEPT_LOOK, OWN, look_from
 from workspace_shell_dpg.relations import relation_size, shown_words
 from workspace_shell_dpg.flow import PIPE, is_pipe_word
@@ -61,6 +63,8 @@ LINK_W, LINK_H = 160.0, 80.0
 
 # Smallest world-space size a card may have.
 MIN_CARD_W = 120.0
+# What can be copied. Files and folders are real, so they are not.
+COPIED = ("note", "command", DRAWING, "pieces", "group")
 MIN_CARD_H = 80.0
 
 # Size of an empty group that waits for lines, and how far it is from what sends them, so that the arrow has room.
@@ -496,8 +500,84 @@ class SceneState:
             return False
         if card.ends is not None:
             return refuse("The word of a relation has its own size")
-        card.w, card.h = max(w, MIN_CARD_W), max(h, MIN_CARD_H)
+        # A drawing may be a thin line.
+        least = (LEAST_SIDE, LEAST_SIDE) if card.kind == DRAWING else (MIN_CARD_W, MIN_CARD_H)
+        card.w, card.h = max(w, least[0]), max(h, least[1])
         return True
+
+    # Put something drawn on the canvas.
+    def _add_drawing(self, payload: dict) -> bool:
+        geometry, sketch = _geometry(payload), sketch_from(payload.get("drawing") or {})
+        if geometry is None or sketch is None or not self._is_free(payload.get("placement_id")):
+            return False
+        x, y, w, h = geometry
+        text, color = str(payload.get("text") or ""), payload.get("color")
+        if sketch.shape == "text":
+            if not text.strip():
+                return False
+            w, h = text_box(text)
+        extra = {DRAWING: kept_sketch(sketch), **({"color": color} if is_color(color) else {})}
+        self.scene.cards.append(
+            SceneCard(str(payload["placement_id"]), x, y, max(w, LEAST_SIDE), max(h, LEAST_SIDE), label=SHAPES[sketch.shape], kind=DRAWING, representation_id=DRAWING, note_text=text, extra=extra)
+        )
+        return True
+
+    # Change how drawings look, or what is written in them. Other cards stay as they are.
+    def _set_drawing(self, payload: dict) -> bool:
+        cards, style = [card for card in self._targets(payload) or () if sketch_of(card) is not None], payload.get("style") or {}
+        for card in cards:
+            sketch = restyled(sketch_of(card), style)
+            card.extra = {**card.extra, DRAWING: kept_sketch(sketch)}
+            if is_color(style.get("color")):
+                card.extra["color"] = style["color"]
+            if isinstance(style.get("text"), str):
+                card.note_text = style["text"]
+                if sketch.shape == "text":
+                    card.w, card.h = text_box(card.note_text, card.letters)
+        return bool(cards)
+
+    # Put cards in line with each other, or at the same distance. Groups move with all that is in them.
+    def _align(self, payload: dict) -> bool | CommandResult:
+        cards = [card for card in self._targets(payload) or () if card.ends is None]
+        inside = {name for card in cards if card.members is not None for name in self.scene.with_members(card.members)}
+        boxes = {card.placement_id: self.scene.bounds(card.placement_id) for card in cards if card.placement_id not in inside}
+        moves = lined_up(boxes, str(payload.get("way")))
+        if len(boxes) < 2 or not moves:
+            return refuse("Choose at least two cards to line them up (Ctrl+click adds a card)")
+        for name, (dx, dy) in moves.items():
+            if dx or dy:
+                self._move({"placement_id": name, "dx": dx, "dy": dy})
+        return True
+
+    # Put copies of cards on the canvas, with the arrows between them.
+    def _paste(self, payload: dict) -> bool:
+        dx, dy = _number(payload, "dx") or 0.0, _number(payload, "dy") or 0.0
+        new: list[SceneCard] = []
+        for record in payload.get("cards") or ():
+            try:
+                card = card_from_dict(record)
+            except (TypeError, ValueError, AttributeError):
+                continue
+            if card is None or not self._is_free(card.placement_id) or any(one.placement_id == card.placement_id for one in new):
+                continue
+            ends = record.get("ends")
+            if card.kind == "relation" and isinstance(ends, list) and card.label.strip():
+                card.ends = tuple(str(name) for name in ends)
+                card.w, card.h = relation_size(shown_words(card.label))
+            elif card.kind not in COPIED or not (0 < card.w < 1e6 and 0 < card.h < 1e6):
+                continue
+            else:
+                card.x, card.y = card.x + dx, card.y + dy
+            # What only the disk or another canvas knows does not belong to a copy.
+            card.source_path = card.file_id = card.origin = card.graph = None
+            new.append(card)
+        names = {card.placement_id for card in new if card.ends is None}
+        for card in new:
+            if card.members is not None or card.kind == "group":
+                card.members = tuple(name for name in dict.fromkeys(card.members or ()) if name in names and name != card.placement_id)
+        kept = [card for card in new if (card.ends is None or (len(set(card.ends)) > 1 and set(card.ends) <= names)) and card.members != ()]
+        self.scene.cards += kept
+        return bool(kept)
 
     # Put a new note on the canvas.
     def _add_note(self, payload: dict) -> bool | CommandResult:
@@ -730,6 +810,10 @@ class SceneState:
             if abs(card.letters - 1.0) < 0.001:
                 card.letters = 1.0
             changed = changed or card.letters != before
+            sketch = sketch_of(card)
+            if sketch is not None and sketch.shape == "text":
+                # A text of its own is as big as its letters.
+                card.w, card.h = card.w * card.letters / before, card.h * card.letters / before
         for card in opened:
             changed = self._zoom_inside(card, by) or changed
         if not changed:
@@ -1519,6 +1603,10 @@ class SceneState:
         "set_every": _set_every,
         "set_part": _set_part,
         "set_scrolling": _set_scrolling,
+        "add_drawing": _add_drawing,
+        "set_drawing": _set_drawing,
+        "align": _align,
+        "paste_cards": _paste,
         "set_look": _set_look,
         "set_color": _set_color,
         "set_pieces": _set_pieces,

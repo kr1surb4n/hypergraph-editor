@@ -24,7 +24,7 @@ from hypergraph_library.model import word_key
 from workspace_shell_dpg.class_cards import CLASS, OF_CODE
 from workspace_shell_dpg.across import End
 from workspace_shell_dpg.dialogs_dpg import Dialogs
-from workspace_shell_dpg.drawing import draw_band, draw_canvas
+from workspace_shell_dpg.drawing import View, draw_band, draw_canvas, draw_sketch
 from workspace_shell_dpg.entry import resolve_folder
 from workspace_shell_dpg.flight_dpg import FLIGHT_BAR, FlightControl
 from workspace_shell_dpg.folder_scene import build_folder_scene
@@ -38,6 +38,8 @@ from workspace_shell_dpg.menu import (
     add_canvas_link_command,
     add_command_command,
     look_command,
+    add_drawing_command,
+    style_command,
     add_note_command,
     build_canvas_menu,
     build_context_menu,
@@ -74,7 +76,8 @@ from workspace_shell_dpg.note_editor import NoteEditor
 from workspace_shell_dpg.painter_dpg import Painter
 from workspace_shell_dpg.persistence import load_shell_canvas
 from workspace_shell_dpg.flow import is_pipe_word
-from workspace_shell_dpg.kinds import describe, is_color
+from workspace_shell_dpg.kinds import COLORS, describe, is_color
+from workspace_shell_dpg.sketches import DRAWING, FILLS, INK, LINES, SHAPES, WIDTHS, Sketch, sketch_of, unpacked
 from workspace_shell_dpg.own_looks import EXAMPLE, HELP, Look, NotALook, keep_look, look_from, read_look, write_look
 from workspace_shell_dpg.kind_dialog_dpg import ask_kind
 from workspace_shell_dpg.rename_dialog_dpg import ask_new_name
@@ -104,6 +107,15 @@ CANVAS_BAR = "canvas_bar"
 TEXT_BAR = "text_bar"
 # The buttons above a note that is being written: what they say and what they do.
 NOTE_BAR = "note_bar"
+# The buttons for drawing, and the keys that take each tool: those of Excalidraw.
+DRAW_BAR = "draw_bar"
+TOOLS = {"choose": "Choose", **SHAPES, "pen": "Pen", "eraser": "Eraser"}
+_CLIPBOARD_KEYS = {dpg.mvKey_C: "copy", dpg.mvKey_X: "cut", dpg.mvKey_V: "paste", dpg.mvKey_D: "double"}
+_TOOL_KEYS = {
+    dpg.mvKey_V: "choose", dpg.mvKey_R: "rectangle", dpg.mvKey_O: "ellipse", dpg.mvKey_D: "diamond", dpg.mvKey_L: "line", dpg.mvKey_A: "arrow",
+    dpg.mvKey_P: "pen", dpg.mvKey_T: "text", dpg.mvKey_E: "eraser", dpg.mvKey_1: "choose", dpg.mvKey_2: "rectangle", dpg.mvKey_3: "diamond",
+    dpg.mvKey_4: "ellipse", dpg.mvKey_5: "arrow", dpg.mvKey_6: "line", dpg.mvKey_7: "pen", dpg.mvKey_8: "text", dpg.mvKey_0: "eraser",
+}  # fmt: skip
 NOTE_BUTTONS = {
     "Done": "close", "Undo": "undo", "Redo": "redo", "Bold": "bold", "Italic": "italic", "Strike": "strike", "Code": "mono",
     "Heading": "heading", "List": "list", "Numbers": "numbers", "Tasks": "tasks", "Quote": "quote", "Link": "link",
@@ -173,6 +185,7 @@ class ShellWindow:
                         label=name.capitalize(), tag=tag, user_data=name, callback=lambda _s, _a, to: self.act(lambda: self.switch_perspective(to))
                     )
                 dpg.add_button(label="3D", callback=lambda: self.act(self.flying.switch))
+                dpg.add_button(label="Draw", callback=lambda: self.act(self.begin_drawing))
                 dpg.add_button(label="Views", callback=lambda: self.act(self.list_views))
                 dpg.add_button(label="Undo", callback=lambda: self.act(session.undo))
                 dpg.add_button(label="Redo", callback=lambda: self.act(session.redo))
@@ -189,6 +202,12 @@ class ShellWindow:
                 for label, name in (("Save", "save"), ("Undo", "undo"), ("Redo", "redo"), ("Find", "find"), ("Code", "code"), ("List", "list"), ("Close", "close")):
                     dpg.add_button(label=label, tag=f"text_{name}", user_data=name, callback=lambda _s, _a, what: self.act(lambda: self.do_in_text(what)))
             self.flying.build()
+            with dpg.group(horizontal=True, tag=DRAW_BAR, show=False):
+                for name, label in TOOLS.items():
+                    dpg.add_button(label=label, tag=f"tool_{name}", user_data=name, callback=lambda _s, _a, what: self.act(lambda: self.take_tool(what)))
+                for label, ask in (("Colour…", self.ask_ink), ("Fill…", self.ask_fill), ("Line…", self.ask_line_style)):
+                    dpg.add_button(label=label, user_data=ask, callback=lambda _s, _a, what: self.act(what))
+                dpg.add_button(label="Done", callback=lambda: self.act(self.end_drawing))
             with dpg.group(horizontal=True, tag=NOTE_BAR, show=False):
                 for label, name in NOTE_BUTTONS.items():
                     dpg.add_button(label=label, tag=f"note_{name}", user_data=name, callback=lambda _s, _a, what: self.act(lambda: self.do_in_text(what)))
@@ -226,14 +245,92 @@ class ShellWindow:
 
     # Show the buttons that belong to what is in place of the canvas, or those of the canvas.
     def show_bar(self, bar: str | None) -> None:
-        for name in (CANVAS_BAR, FLIGHT_BAR):
+        for name in (CANVAS_BAR, FLIGHT_BAR, DRAW_BAR):
             dpg.configure_item(name, show=name == (bar or CANVAS_BAR))
+
+    # ---- drawing ----
+
+    # Say whether the tools for drawing are shown.
+    @property
+    def draws(self) -> bool:
+        return dpg.is_item_shown(DRAW_BAR)
+
+    # Show the tools for drawing.
+    def begin_drawing(self) -> None:
+        if self.session.perspective != "canvas":
+            self.session.set_perspective("canvas")
+        self.show_bar(DRAW_BAR)
+
+    # Put the tools away.
+    def end_drawing(self) -> None:
+        self.pointer.take_tool(None)
+        if self.draws:
+            self.show_bar(None)
+
+    # Take one tool.
+    def take_tool(self, name: str) -> None:
+        self.pointer.take_tool(None if name == "choose" else name)
+
+    # Change the look of the chosen drawings and of the next ones.
+    def restyle(self, style: dict) -> None:
+        self.pointer.style |= style
+        chosen = [name for name in self.session.scene.selected_ids() if self.session.scene.card_by_id(name).kind == DRAWING]
+        if chosen:
+            self.session.run(style_command(chosen, style))
+
+    # Ask for the colour of drawings.
+    def ask_ink(self) -> None:
+        names = [name for name, code in COLORS.items() if code]
+        colors = [*(COLORS[name] for name in names), INK]
+        self.dialogs.show_list("Which colour?", [*(name.capitalize() for name in names), "White"], lambda number: self.act(lambda: self.restyle({"color": colors[number]})))
+
+    # Ask how shapes are filled.
+    def ask_fill(self) -> None:
+        self.dialogs.show_list("What is inside?", list(FILLS.values()), lambda number: self.act(lambda: self.restyle({"fill": list(FILLS)[number]})))
+
+    # Ask how lines are drawn.
+    def ask_line_style(self) -> None:
+        styles = [(label, {"line": name}) for name, label in LINES.items()] + [(name, {"width": width}) for name, width in WIDTHS.items()]
+        styles += [("Drawn by hand", {"rough": True}), ("Drawn cleanly", {"rough": False})]
+        self.dialogs.show_list("What kind of line?", [label for label, _style in styles], lambda number: self.act(lambda: self.restyle(styles[number][1])))
+
+    # Ask for a text that stands on the canvas by itself.
+    def write_here(self, place: tuple[float, float]) -> None:
+        # Put it there and choose it.
+        def accept(text: str) -> None:
+            command = add_drawing_command(*place, 1.0, 1.0, Sketch("text"), self.pointer.style.get("color"), text)
+            if self.session.run(command).ok:
+                select_only(self.session.scene, command.payload["placement_id"])
+
+        self.dialogs.ask_text("Text on the canvas", "", lambda text: self.act(lambda: accept(text)), multiline=True, problem_with=lambda text: None if text.strip() else "Write something first")
+
+    # Ask what is written in a drawing.
+    def write_in(self, card: SceneCard) -> None:
+        name = card.placement_id
+        self.dialogs.ask_text("Words in the drawing", card.note_text, lambda text: self.act(lambda: self.session.run(style_command([name], {"text": text}))), multiline=True)
+
+    # Copy, cut, paste or double the chosen cards.
+    def with_clipboard(self, what: str) -> None:
+        session, clipboard = self.session, WindowClipboard()
+        chosen = session.scene.selected_ids()
+        if what == "paste":
+            place = self._at() if self._on_canvas() else tuple(side / 2 for side in self.canvas_size())
+            session.paste(clipboard.get(), session.camera.screen_to_world(*place))
+        elif what == "double":
+            session.duplicate(chosen)
+        elif (text := session.copy_cards(chosen)) is not None:
+            clipboard.set(text)
+            if what == "cut":
+                # Only what was copied goes; files among it stay.
+                copied = {one["placement_id"] for one in unpacked(text)}
+                session.run(remove_command([name for name in session.scene.with_members(chosen) if name in copied]))
 
     # Go to another perspective, or back to the canvas when it is shown already.
     def switch_perspective(self, to: str) -> None:
         if to == "3d":
             self.flying.switch()
             return
+        self.end_drawing()
         # A running drag ends first, or its preview would stay behind.
         self.pointer.cancel()
         self.session.set_perspective("canvas" if self.session.perspective == to else to)
@@ -305,6 +402,10 @@ class ShellWindow:
         if self.editor is not None and self.note is None:
             return
         self.act(lambda: self.pointer.release(button, *self._at()))
+        # An arrow between two things needs a word.
+        if self.pointer.wants_relation is not None:
+            self.pointer.wants_relation = None
+            self.act(self.ask_relation)
 
     # The pointer moved.
     def on_move(self) -> None:
@@ -352,6 +453,10 @@ class ShellWindow:
             self.dialogs.close_dialog()
             if self.editor is not None:
                 return
+            if self.draws and not busy:
+                # First the tool goes, then all of them.
+                self.act(self.end_drawing if self.pointer.tool is None else lambda: self.take_tool("choose"))
+                return
             if self.flying.flight is not None:
                 if not busy:
                     self.act(lambda: self.flying.key(key, False))
@@ -373,6 +478,12 @@ class ShellWindow:
         selected = session.scene.selected_ids()
         if control and key == dpg.mvKey_Z:
             self.act(session.redo if shift else session.undo)
+        elif control and key in _CLIPBOARD_KEYS and session.perspective == "canvas":
+            self.act(lambda: self.with_clipboard(_CLIPBOARD_KEYS[key]))
+        elif self.draws and not control and key in _TOOL_KEYS:
+            self.act(lambda: self.take_tool(_TOOL_KEYS[key]))
+        elif key == dpg.mvKey_D and not control:
+            self.act(self.begin_drawing)
         elif control and key == dpg.mvKey_Y:
             self.act(session.redo)
         elif control and shift and key == dpg.mvKey_G and selected:
@@ -610,6 +721,7 @@ class ShellWindow:
         if as_list or (as_list is None and file.path in self._as_list):
             self.editor.show_list()
         self._remember_look()
+        self.end_drawing()
         dpg.hide_item(CANVAS_BAR)
         dpg.show_item(TEXT_BAR)
         self.field.start()
@@ -826,6 +938,10 @@ class ShellWindow:
                 self.edit_class(request.card)
             else:
                 self.change_member(request.card, member)
+        elif request.kind == "write_here":
+            self.write_here(request.place)
+        elif request.kind == "write_in":
+            self.write_in(request.card)
         elif request.kind == "edit_command":
             self.ask_command(request.card)
         elif request.kind == "send_line":
@@ -920,6 +1036,8 @@ class ShellWindow:
             "go_to_source": lambda: self.session.go_to_source(card, *self.canvas_size()),
             "follow_link": lambda: self.session.follow_link(card, *self.canvas_size()),
             "ask_unix_link": lambda: self.ask_unix_link((command.payload["x"], command.payload["y"])),
+            "draw": self.begin_drawing,
+            "write_in": lambda: self.write_in(card),
             "use_look": lambda: self.use_look(card, look_from(command.payload["look"])),
             "ask_look": lambda: self.ask_look(card, look_from(command.payload.get("look"))),
             "run_look": lambda: self.session.run_look(card),
@@ -1081,6 +1199,7 @@ class ShellWindow:
         spot = session.camera.screen_to_world(*at) if at is not None else None
         session.come_near(card.placement_id, *self.canvas_size())
         self.editor = editor = session.write_on(card, WindowClipboard())
+        self.end_drawing()
         dpg.hide_item(CANVAS_BAR)
         dpg.show_item(NOTE_BAR)
         self.field.start()
@@ -1717,6 +1836,12 @@ class ShellWindow:
             self.session.message = f"The window of “{folder.name or folder}” ended with an error"
         if self.session.wants_fit:
             self.act(self.fit)
+        # The tool in the hand is marked.
+        if self.draws:
+            for name, words in TOOLS.items():
+                label = f"[{words}]" if (self.pointer.tool or "choose") == name else words
+                if dpg.get_item_label(f"tool_{name}") != label:
+                    dpg.set_item_label(f"tool_{name}", label)
         # The button of what is shown leads back to the canvas.
         for name, tag in SWITCHES.items():
             label = "Canvas" if self.session.perspective == name else name.capitalize()
@@ -1733,6 +1858,9 @@ class ShellWindow:
                 shapes = self.editor.draw()
             else:
                 shapes = draw_canvas(self.session, *self.canvas_size(), held=self.pointer.held)
+            if self.pointer.sketching is not None:
+                placed, camera = self.pointer.sketching, self.session.camera
+                draw_sketch(shapes, placed, sketch_of(placed.card), View(camera.pan_x, camera.pan_y, camera.zoom, (0.0, 0.0, *map(float, self.canvas_size()))))
             if self.pointer.band is not None:
                 shapes += draw_band(self.pointer.band, *self.canvas_size())
             self.painter.paint(shapes, self.session.player.picture if self.session.player is not None else None)

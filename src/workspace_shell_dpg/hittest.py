@@ -5,6 +5,7 @@ from __future__ import annotations
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.relations import seen_box
 from workspace_shell_dpg.scene import Placed, Scene
+from workspace_shell_dpg.sketches import sketch_of, touches
 
 # Size in screen pixels of the grab area in each card's bottom-right corner, and of the square that is seen there.
 RESIZE_HANDLE_PX: int = 18
@@ -22,13 +23,25 @@ def _hit_box(placed: Placed, camera: Camera) -> tuple[float, float, float, float
     return box if placed.card.ends is None else seen_box(box, camera.zoom)
 
 
+# Say whether a point of the canvas is on a card. A drawing is hit where something of it is seen.
+def _is_on(placed: Placed, camera: Camera, wx: float, wy: float, drawn: bool) -> bool:
+    x, y, w, h = _hit_box(placed, camera)
+    sketch = sketch_of(placed.card) if drawn else None
+    if sketch is not None:
+        # A chosen one can be taken anywhere in its corner, where the square is seen.
+        corner = min(RESIZE_HANDLE_PX / camera.zoom, w / 3, h / 3)
+        if placed.card.selected and x + w - corner <= wx <= x + w and y + h - corner <= wy <= y + h:
+            return True
+        return touches(sketch, (x, y, w, h), wx, wy, camera.zoom, bool(placed.card.note_text))
+    return x <= wx <= x + w and y <= wy <= y + h
+
+
 # Return the topmost card id under a screen point, or None if no card is hit.
 # Z-order rule: whatever is drawn later is on top and wins.
 def hit_test(scene: Scene, camera: Camera, screen_x: float, screen_y: float):
     wx, wy = camera.screen_to_world(screen_x, screen_y)
     for placed in reversed(scene.layout()):
-        x, y, w, h = _hit_box(placed, camera)
-        if x <= wx <= x + w and y <= wy <= y + h:
+        if _is_on(placed, camera, wx, wy, scene.perspective == "canvas"):
             return placed.card.placement_id
     return None
 
@@ -51,7 +64,7 @@ def hit_test_resize_handle(
         left, top = camera.world_to_screen(x, y)
         right, bottom = camera.world_to_screen(x + w, y + h)
         # Stop at the topmost card under the pointer so a hidden card can never win.
-        if not (left <= screen_x <= right and top <= screen_y <= bottom):
+        if not _is_on(placed, camera, *camera.screen_to_world(screen_x, screen_y), True):
             continue
         # The word of a relation has its own size.
         if placed.card.ends is not None:

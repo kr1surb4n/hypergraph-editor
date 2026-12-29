@@ -23,7 +23,7 @@ MENU_W = 230
 MENU_INDENT = 12
 # How high one entry of a menu is, and the lists that are closed at first.
 MENU_ROW = 27
-CLOSED = {"color", "letters", "level", "open_with"}
+CLOSED = {"color", "letters", "level", "open_with", "align", "draw_line", "draw_fill"}
 
 
 class Dialogs:

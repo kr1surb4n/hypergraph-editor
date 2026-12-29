@@ -50,6 +50,7 @@ from workspace_shell_dpg.scene import (
 )
 from workspace_shell_dpg.meters import Value, end_of_scale, latest
 from workspace_shell_dpg.runner import MOST_PAST, Run
+from workspace_shell_dpg.sketches import INK, INNER_SIZE, TEXT_ROOM, TEXT_SIZE, Sketch, by_hand, cut_area, dashes, hatching, outline, sketch_of
 from workspace_shell_dpg.playing import CONTROLS, THICK, Player, lay_controls
 from workspace_shell_dpg.views import DRAWN, RENDERED, ROWS
 from workspace_shell_dpg.databases import PORTION
@@ -211,6 +212,13 @@ class Line:
     y2: float
     color: Color
     thickness: float = 1.0
+
+
+@dataclass(frozen=True)
+class Area:
+    # A flat shape without dents.
+    points: tuple[tuple[float, float], ...]
+    color: Color
 
 
 @dataclass(frozen=True)
@@ -430,13 +438,97 @@ def _draw_scene(ops: list, session: CanvasSession, scene: Scene, view: View, cha
             _draw_word(ops, placed, view, _filter_failed(session, placed.card, chain[-1]), passing)
             continue
         # Skip what cannot be seen before doing any work for it.
-        if overlap(view.rect(placed.x, placed.y, placed.w, placed.h), view.clip) is not None:
+        if overlap(view.rect(placed.x - 8.0, placed.y - 8.0, placed.w + 16.0, placed.h + 16.0), view.clip) is not None:
             name = placed.card.placement_id
             # The note that is being written is drawn at the end, above everything else.
             if session.writing is not None and scene is session.scene and name == session.writing.card.placement_id:
                 continue
+            sketch = sketch_of(placed.card) if scene.perspective == "canvas" else None
+            if sketch is not None:
+                draw_sketch(ops, placed, sketch, view)
+                continue
             placed = replace(placed, card=filled(scene, placed.card, around))
             _draw_card(ops, session, placed, view, chain, name in scene.unlocked, scene.perspective == "canvas", style=own_style(scene, placed.card))
+
+
+# Draw something that was drawn: its inside, its line, its words, and when it is chosen a frame with a corner.
+def draw_sketch(ops: list, placed: Placed, sketch: Sketch, view: View) -> None:
+    card, zoom = placed.card, view.zoom
+    code = card.extra.get("color")
+    color = (*bytes.fromhex((code if is_color(code) else INK)[1:]), 255)
+    left, top, right, bottom = view.rect(placed.x, placed.y, placed.w, placed.h)
+    path = outline(sketch, left, top, right - left, bottom - top)
+    thick = max(1.0, sketch.width * zoom)
+    if sketch.shape in ("rectangle", "ellipse", "diamond") and sketch.fill in ("light", "full"):
+        inside = cut_area(path[:-1], view.clip)
+        # The light one is mixed with the ground, so that words on it can be read.
+        flat = color if sketch.fill == "full" else (*(round(34 + (part - 34) * 0.28) for part in color[:3]), 255)
+        if len(inside) > 2:
+            ops.append(Area(tuple(inside), flat))
+    if sketch.shape != "text":
+        strokes = by_hand(path, card.placement_id, 2.2 * zoom) if sketch.rough else [path]
+        if sketch.shape in ("rectangle", "ellipse", "diamond") and sketch.fill == "hatch":
+            for one, other in hatching(path, max(4.0, 9.0 * zoom)):
+                seen = clip_line((*one, *other), view.clip)
+                if seen is not None:
+                    ops.append(Line(*seen, color, max(1.0, zoom)))
+        for stroke in strokes:
+            _draw_stroke(ops, stroke, sketch, color, thick, view)
+        if sketch.shape == "arrow":
+            # The head points as the last part of the line does.
+            (x1, y1), (x2, y2) = path[-2], path[-1]
+            if view.clip[0] <= x2 <= view.clip[2] and view.clip[1] <= y2 <= view.clip[3]:
+                ops += _head(x1, y1, x2, y2, (10.0 + 2.0 * sketch.width) * zoom, color, "open", thick)
+    if card.note_text:
+        _draw_sketch_words(ops, card, sketch, (placed.x, placed.y, placed.w, placed.h), color, view)
+    if card.selected:
+        gap = 5.0
+        seen = overlap((left - gap, top - gap, right + gap, bottom + gap), view.clip)
+        if seen is not None:
+            ops.append(Box(*seen, (0, 0, 0, 0), SELECTED, 1.0))
+        side = fit_corner(RESIZE_SQUARE_PX, right - left, bottom - top)
+        seen = overlap((right - side, bottom - side, right, bottom), view.clip)
+        if seen is not None:
+            ops.append(Box(*seen, SELECTED, SELECTED))
+
+
+# Draw one stroke of a drawing: whole, in dashes or in dots.
+def _draw_stroke(ops: list, path: list[tuple[float, float]], sketch: Sketch, color: Color, thick: float, view: View) -> None:
+    if sketch.line != "solid":
+        mark, gap = (4.0 * thick, 3.0 * thick) if sketch.line == "dashed" else (thick, 2.0 * thick)
+        ops += [Line(*one, *other, color, thick) for one, other in dashes(path, max(2.0, mark), max(3.0, gap), view.clip)]
+        return
+    for number, (one, other) in enumerate(zip(path, path[1:])):
+        seen = clip_line((*one, *other), view.clip)
+        if seen is None:
+            continue
+        ops.append(Line(*seen, color, thick))
+        # Thick lines show gaps at their corners, so a dot closes them.
+        if thick >= 4.0 and number and view.clip[0] <= one[0] <= view.clip[2] and view.clip[1] <= one[1] <= view.clip[3]:
+            ops.append(Ball(*one, thick / 2 - 0.7, color))
+
+
+# Write the words of a drawing: a text begins at its corner, and in a shape they stand in the middle.
+def _draw_sketch_words(ops: list, card: SceneCard, sketch: Sketch, box: Rect, color: Color, view: View) -> None:
+    x, y, w, h = box
+    alone = sketch.shape == "text"
+    size, pen = (TEXT_SIZE if alone else INNER_SIZE) * card.letters, _Pen(ops, view)
+    if size * view.zoom < SMALLEST_TEXT:
+        return
+    # In a round shape there is less room for them.
+    inner = w - 2 * TEXT_ROOM if sketch.shape in ("text", "rectangle") else w * 0.7
+    room = h if sketch.shape in ("text", "rectangle") else max(h, 3 * line_pitch(size))
+    lines = layout_lines(card.note_text, max(inner, size), max(room, line_pitch(size) + 2.0), size)
+    top = y + TEXT_ROOM if alone else y + (h - len(lines) * line_pitch(size)) / 2
+    # Words on a full ground need another colour than the ground.
+    if sketch.fill == "full" and not alone and sketch.shape in ("rectangle", "ellipse", "diamond"):
+        color = (20, 22, 28, 255) if sum(color[:3]) > 380 else BRIGHT
+    elif sketch.fill == "hatch" and not alone:
+        # Between strokes of their own colour they could not be read.
+        color = BRIGHT
+    for line in lines:
+        pen.words(x + TEXT_ROOM if alone else x + (w - text_width(line, size)) / 2, top, line, size, color)
+        top += line_pitch(size)
 
 
 # Choose the colour of a relation: chosen, from a folder above, or an ordinary one.

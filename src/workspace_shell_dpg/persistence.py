@@ -88,7 +88,7 @@ def _letters(record: dict) -> float:
 
 
 # Turn one durable scene card into a plain dictionary for the versioned canvas document.
-def _card_to_dict(card: SceneCard) -> dict:
+def card_to_dict(card: SceneCard) -> dict:
     # Only durable cards arrive here, so ephemeral helpers never get a saved record.
     card_dict = {
         **card.extra,
@@ -141,7 +141,7 @@ def _source_path_from_record(record: dict) -> str | None:
 
 
 # Rebuild one scene card from a saved canvas record, or None for ephemeral helpers.
-def _card_from_dict(record: dict) -> SceneCard | None:
+def card_from_dict(record: dict) -> SceneCard | None:
     # Throwaway helpers are marked ephemeral, and loading must never resurrect them.
     if bool(record.get("ephemeral", False)):
         return None
@@ -290,7 +290,7 @@ def _portal_card_from_record(record: Any) -> SceneCard | None:
 
 # Turn a link into a proxies[] record. Its words are the last known ones, for when the original is gone.
 def _link_to_record(card: SceneCard) -> dict[str, Any]:
-    record = _card_to_dict(card)
+    record = card_to_dict(card)
     # Where the file is follows from the target, so it is not written twice.
     record.pop("source_path", None)
     record["target"] = {key: value for key, value in card.proxy.items() if key != "mutability"}
@@ -306,7 +306,7 @@ def _link_from_record(record: dict[str, Any]) -> SceneCard | None:
     if not isinstance(target.get("canvas"), str) or not isinstance(target.get("element"), str):
         return None
     try:
-        card = _card_from_dict(record)
+        card = card_from_dict(record)
     except (TypeError, ValueError):
         return None
     if card is not None:
@@ -384,7 +384,7 @@ def _usable_in(document: dict[str, Any]) -> Callable[[Any], bool]:
 
 # Say what the joined things of a document are called and where linked ones live.
 def _things_of(document: dict[str, Any], joined: set[str]) -> list[Thing]:
-    makers = (("cards", _card_from_dict), ("groups", _card_from_dict), ("portals", _portal_card_from_record), ("proxies", _link_from_record))
+    makers = (("cards", card_from_dict), ("groups", card_from_dict), ("portals", _portal_card_from_record), ("proxies", _link_from_record))
     # Groups are needed too, because they carry values for the words inside them.
     cards = [make(record) for section, make in makers for record in document[section] if section == "groups" or record.get("placement_id") in joined]
     scene = Scene(cards=[card for card in cards if card is not None])
@@ -440,10 +440,10 @@ def document_of(folder: Path, data: Scene | ShellCanvasData) -> dict[str, Any]:
     relations = [_relation_to_record(card) for card in data.scene.durable_cards() if card.ends is not None]
     joined = {end for relation in relations for end in relation["ends"]}
     durable = [card for card in data.scene.durable_cards() if card.proxy is None and card.ends is None]
-    groups = [_card_to_dict(card) for card in durable if card.members is not None]
-    card_records = [_card_to_dict(card) for card in durable if not _is_portal_card(card) and card.members is None]
+    groups = [card_to_dict(card) for card in durable if card.members is not None]
+    card_records = [card_to_dict(card) for card in durable if not _is_portal_card(card) and card.members is None]
     # Cards whose file is gone are written too, marked, so nothing is forgotten.
-    card_records += [{**_card_to_dict(card), "missing": True} for card in data.scene.parked]
+    card_records += [{**card_to_dict(card), "missing": True} for card in data.scene.parked]
     derived_portals = [_portal_card_to_record(card) for card in durable if _is_portal_card(card)]
     # Always derive portals from the current scene so stale supplied portal records cannot be resurrected.
     portal_records = derived_portals
@@ -597,7 +597,7 @@ def canvas_from(folder: Path, document: Any) -> ShellCanvasData:
     taken: set[str] = set()
     # Restore every saved durable card, skipping any helper the save step left out.
     for record in [*(document.get("cards") or []), *(document.get("groups") or [])]:
-        card = _card_from_dict(record)
+        card = card_from_dict(record)
         if card is not None:
             scene.cards.append(card)
             taken.add(card.placement_id)

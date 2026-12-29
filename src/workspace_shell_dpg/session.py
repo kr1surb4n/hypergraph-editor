@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 import os
 import time
+import uuid
 import webbrowser
 from collections import Counter
 from dataclasses import dataclass, field, replace
@@ -48,7 +49,10 @@ from workspace_shell_dpg.hittest import select_many, select_only
 from workspace_shell_dpg.materialize import real_files
 from workspace_shell_dpg.arrivals import Arrivals, Told, lines_of
 from workspace_shell_dpg.kinds import dress, kinds_around, place_name
-from workspace_shell_dpg.menu import PIECES_H, PIECES_W, add_pieces_command, set_pieces_command, add_command_command, add_link_command, add_note_command, add_things_command, remove_command, relate_across_command, relate_command, repeat_command, set_kind_command, set_view_command, set_note_text_command, show_library_command, set_part_command, write_text_command
+from workspace_shell_dpg.persistence import card_to_dict
+from workspace_shell_dpg.scene_state import COPIED
+from workspace_shell_dpg.sketches import packed, unpacked
+from workspace_shell_dpg.menu import paste_command, PIECES_H, PIECES_W, add_pieces_command, set_pieces_command, add_command_command, add_link_command, add_note_command, add_things_command, remove_command, relate_across_command, relate_command, repeat_command, set_kind_command, set_view_command, set_note_text_command, show_library_command, set_part_command, write_text_command
 from workspace_shell_dpg.flow import PIPE, NotAFlow, connected, filter_of, flow_of, is_pipe, is_pipe_word, pipe_words, pipes_of
 from workspace_shell_dpg.meters import Value, values_in
 from workspace_shell_dpg.monitors import Monitor
@@ -73,7 +77,7 @@ from workspace_shell_dpg.representation_defaults import default_registry
 from workspace_shell_dpg.rows import HEADER_H, ROWS, columns_of, row_height
 from workspace_shell_dpg.saved_views import SavedView, view_problem, views_around, views_stamps
 from workspace_shell_dpg.runner import MOST_PAST, Job, Run, Runner, command_line, command_of
-from workspace_shell_dpg.scene import ARRIVED, GROUP_PAD, GROUP_TITLE_H, PLUG, RUN_LOOKS, Scene, SceneCard, WRITTEN, gone_in, part_wanted
+from workspace_shell_dpg.scene import ARRIVED, GROUP_PAD, GROUP_TITLE_H, PLUG, RUN_LOOKS, Scene, SceneCard, WRITTEN, gone_in, has_arrived, part_wanted
 from workspace_shell_dpg.scrolling import Scrolled
 from workspace_shell_dpg.scene_state import UNTOUCHING, SceneState
 from workspace_shell_dpg.sending import is_fixed, lines_out, look, note_changes
@@ -124,6 +128,10 @@ READABLE = 0.7
 # Write a number with its word, such as "1 note" or "2 notes".
 def _count(number: int, word: str) -> str:
     return f"{number} {word}{'' if number == 1 else 's'}"
+
+
+# So many letters of what is pasted become a note.
+MOST_PASTED = 200_000
 
 
 @dataclass
@@ -1764,6 +1772,66 @@ class CanvasSession:
         if not self.message.startswith("Not saved"):
             self.message = f"Saved “{name_of(place)}” in “{place.file}”"
         return "saved"
+
+    # ---- copying cards ----
+
+    # Write cards for the clipboard, with all that is in the groups and the arrows between them. Files stay where they are.
+    def copy_cards(self, placement_ids: list[str]) -> str | None:
+        wanted = [card for name in self.scene.with_members(placement_ids) if (card := self.scene.find_card(name)) is not None]
+        cards = [card for card in wanted if card.kind in COPIED and card.proxy is None and not has_arrived(card)]
+        names = {card.placement_id for card in cards}
+        if not names or all(card.kind == "group" for card in cards):
+            self.message = "Real files are not copied this way: right-click, Copy file…" if wanted else "Choose something to copy first"
+            return None
+        joins = [card for card in self.scene.cards if card.ends and set(card.ends) <= names and card.written_in is None and card.across is None]
+        records = [card_to_dict(card) | ({"members": list(card.members)} if card.members is not None else {}) for card in cards]
+        records += [card_to_dict(card) | {"ends": list(card.ends)} for card in joins]
+        left_out = sum(card.kind in ("file", "folder") for card in wanted)
+        self.message = f"Copied {len(cards)}" + (f"; {left_out} real file{'s' if left_out > 1 else ''} left out" if left_out else "")
+        return packed(records)
+
+    # Put what is on the clipboard on the canvas, with its middle at a place. Words become a note.
+    def paste(self, text: str, place: tuple[float, float]) -> bool:
+        records = unpacked(text)
+        if records is None:
+            if not text.strip():
+                self.message = "There is nothing to paste"
+                return False
+            return self.run(add_note_command(*place, note_text=text[:MOST_PASTED])).ok
+        # Each copy gets a new name, and what is said about it follows.
+        names = {str(one.get("placement_id")): f"{one.get('kind')}:{uuid.uuid4().hex}" for one in records}
+        new = []
+        for one in records:
+            fresh = {**one, "placement_id": names[str(one.get("placement_id"))]}
+            for key in ("members", "ends"):
+                if isinstance(one.get(key), list):
+                    fresh[key] = [names[str(name)] for name in one[key] if str(name) in names]
+            new.append(fresh)
+        boxes = []
+        for one in new:
+            try:
+                if one.get("kind") not in ("relation", "group"):
+                    boxes.append((float(one["x"]), float(one["y"]), float(one["x"]) + float(one["w"]), float(one["y"]) + float(one["h"])))
+            except (KeyError, TypeError, ValueError):
+                continue
+        if not boxes:
+            self.message = "There is nothing to paste"
+            return False
+        middle = ((min(box[0] for box in boxes) + max(box[2] for box in boxes)) / 2, (min(box[1] for box in boxes) + max(box[3] for box in boxes)) / 2)
+        if not self.run(paste_command(new, place[0] - middle[0], place[1] - middle[1])).ok:
+            return False
+        inside = {name for one in new for name in one.get("members") or ()}
+        select_many(self.scene, [one["placement_id"] for one in new if one.get("kind") != "relation" and one["placement_id"] not in inside and self.scene.find_card(one["placement_id"]) is not None])
+        return True
+
+    # Copy cards beside themselves.
+    def duplicate(self, placement_ids: list[str]) -> bool:
+        text = self.copy_cards(placement_ids)
+        if text is None:
+            return False
+        boxes = [self.scene.bounds(card["placement_id"]) for card in unpacked(text) if card.get("kind") not in ("relation", "group")]
+        middle = [(min(box[at] for box in boxes) + max(box[at] + box[at + 2] for box in boxes)) / 2 for at in (0, 1)]
+        return self.paste(text, (middle[0] + 30.0, middle[1] + 30.0))
 
     # ---- looks of the user ----
 

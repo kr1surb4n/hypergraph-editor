@@ -4,15 +4,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from typing import Any
 
 from workspace_shell_dpg.class_cards import CLASS
 from workspace_shell_dpg.gestures import DragGesture, ResizeGesture
 from workspace_shell_dpg.hittest import hit_test, hit_test_resize_handle, select_many, select_only, toggle_selection
-from workspace_shell_dpg.menu import collapse_command, set_portal_projection_command
+from workspace_shell_dpg.menu import add_drawing_command, collapse_command, remove_command, set_portal_projection_command
 from workspace_shell_dpg.piece_cards import PIECES
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect, zoom_portal_camera_around_point
 from workspace_shell_dpg.rows import HEADER_H, row_height, spans
-from workspace_shell_dpg.scene import Scene, SceneCard, is_canvas_link, scrolls
+from workspace_shell_dpg.sketches import DRAWING, LEAST_SIDE, SHAPES, drawn, kept_sketch, sketch_of, touches
+from workspace_shell_dpg.scene import Placed, Scene, SceneCard, is_canvas_link, scrolls
 from workspace_shell_dpg.scene_state import MIN_CARD_H, MIN_CARD_W
 from workspace_shell_dpg.scrolling import NOTCH, Scrolled
 from workspace_shell_dpg.session import MAX_ZOOM, MIN_ZOOM, CanvasSession
@@ -61,10 +63,77 @@ class CanvasInput:
         self.session = session
         # When a link was followed last, on the session's clock.
         self._followed = float("-inf")
+        # What the mouse draws with now, or None, and how the next drawing looks.
+        self.tool: str | None = None
+        self.style: dict[str, Any] = {}
+        # Two cards between which an arrow was drawn, for which the window asks a word.
+        self.wants_relation: tuple[str, str] | None = None
         self._forget()
+
+    # Take a tool for drawing into the hand, or with None only choose and move.
+    def take_tool(self, tool: str | None) -> None:
+        self.cancel()
+        self.tool = tool if self.session.perspective == "canvas" else None
+
+    # Show what is being drawn right now.
+    @property
+    def sketching(self) -> Placed | None:
+        if self._path is None or self.tool not in SHAPES or not self._moved:
+            return None
+        x, y, w, h, sketch = drawn(self.tool, self._path, self.style, self._straight, self.session.camera.zoom)
+        color = self.style.get("color")
+        card = SceneCard("new", x, y, w, h, kind=DRAWING, extra={DRAWING: kept_sketch(sketch), **({"color": color} if color else {})})
+        return Placed(card, x, y, w, h)
+
+    # Finish what was drawn.
+    def _end_path(self, x: float, y: float) -> None:
+        path, tool, straight, moved, start = self._path, self.tool, self._straight, self._moved, self._start
+        self._forget()
+        session = self.session
+        if not moved:
+            # A click with a tool chooses, as without one. The eraser takes away what it touches.
+            if tool == "eraser":
+                self._erase([*path, path[0]])
+            elif tool != "pen":
+                select_only(session.scene, self._hit(x, y))
+            return
+        if tool == "eraser":
+            self._erase(path)
+            return
+        if tool == "arrow":
+            one, other = self._hit(*start), self._hit(x, y)
+            if one is not None and other is not None and one != other:
+                # Between two things it holds on to both.
+                select_only(session.scene, one)
+                toggle_selection(session.scene, other)
+                self.wants_relation, self.tool = (one, other), None
+                return
+        left, top, wide, high, sketch = drawn(tool, path, self.style, straight, session.camera.zoom)
+        command = add_drawing_command(left, top, wide, high, sketch, self.style.get("color"))
+        if session.run(command).ok:
+            # The pen goes on, and other tools are for one drawing.
+            select_only(session.scene, command.payload["placement_id"] if tool != "pen" else None)
+            self.tool = tool if tool == "pen" else None
+
+    # Take away the drawings along a path, all in one step.
+    def _erase(self, path: list[tuple[float, float]]) -> None:
+        session, zoom, gone = self.session, self.session.camera.zoom, []
+        points = []
+        for (x1, y1), (x2, y2) in zip(path, path[1:]):
+            steps = max(1, min(500, int(max(abs(x2 - x1), abs(y2 - y1)) * zoom / 4)))
+            points += [(x1 + (x2 - x1) * at / steps, y1 + (y2 - y1) * at / steps) for at in range(steps + 1)]
+        for placed in session.scene.layout():
+            sketch, box = sketch_of(placed.card), (placed.x, placed.y, placed.w, placed.h)
+            if sketch is not None and any(touches(sketch, box, *point, zoom, bool(placed.card.note_text)) for point in points):
+                gone.append(placed.card.placement_id)
+        if gone:
+            session.run(remove_command(gone))
 
     # Drop whatever gesture was running.
     def _forget(self) -> None:
+        # While something is drawn: the way of the mouse on the canvas, and whether Shift is held.
+        self._path: list[tuple[float, float]] | None = None
+        self._straight = False
         self._generation = self.session.generation
         self._start = (0.0, 0.0)
         self._gesture: DragGesture | ResizeGesture | None = None
@@ -131,7 +200,7 @@ class CanvasInput:
     # Report whether a mouse button is doing something right now.
     @property
     def busy(self) -> bool:
-        return self._gesture is not None or self._pan_from is not None or self._inner_pan is not None or self._band_keeps is not None or self._bar is not None or self._control is not None
+        return self._gesture is not None or self._pan_from is not None or self._inner_pan is not None or self._band_keeps is not None or self._bar is not None or self._path is not None or self._control is not None
 
     # Find the card under a point. The titles above rows cover what is scrolled behind them.
     def _hit(self, x: float, y: float) -> str | None:
@@ -172,6 +241,14 @@ class CanvasInput:
             return self._ask_for_menu(hit, x, y)
         if button != LEFT or self._just_followed():
             return None
+        self.wants_relation = None
+        if self.tool is not None and not session.in_rows:
+            place = session.camera.screen_to_world(x, y)
+            if self.tool == "text":
+                self.tool = None
+                return Request("write_here", place=place)
+            self._path, self._straight = [place], band
+            return None
         # A click on the title of a column sorts the table by it.
         if session.in_rows and y < HEADER_H:
             if session.perspective == "table":
@@ -195,7 +272,8 @@ class CanvasInput:
         handle = hit_test_resize_handle(session.scene, session.camera, x, y)
         if handle is not None:
             select_only(session.scene, handle)
-            self._gesture = ResizeGesture(session.scene, session.camera, handle, x, y, min_w=MIN_CARD_W, min_h=MIN_CARD_H)
+            thin = session.scene.card_by_id(handle).kind == DRAWING
+            self._gesture = ResizeGesture(session.scene, session.camera, handle, x, y, min_w=LEAST_SIDE if thin else MIN_CARD_W, min_h=LEAST_SIDE if thin else MIN_CARD_H)
             return None
 
         # So do the controls of films and sounds.
@@ -264,6 +342,14 @@ class CanvasInput:
         if not self._moved and max(abs(dx), abs(dy)) < CLICK_SLOP:
             return False
         self._moved = True
+        if self._path is not None:
+            place = self.session.camera.screen_to_world(x, y)
+            if self.tool in ("pen", "eraser"):
+                if place != self._path[-1]:
+                    self._path.append(place)
+            else:
+                self._path = [self._path[0], place]
+            return True
         if self._control is not None:
             card, name, _share = self._control
             self._control = (card, name, self.session.share_at(card, name, x))
@@ -296,6 +382,9 @@ class CanvasInput:
         if self._is_stale() or button not in (LEFT, MIDDLE):
             return
         self.move(x, y)
+        if self._path is not None:
+            self._end_path(x, y)
+            return
         control = self._control
         if control is not None:
             # Going to a place starts the programs again, so it is done once, at the end.
@@ -342,7 +431,8 @@ class CanvasInput:
     def double_click(self, x: float, y: float) -> Request | None:
         self.cancel()
         session = self.session
-        if self._just_followed():
+        # Two quick strokes are two strokes.
+        if self._just_followed() or self.tool is not None:
             return None
         card = session.scene.find_card(self._hit(x, y))
         if card is None:
@@ -355,6 +445,8 @@ class CanvasInput:
         # What a running program waits for is an answer.
         if session.hears(card):
             return Request("send_line", card)
+        if card.kind == DRAWING:
+            return Request("write_in", card)
         if card.kind == "command":
             return Request("edit_command", card)
         if card.kind == CLASS:

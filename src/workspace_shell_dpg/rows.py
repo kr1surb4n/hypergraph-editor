@@ -44,7 +44,7 @@ COLUMNS = {
 }
 
 # The order of kinds in the list.
-_KINDS = ("group", "portal", "folder", "file", "pieces", "class", "command", "note")
+_KINDS = ("group", "portal", "folder", "file", "pieces", "class", "command", "note", "drawing")
 
 
 # Say which columns are shown, as (key, title, share of the width). The name is always the first one.

@@ -23,6 +23,7 @@ from workspace_shell_dpg.portal_projection import is_portal_projection_open
 from workspace_shell_dpg.sending import changes_in
 from workspace_shell_dpg.kinds import COLORS
 from workspace_shell_dpg.own_looks import Look, look_of
+from workspace_shell_dpg.sketches import ALIGN, DRAWING, FILLS, LINES, WIDTHS, Sketch, kept_sketch, sketch_of
 from workspace_shell_dpg.scene import ARRIVED, CANVAS_LINK, METER_LOOKS, PLUG, has_arrived, is_canvas_link, may_scroll, scrolls, SceneCard
 from workspace_shell_dpg.sources import READ_ONLY, READ_WRITE, may_edit_source
 
@@ -220,6 +221,52 @@ def add_things_command(cards: list[Any], more: dict[str, list[dict]] | None = No
 # Open the file of a card with a program of the system.
 def open_with_command(placement_id: str, program: str) -> Command:
     return _request("open_with", placement_id=placement_id, program=program)
+
+
+# Put something drawn on the canvas.
+def add_drawing_command(x: float, y: float, w: float, h: float, sketch: Sketch, color: str | None = None, text: str = "") -> Command:
+    return _view_command("add_drawing", placement_id=f"{DRAWING}:{uuid.uuid4().hex}", x=x, y=y, w=w, h=h, drawing=kept_sketch(sketch), color=color, text=text)
+
+
+# Change how drawings look, or with "text" what is written in them.
+def style_command(placement_ids: list[str], style: dict) -> Command:
+    return _view_command("set_drawing", placement_ids=list(placement_ids), style=dict(style))
+
+
+# Put cards in line with each other.
+def align_command(placement_ids: list[str], way: str) -> Command:
+    return _view_command("align", placement_ids=list(placement_ids), way=way)
+
+
+# Put copies of cards on the canvas, moved by some distance.
+def paste_command(cards: list[dict], dx: float, dy: float) -> Command:
+    return _view_command("paste_cards", cards=cards, dx=dx, dy=dy)
+
+
+# Build the list of ways to line up what is chosen.
+def _align_item(placement_ids: list[str]) -> MenuItem:
+    items = [_entry(f"align:{way}", label, lambda to=way: align_command(placement_ids, to)) for way, label in ALIGN.items()]
+    return MenuItem(id="align", label="Line up", items=tuple(items))
+
+
+# Build the entries that belong to a drawing.
+def _drawing_items(card: Any, placement_id: str, meant: list[str]) -> list[MenuItem]:
+    sketch = sketch_of(card)
+    if sketch is None:
+        return []
+
+    # Build one style with its name.
+    def one(name: str, label: str, style: dict) -> MenuItem:
+        return replace(_entry(f"style:{name}", label, lambda: style_command(meant, style)), checked=all(getattr(sketch, key) == value for key, value in style.items()))
+
+    items = [_entry("write_in", "Change the text…" if card.note_text else "Write in it…", lambda: _request("write_in", placement_id=placement_id))]
+    if sketch.shape != "text":
+        lines = [one(name, label, {"line": name}) for name, label in LINES.items()] + [one(name, name, {"width": width}) for name, width in WIDTHS.items()]
+        lines.append(one("rough", "Drawn by hand", {"rough": True}) if not sketch.rough else one("clean", "Drawn cleanly", {"rough": False}))
+        items.append(MenuItem(id="draw_line", label="Line", items=tuple(lines)))
+    if sketch.shape in ("rectangle", "ellipse", "diamond"):
+        items.append(MenuItem(id="draw_fill", label="Fill", items=tuple(one(name, label, {"fill": name}) for name, label in FILLS.items())))
+    return items
 
 
 # Give a card a look that the user made.
@@ -927,6 +974,7 @@ def build_canvas_menu(
     # New notes and portals have no relation yet, so they could not be seen in the graph.
     new = [
         MenuItem(id="add_note", label="Add note", action=note_action),
+        _entry("draw", "Draw   D", lambda: _request("draw")),
         _entry("ask_new_file", "New text file…", lambda: _request("ask_new_file", x=world_x, y=world_y)),
         _entry("ask_new_folder", "New folder…", lambda: _request("ask_new_folder", x=world_x, y=world_y)),
         _entry("ask_command", "Add command…", lambda: _request("ask_command", x=world_x, y=world_y)),
@@ -1161,6 +1209,7 @@ def build_context_menu(
         if perspective == "canvas" and isinstance(card, SceneCard) and may_scroll(card):
             on = scrolls(card)
             action_items.append(_entry("scroll", "Do not scroll its contents" if on else "Scroll its contents", lambda: scroll_command(meant, not on)))
+        action_items.extend(_drawing_items(card, placement_id, meant))
         action_items.append(_color_item(meant))
         action_items.append(_letters_item(meant))
         action_items.append(_level_item(meant))
@@ -1177,7 +1226,7 @@ def build_context_menu(
         sections.append(MenuSection(id="inside", label=inside.label or "Inside the portal", items=(use, relate)))
     # With several cards chosen, what can be done with all of them comes first.
     if selected and len(selected) > 1:
-        sections.append(MenuSection(id="selection", label="Selection", items=_selection_items(selected, chosen_groups or [])))
+        sections.append(MenuSection(id="selection", label="Selection", items=(*_selection_items(selected, chosen_groups or []), *([_align_item(selected)] if perspective == "canvas" else []))))
     # A script is there to be run, so that comes before its looks.
     if script is not None:
         typed = getattr(_target_object(target), "kind", None) == "command"

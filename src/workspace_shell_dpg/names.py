@@ -33,6 +33,6 @@ def short_name(card: SceneCard) -> str:
         # The signs of Markdown are no part of a name.
         first = plain_words(first).strip() or first
     # A command that was given a name goes by that.
-    wordy = card.kind == "note" or (card.kind == "command" and not card.label)
+    wordy = card.kind in ("note", "drawing") or (card.kind == "command" and not card.label)
     name = first if wordy and first else card.label or card.source_path or card.placement_id
     return name if len(name) <= 40 else name[:39] + "…"
