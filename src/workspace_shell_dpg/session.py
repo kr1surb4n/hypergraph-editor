@@ -158,6 +158,8 @@ class CanvasSession:
         self.registry = default_registry()
         # The last thing worth telling the user, shown at the bottom of the window.
         self.message = ""
+        # The part of it that tells what happened on the disk.
+        self._news = ""
         # Grows whenever another canvas is on screen, so running gestures can notice.
         self.generation = 0
         # Every folder and group keeps its own place and zoom, once for each perspective and view.
@@ -905,7 +907,10 @@ class CanvasSession:
                 more = f" and {len(short) - 3} more" if len(short) > 3 else ""
                 parts.append(f"{title}: {', '.join(short[:3])}{more}")
         if parts:
-            self.message = " · ".join(parts)
+            # The answer to what somebody just did stays in front. Only older news goes.
+            answer = self.message.removesuffix(self._news).removesuffix(" · ") if self._news else self.message
+            self._news = " · ".join(parts)
+            self.message = f"{answer} · {self._news}" if answer else self._news
 
     # Follow the folders seen through portals and those that links lead to.
     def _watch_others(self) -> bool:

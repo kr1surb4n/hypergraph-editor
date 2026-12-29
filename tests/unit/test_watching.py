@@ -230,3 +230,29 @@ def test_slow_folders_are_watched_less(session, monkeypatch):
     session.clock.now += WATCH_EVERY + 0.01
     session.watch()
     assert session._next_look - session.clock.now > 10
+
+
+# News from the disk does not wipe out the answer to what somebody just did. Newer news takes the place of older news.
+def test_news_leaves_the_answer(tmp_path):
+    (tmp_path / "a.txt").write_text("a")
+    now = [1e9]
+    session = CanvasSession(tmp_path, clock=lambda: now[0])
+
+    # Let the window look at the folder until it believes what it sees.
+    def look():
+        for _ in range(3):
+            now[0] += 5
+            session.watch()
+
+    session.message = "Two tests use it"
+    (tmp_path / "b.txt").write_text("b")
+    look()
+    assert session.message == "Two tests use it · New here: b.txt"
+    (tmp_path / "c.txt").write_text("c")
+    look()
+    assert session.message == "Two tests use it · New here: c.txt"
+    session.message = ""
+    (tmp_path / "d.txt").write_text("d")
+    look()
+    assert session.message == "New here: d.txt"
+    session.close()
