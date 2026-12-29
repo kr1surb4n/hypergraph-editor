@@ -28,6 +28,7 @@
 | ✅ | Levels: move a card up or down the pile | – | |
 | ✅ | Titles follow the height of the card; letters of the contents are sized with Ctrl + and Ctrl − | – | changed by the user on 2026-12-28; before, all text grew with its box |
 | ✅ | Colour per kind of card | yes | |
+| ✅ | A demo project with every feature and real source code | – | `./tasks.sh demo` |
 | ✅ | Drawing: shapes, lines, arrows, pen, text, eraser, colours, fills, by hand | D | *Draw* |
 | ✅ | Line up cards, or give them the same distance | – | *Line up …* with several chosen |
 | ✅ | Copy, cut, paste and double cards that are not real files | Ctrl+C, X, V, D | – |
