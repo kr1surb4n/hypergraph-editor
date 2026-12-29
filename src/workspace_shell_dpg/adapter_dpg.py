@@ -32,6 +32,8 @@ from workspace_shell_dpg.files import bad_name
 from workspace_shell_dpg.hittest import select_only
 from workspace_shell_dpg.interaction import CanvasInput, Request
 from workspace_shell_dpg.menu import (
+    new_file_command,
+    note_to_file_command,
     add_canvas_link_command,
     add_command_command,
     add_note_command,
@@ -78,7 +80,9 @@ from workspace_shell_dpg.saved_views import SavedView, views_around
 from workspace_shell_dpg.saved_views import describe as describe_view
 from workspace_shell_dpg.scene import Scene, SceneCard, portal_target_display_text, portal_target_path
 from workspace_shell_dpg.session import CanvasSession
+from workspace_shell_dpg.materialize import file_name_for
 from workspace_shell_dpg.scene_state import ARRIVED_REASON
+from workspace_shell_dpg.sources import FILE_ID_PREFIX
 from workspace_shell_dpg.sources import READ_ONLY_REASON, may_edit_source
 from workspace_shell_dpg.text_editor import TextEditor
 from workspace_shell_dpg.text_files import TextFile, looks_like_text, may_list
@@ -906,6 +910,9 @@ class ShellWindow:
             "go_to_source": lambda: self.session.go_to_source(card, *self.canvas_size()),
             "follow_link": lambda: self.session.follow_link(card, *self.canvas_size()),
             "ask_unix_link": lambda: self.ask_unix_link((command.payload["x"], command.payload["y"])),
+            "ask_new_file": lambda: self.ask_new_file((command.payload["x"], command.payload["y"])),
+            "ask_new_folder": lambda: self.ask_new_file((command.payload["x"], command.payload["y"]), folder=True),
+            "ask_note_to_file": lambda: self.ask_note_to_file(card),
             "ask_link_to_card": lambda: self.ask_link_to_card(card),
             "unlock": lambda: self.session.set_unlocked(card, True),
             "lock": lambda: self.session.set_unlocked(card, False),
@@ -1213,6 +1220,30 @@ class ShellWindow:
             yes="Make link",
             problem_with=problem,
         )
+
+    # Say why a new file cannot have a name, or None when it can.
+    def _taken_name(self, text: str) -> str | None:
+        name = text.strip()
+        taken = not bad_name(name) and os.path.lexists(self.session.folder / name)
+        return f"There is already something called “{name}”" if taken else bad_name(name)
+
+    # Ask for the name of a new file or folder. A new file is opened, because somebody wants to write in it.
+    def ask_new_file(self, place: tuple[float, float], folder: bool = False) -> None:
+        # Make it, and show the editor.
+        def make(text: str) -> None:
+            if self.session.run(new_file_command(*place, text, folder=folder)).ok and not folder:
+                card = self.session.scene.find_card(f"{FILE_ID_PREFIX}{text.strip()}")
+                if card is not None and self.session.can_edit(card):
+                    self.edit_text(card)
+
+        title = "What should the new folder be called?" if folder else "What should the new text file be called? For example notes.md or script.sh"
+        self.dialogs.ask_text(title, "", lambda text: self.act(lambda: make(text)), yes="Make folder" if folder else "Make file", problem_with=self._taken_name)
+
+    # Ask for the name of the file that a note becomes, and suggest one.
+    def ask_note_to_file(self, card: SceneCard) -> None:
+        taken = {path.name.casefold() for path in self.session.folder.iterdir()}
+        accept = lambda text: self.act(lambda: self.session.run(note_to_file_command(card.placement_id, text)))
+        self.dialogs.ask_text("What should the text file be called?", file_name_for(card.note_text or "", taken), accept, yes="Make file", problem_with=self._taken_name)
 
     # Ask before a real file goes to the trash, and say what goes with it.
     def ask_trash_file(self, card: SceneCard) -> None:

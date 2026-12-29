@@ -123,7 +123,7 @@ def real_files(scene: Scene, group_id: str) -> list[SceneCard]:
 
 
 # Make a file name from the first words of a note, one that nobody has yet.
-def _file_name(text: str, taken: set[str]) -> str:
+def file_name_for(text: str, taken: set[str]) -> str:
     first = next((line for line in text.splitlines() if line.strip()), "")
     first = plain_words(first).strip() or first
     stem = " ".join(re.sub(r"[/\\\x00-\x1f\x7f]+", " ", first).split()).lstrip(". ")[:MOST_NAME].rstrip(". ") or "Note"
@@ -166,7 +166,7 @@ def plan(scene: Scene, folder: Path, group: SceneCard, name: str, notes_as_files
         card = known[one]
         uses_values = fill(card.note_text, values_around(scene, one, around)) != card.note_text
         if notes_as_files and card.kind == "note" and card.proxy is None and not uses_values:
-            file = _file_name(card.note_text, taken)
+            file = file_name_for(card.note_text, taken)
             words = card.note_text if card.note_text.endswith("\n") or not card.note_text else f"{card.note_text}\n"
             notes[file], new_ids[one] = words.encode("utf-8", errors="backslashreplace"), f"{FILE_ID_PREFIX}{file}"
 

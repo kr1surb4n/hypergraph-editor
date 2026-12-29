@@ -68,7 +68,7 @@ from workspace_shell_dpg.rows import HEADER_H, ROWS, columns_of, row_height
 from workspace_shell_dpg.saved_views import SavedView, view_problem, views_around, views_stamps
 from workspace_shell_dpg.runner import MOST_PAST, Job, Run, Runner, command_line, command_of
 from workspace_shell_dpg.scene import ARRIVED, GROUP_PAD, GROUP_TITLE_H, PLUG, RUN_LOOKS, Scene, SceneCard, WRITTEN, gone_in, part_wanted
-from workspace_shell_dpg.scene_state import SceneState
+from workspace_shell_dpg.scene_state import UNTOUCHING, SceneState
 from workspace_shell_dpg.sending import is_fixed, lines_out, look, note_changes
 from workspace_shell_dpg.serving import BROWSABLE, PageServer
 from workspace_shell_dpg.sharing import make_groups_sound, merge_documents
@@ -706,7 +706,7 @@ class CanvasSession:
         card = self.scene.find_card(command.payload.get("placement_id"))
         name = card.source_path if card is not None else None
         # What is copied or linked to stays as it is, and a text that is saved stays where it is.
-        untouched = command.name in ("copy_file", "make_link", "write_text")
+        untouched = command.name in UNTOUCHING
         making = command.name == "make_folder" and card is not None
         cards = real_files(self.scene, card.placement_id) if making else [card] if name else []
         changed = [self.folder / one.source_path for one in cards]
@@ -720,7 +720,7 @@ class CanvasSession:
         result = self._after(self.dispatcher.dispatch(command), files_may_differ=True)
         if result.ok:
             self.flush()
-            done = {"rename_file": "Renamed", "move_file": "Moved", "trash_file": "In the trash:", "copy_file": "Copied", "make_folder": "Made the folder", "make_link": "Made a link to", "write_text": "Saved"}
+            done = {"rename_file": "Renamed", "move_file": "Moved", "trash_file": "In the trash:", "copy_file": "Copied", "make_folder": "Made the folder", "make_link": "Made a link to", "make_file": "Made", "write_text": "Saved"}
             name = str(command.payload["name"]).strip() if making else name or str(command.payload.get("path") or "").strip()
             self.message = self.message or f"{done[command.name]} “{name}”. Ctrl+Z takes it back."
         return result

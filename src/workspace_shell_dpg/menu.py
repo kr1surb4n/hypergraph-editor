@@ -415,6 +415,16 @@ def link_here_command(world_x: float, world_y: float, path: str) -> Command:
     return _file_command("make_link", x=world_x, y=world_y, path=path)
 
 
+# Make a new empty text file or folder in this folder.
+def new_file_command(world_x: float, world_y: float, name: str, folder: bool = False) -> Command:
+    return _file_command("make_file", x=world_x, y=world_y, path=name, folder=folder)
+
+
+# Put the words of a note into a new file. Its card takes the place of the note.
+def note_to_file_command(placement_id: str, name: str) -> Command:
+    return _file_command("make_file", placement_id=placement_id, path=name)
+
+
 # Save the new text of a file. The step knows the file and what changes in it.
 def write_text_command(placement_id: str, name: str, step: Any, **more: Any) -> Command:
     return _file_command("write_text", placement_id=placement_id, path=name, step=step, **more)
@@ -881,6 +891,8 @@ def build_canvas_menu(
     # New notes and portals have no relation yet, so they could not be seen in the graph.
     new = [
         MenuItem(id="add_note", label="Add note", action=note_action),
+        _entry("ask_new_file", "New text file…", lambda: _request("ask_new_file", x=world_x, y=world_y)),
+        _entry("ask_new_folder", "New folder…", lambda: _request("ask_new_folder", x=world_x, y=world_y)),
         _entry("ask_command", "Add command…", lambda: _request("ask_command", x=world_x, y=world_y)),
         _entry("ask_monitor", "Add monitor…", lambda: _request("ask_monitor", x=world_x, y=world_y)),
         MenuItem(id="add_portal", label="Add portal placeholder", action=portal_action),
@@ -1053,6 +1065,7 @@ def build_context_menu(
         card = _target_object(target)
         writable = (getattr(card, "proxy", None) is None or may_edit_source(card)) and not (getattr(card, "extra", {}).get(ARRIVED) if fixed is None else fixed)
         action_items.append(_edit_note_item(placement_id, enabled=writable))
+        action_items.append(_entry("ask_note_to_file", "Turn into a text file…", lambda: _request("ask_note_to_file", placement_id=placement_id)))
     # Portals get entries to enter, toggle projection, and choose or clear their destination.
     if placement_id is not None and _is_portal_target(target):
         action_items.append(_enter_portal_item(placement_id))

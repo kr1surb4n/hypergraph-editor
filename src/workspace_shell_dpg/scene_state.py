@@ -69,11 +69,15 @@ PLUG_GAP = 140.0
 # What makes no sense in the graph: levels, sizes, groups, and new cards that would not be seen there.
 CANVAS_ONLY = {
     "resize_placement", "change_level", "group_placements", "leave_group", "join_group", "set_collapsed", "ungroup",
-    "set_portal_projection", "add_note", "add_portal", "add_link", "make_folder", "catch_lines", "show_library",
+    "set_portal_projection", "add_note", "add_portal", "add_link", "make_file", "make_folder", "catch_lines", "show_library",
 }
 
 # What makes no sense in a list or a table.
 NOT_IN_ROWS = {"move_placement", "resize_placement", "size_letters", "change_level", "set_collapsed", "set_portal_projection"}
+
+
+# Commands about files that leave every file that is there as it is, or can be taken back completely.
+UNTOUCHING = ("copy_file", "make_link", "make_file", "write_text")
 
 
 # Why the words of some cards cannot be changed here.
@@ -206,7 +210,7 @@ class SceneState:
             more = f" and {len(locked) - 5} more" if len(locked) > 5 else ""
             return f"Real files in this group are locked: {', '.join(locked[:5])}{more}. Unlock each one to move it along, or take it out of the group."
         # Editing text can be taken back and needs no unlocking. Copying a file or linking to it leaves it as it is. What does not exist is refused later, with its own reason.
-        if command.name in ("copy_file", "make_link", "write_text") or card is None or card.placement_id in self.scene.unlocked:
+        if command.name in UNTOUCHING or card is None or card.placement_id in self.scene.unlocked:
             return None
         return f"“{card.label}” is locked. Right-click it and choose Unlock for changes."
 
@@ -1262,11 +1266,7 @@ class SceneState:
             card.label = name
         self._follow_folder(card.source_path, name)
         card.placement_id, card.source_path = new, name
-        for other in self.scene.cards:
-            if other.members is not None:
-                other.members = tuple(new if one == old else one for one in other.members)
-            if other.ends is not None:
-                other.ends = tuple(new if one == old else one for one in other.ends)
+        self._call_differently(old, new)
         return self._do_file_step(FileStep("renamed", old, source, target, card_after=new))
 
     # Put a file into another folder. Its card leaves this canvas.
@@ -1371,6 +1371,46 @@ class SceneState:
             )
         return self._do_file_step(FileStep("linked", str(payload.get("placement_id") or ""), source, target, text=text))
 
+    # Make a new file or folder: an empty one at a place, or one with the words of a note, whose place it takes.
+    def _make_file(self, payload: dict) -> CommandResult:
+        name, note = str(payload.get("path") or "").strip(), self._target(payload, "note")
+        if self.folder is None or (note is None and "placement_id" in payload):
+            return refuse("There is no note to make a file of")
+        reason = bad_name(name)
+        if reason is not None:
+            return refuse(reason)
+        new, target = f"{FILE_ID_PREFIX}{name}", Path(self.folder) / name
+        if os.path.lexists(target) or not self._is_free(new):
+            return refuse(f"There is already something called “{name}”. Nothing was changed.")
+        if note is None:
+            place = _number(payload, "x"), _number(payload, "y")
+            if None in place:
+                return refuse("Say where the card should go")
+            folder = bool(payload.get("folder"))
+            self.scene.cards.append(SceneCard(new, *self.scene.free_spot(*place, LINK_W, LINK_H), LINK_W, LINK_H, name, "folder" if folder else "file", representation_id="path_name", source_path=name))
+            return self._do_file_step(FileStep("made" if folder else "written", new, target, target))
+        if note.proxy is not None:
+            return refuse("This note lives on another canvas. Make a real copy of it first.")
+        if note.extra.get(ARRIVED):
+            return refuse(ARRIVED_REASON)
+        if note.extra.get(WRITTEN):
+            return refuse("This note shows what another program wrote, and that program would not find it any more")
+        words = note.note_text or ""
+        old = note.placement_id
+        card = SceneCard(new, note.x, note.y, note.w, note.h, name, "file", representation_id="text_preview", source_path=name, z=note.z, letters=note.letters)
+        self.scene.cards[:] = [card if one is note else one for one in self.scene.cards]
+        self._call_differently(old, new)
+        # A text file ends with the end of a line.
+        return self._do_file_step(FileStep("written", new, target, target, text=words if not words or words.endswith("\n") else f"{words}\n"))
+
+    # Let groups and relations follow a card to its new id.
+    def _call_differently(self, old: str, new: str) -> None:
+        for other in self.scene.cards:
+            if other.members is not None:
+                other.members = tuple(new if one == old else one for one in other.members)
+            if other.ends is not None:
+                other.ends = tuple(new if one == old else one for one in other.ends)
+
     # Find a name for a link that nothing here has yet.
     def _free_link_name(self, here: Path, name: str) -> str:
         stem, ending = os.path.splitext(name)
@@ -1473,5 +1513,6 @@ class SceneState:
         "write_text": _write_text,
         "copy_file": _copy_file,
         "make_link": _make_link,
+        "make_file": _make_file,
         "make_folder": _make_folder,
     }

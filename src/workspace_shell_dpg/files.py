@@ -100,16 +100,20 @@ def _identity(path: Path) -> tuple[int, int]:
     return (info.st_dev, info.st_ino)
 
 
+# The kinds of steps that make something new and leave everything else alone.
+_NEW = ("copied", "linked", "written", "made")
+
+
 @dataclass
 class FileStep:
-    # One change to a real file. The kind is renamed, moved, trashed, copied or linked.
+    # One change to a real file. The kind is renamed, moved, trashed, copied, linked, written (a new file) or made (a new folder).
     kind: str
     # The card before and, when the file got another name here, after.
     card: str
     source: Path
     target: Path | None = None
     card_after: str | None = None
-    # What is written in a new Unix link. Its source is what it leads to.
+    # What is written in a new Unix link, whose source is what it leads to, or in a new file.
     text: str = ""
     # Which file the result is, and the trash's note about it.
     _result: tuple[int, int] | None = None
@@ -117,7 +121,7 @@ class FileStep:
 
     # Name the file when it would have to be unlocked first. A copy and a link leave it as it is.
     def locked(self, unlocked: set[str]) -> list[str]:
-        return [] if self.kind in ("copied", "linked") or self.card in unlocked else [self.source.name]
+        return [] if self.kind in _NEW or self.card in unlocked else [self.source.name]
 
     # Follow cards whose files were renamed outside.
     def renamed(self, names: dict[str, str]) -> FileStep:
@@ -132,6 +136,12 @@ class FileStep:
         elif self.kind == "linked":
             # The system itself refuses a taken name.
             os.symlink(self.text, self.target)
+        elif self.kind == "made":
+            os.mkdir(self.target)
+        elif self.kind == "written":
+            # Only a new file is opened, so nothing can be overwritten.
+            with open(self.target, "x", encoding="utf-8", errors="surrogateescape", newline="") as handle:
+                handle.write(self.text)
         else:
             rename_without_overwriting(self.source, self.target)
         self._result = _identity(self.target)
@@ -139,9 +149,9 @@ class FileStep:
     # Take the change back, but only when the file is still the one that was changed.
     def undo(self) -> None:
         if not os.path.lexists(self.target) or _identity(self.target) != self._result:
-            name = self.target.name if self.kind == "linked" else self.source.name
+            name = self.target.name if self.kind in _NEW else self.source.name
             raise OSError(errno.ENOENT, f"“{name}” is not where it was left, so nothing was taken back")
-        if self.kind in ("copied", "linked"):
+        if self.kind in _NEW:
             # The copy may have been worked on meanwhile, so it is not erased either.
             _to_trash(self.target)
             return
@@ -153,6 +163,8 @@ class FileStep:
     def words(self) -> str:
         if self.kind == "linked":
             return f"linked {str(self.target)!r} to {self.text!r}"
+        if self.kind in ("written", "made"):
+            return f"{self.kind} {str(self.target)!r}"
         goal = "" if self.kind == "trashed" else f" → {str(self.target)!r}"
         return f"{self.kind} {str(self.source)!r}{goal}"
 
