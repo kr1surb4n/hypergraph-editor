@@ -76,3 +76,21 @@ def test_tests_beside_the_code(code, world):
     card = next(card for card in code.saved()["cards"] if card["kind"] == "pieces")
     code.double_click(card["x"] + 60, card["y"] + 60)
     code.wait_for(lambda: code.sees("test_shop in test_alpha.py"), "the test alone")
+
+
+# A program in C has a diagram too, and its cards lead to the code: a type alone, the functions to the whole file.
+def test_c_program(screen, world):
+    (world / "alpha.txt").rename(world / "alpha.c")
+    (world / "alpha.c").write_text("struct item { int price; };\nint sum(struct item *one) { return one->price; }\n")
+    window = ShellWindow(screen, world)
+    try:
+        window.choose(90, 90, "Show classes as UML")
+        window.wait_for(lambda: set(classes(window)) == {"item", "alpha.c"}, "the diagram")
+        for name, words in (("item", "item in alpha.c"), ("alpha.c", "alpha.c · line 1")):
+            card = classes(window)[name]
+            window.double_click(card["x"] + 60, card["y"] + 20)
+            window.wait_for(lambda: window.sees(words), "the code")
+            window.key("Escape")
+            window.wait_for(lambda: window.sees("cards"), "the canvas")
+    finally:
+        window.close()

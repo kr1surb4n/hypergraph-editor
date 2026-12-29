@@ -7,7 +7,8 @@ from pathlib import Path
 from typing import Any
 
 from hypergraph_library import Kind
-from hypergraph_library.python_classes import ClassInfo, PythonClasses
+from hypergraph_library.program_classes import ProjectClasses, program_language
+from hypergraph_library.python_classes import ClassInfo
 from workspace_shell_dpg.graph import arrange
 from workspace_shell_dpg.names import relation_size
 from workspace_shell_dpg.scene import Scene, SceneCard
@@ -23,7 +24,7 @@ OF_CODE = "of_code"
 MOST_CLASSES = 150
 
 # How arrows look: to a class that is extended, to one that an attribute has as its type, and to code from what belongs to it.
-LOOKS = {"extends": Kind("extends", head="hollow"), "has": Kind("has", head="open")} | {word: Kind(word, line="dashed", head="open") for word in ("tests", "sets up", "describes")}
+LOOKS = {"extends": Kind("extends", head="hollow"), "has": Kind("has", head="open")} | {word: Kind(word, line="dashed", head="open") for word in ("uses", "tests", "sets up", "describes")}
 
 SIZE = 13.0
 TITLE = 17.0
@@ -78,7 +79,7 @@ def class_id(card: Any) -> str | None:
 
 
 # Find the class that a card shows, or None when it is gone.
-def info_of(card: SceneCard, classes: PythonClasses) -> ClassInfo | None:
+def info_of(card: SceneCard, classes: ProjectClasses) -> ClassInfo | None:
     wanted = class_id(card)
     if wanted is None:
         return None
@@ -146,7 +147,7 @@ def _renamed(lost: list[SceneCard], new: list[ClassInfo]) -> dict[str, ClassInfo
 
 
 # Bring all diagrams of a canvas up to date with the code. Say whether any card changed.
-def follow_code(scene: Scene, classes: PythonClasses) -> bool:
+def follow_code(scene: Scene, classes: ProjectClasses) -> bool:
     changed, index = False, scene.index()
     # Cards that were taken out of their diagram follow their class too.
     owner = {name: card for card in scene.cards if diagram_in(card) is not None for name in card.members}
@@ -214,11 +215,12 @@ def _wanted(found: list[ClassInfo], cards: dict[str, SceneCard]) -> list[tuple[s
             if target in cards and target != info.id:
                 words.setdefault(target, []).append(name)
         arrows += [("has", ", ".join(names), mine, cards[target].placement_id) for target, names in words.items()]
+        arrows += [("uses", "uses", mine, cards[target].placement_id) for target in info.uses if target in cards]
     return arrows
 
 
 # Make the arrows that the code asks for. They are never saved, because the code decides.
-def code_relations(scene: Scene, classes: PythonClasses) -> list[SceneCard]:
+def code_relations(scene: Scene, classes: ProjectClasses) -> list[SceneCard]:
     cards: dict[str, SceneCard] = {}
     found = []
     for card in scene.cards:
@@ -244,9 +246,20 @@ def has_classes(scene: Scene) -> bool:
     return any(class_id(card) is not None or diagram_in(card) is not None for card in scene.cards)
 
 
-# Give the source of a diagram for a card: a Python file or a folder, as seen from the canvas.
+# Say whether files with this name may have classes.
+def may_show(path: str) -> bool:
+    return path.endswith((".py", ".pyi")) or program_language(path) is not None
+
+
+# Say whether the class of a card can be changed through it. That works for Python only.
+def is_python(card: Any) -> bool:
+    kept = getattr(card, "extra", {}).get(CLASS)
+    return isinstance(kept, dict) and str(kept.get("file")).endswith((".py", ".pyi"))
+
+
+# Give the source of a diagram for a card: a file with a program or a folder, as seen from the canvas.
 def source_of(card: Any) -> str | None:
     path = getattr(card, "source_path", None)
     if not path or getattr(card, "proxy", None) is not None or getattr(card, "kind", None) not in ("file", "folder"):
         return None
-    return Path(path).as_posix() if card.kind == "folder" or path.endswith((".py", ".pyi")) else None
+    return Path(path).as_posix() if card.kind == "folder" or may_show(path) else None

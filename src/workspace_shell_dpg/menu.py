@@ -16,7 +16,7 @@ from workspace_core.representations import (
     RepresentationSpec,
     set_representation_command,
 )
-from workspace_shell_dpg.class_cards import CLASS, OF_CODE, diagram_in, source_of
+from workspace_shell_dpg.class_cards import CLASS, OF_CODE, diagram_in, is_python, source_of
 from workspace_shell_dpg.joined_cards import subject_of
 from workspace_shell_dpg.piece_cards import PIECES
 from workspace_shell_dpg.portal_projection import is_portal_projection_open
@@ -982,7 +982,7 @@ def build_relation_menu(card: Any, ends: list[tuple[str, str]], flow: str | None
     elif OF_CODE in card.extra:
         # The code asks for this arrow, so only the code can change it.
         items.append(_entry("go_to_home", "Edit the code that says it", lambda: _request("go_to_home", placement_id=name)))
-        if card.extra[OF_CODE] == "extends":
+        if card.extra[OF_CODE] == "extends" and str(card.written_in).endswith((".py", ".pyi")):
             items.append(_entry("stop_extending", "Stop extending (changes the code)", lambda: _request("stop_extending", placement_id=name)))
         return MenuModel(target_id=name, sections=(MenuSection(id="relation", label=f"Relation: {card.label}", items=tuple(items)),))
     elif card.written_in is not None:
@@ -1076,7 +1076,7 @@ def build_context_menu(
     if placement_id is not None and piece is not None:
         action_items.extend(_piece_items(_target_object(target), placement_id, piece))
     # A class can be changed through its card.
-    if placement_id is not None and getattr(_target_object(target), "kind", None) == CLASS:
+    if placement_id is not None and getattr(_target_object(target), "kind", None) == CLASS and is_python(_target_object(target)):
         action_items.extend(_class_items(placement_id, member))
     # A file with several pages, sheets or tables can be turned.
     if placement_id is not None and part is not None and part[1] > 1:

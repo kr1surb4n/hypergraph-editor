@@ -11,8 +11,9 @@ from typing import Any
 from hypergraph_library.gathered import Place, Seen
 from hypergraph_library.joined import Join, Joined
 from hypergraph_library.marks import mark_of
+from hypergraph_library.program_classes import program_language
 from hypergraph_library.pieces import NoPieces, Piece, Pieces, open_pieces
-from workspace_shell_dpg.class_cards import OF_CODE, class_id, source_of
+from workspace_shell_dpg.class_cards import OF_CODE, class_id, is_python, source_of
 from workspace_shell_dpg.names import relation_size
 from workspace_shell_dpg.piece_cards import PIECES, places_of, records_of
 from workspace_shell_dpg.scene import Scene, SceneCard
@@ -28,9 +29,9 @@ def subject_of(card: Any) -> tuple[str, str] | None:
     kept = class_id(card)
     if kept is not None:
         file, _sign, name = kept.rpartition(":")
-        return file, name
+        return (file, name) if is_python(card) else None
     source = source_of(card)
-    return (source, "") if source is not None and card.kind == "file" else None
+    return (source, "") if source is not None and card.kind == "file" and program_language(source) is None else None
 
 
 # Say to which card a card of pieces belongs.

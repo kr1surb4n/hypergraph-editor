@@ -25,7 +25,7 @@ from hypergraph_library.model import NotPossible, word_key
 from hypergraph_library.pieces import pieces_of
 from hypergraph_library.patches import Edit
 from hypergraph_library.python_changes import PythonChanges
-from hypergraph_library.python_classes import PythonClasses
+from hypergraph_library.program_classes import ProjectClasses
 from hypergraph_library.python_names import PythonName, PythonNames
 from hypergraph_library.shared_names import Name, SharedNames, Use, names_in
 from hypergraph_library.store import DATABASE_NAME, SIDECAR_DIR, stamp_of
@@ -34,7 +34,7 @@ from workspace_shell_dpg.analysing import Asking, whole_from
 from workspace_shell_dpg.across import FAR, End, begin_waiting, end_waiting, read_waiting, tell
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.canvas_state import ShellCanvasData
-from workspace_shell_dpg.class_cards import CLASS, GONE, MOST_CLASSES, class_id, code_relations, diagram_in, diagram_of, follow_code, has_classes, info_of, member_at, source_of
+from workspace_shell_dpg.class_cards import CLASS, GONE, MOST_CLASSES, class_id, code_relations, diagram_in, diagram_of, follow_code, has_classes, info_of, is_python, member_at, source_of
 from workspace_shell_dpg.folder_scene import build_folder_scene
 from workspace_shell_dpg.graph import arrange
 from workspace_shell_dpg.joined_cards import MOST_CARDS, MOST_PIECES, card_for, has_joined, joined_relations, joined_to, places_for, subject_of
@@ -204,7 +204,7 @@ class CanvasSession:
         # The names that the pages, styles and scripts here share. They are read when somebody asks.
         self.names = SharedNames(folder)
         # The Python classes that diagrams here, or seen through portals, show.
-        self._classes: dict[Path, PythonClasses] = {}
+        self._classes: dict[Path, ProjectClasses] = {}
         # Up to which version of the code the diagrams were brought.
         self._followed: dict[Path, int] = {}
         self._class_changes: PythonChanges | None = None
@@ -451,17 +451,17 @@ class CanvasSession:
             card.selected = card.placement_id in chosen
         dress(self.scene, self.kinds)
 
-    # Know the Python classes of a folder. Each folder is read only when a diagram asks for it.
-    def classes_in(self, folder: Path) -> PythonClasses:
+    # Know the classes of a folder. Each folder is read only when a diagram asks for it.
+    def classes_in(self, folder: Path) -> ProjectClasses:
         if folder not in self._classes:
-            self._classes[folder] = PythonClasses(folder)
+            self._classes[folder] = ProjectClasses(folder)
             self._followed[folder] = 0
         return self._classes[folder]
 
     # Know the tests, fixtures and documents of a folder. They are read only when a card asks for them.
     def joined_in(self, folder: Path) -> Joined:
         if folder not in self._joined_code:
-            names = self.class_names if folder == self.folder else PythonNames(self.classes_in(folder))
+            names = self.class_names if folder == self.folder else PythonNames(self.classes_in(folder).python)
             self._joined_code[folder] = Joined(names)
             self._followed_joins[folder] = 0
         return self._joined_code[folder]
@@ -549,7 +549,7 @@ class CanvasSession:
     def show_uml(self, card: SceneCard) -> CommandResult:
         source = source_of(card)
         if source is None:
-            return self._refuse("Only Python files and folders have classes to show")
+            return self._refuse("Only files in Python, C, C++, Java and Rust and folders have classes to show")
         classes = self.classes_in(self.folder)
         found = classes.of(source)
         if not found:
@@ -573,7 +573,7 @@ class CanvasSession:
 
     # Prepare changes of the Python files of this canvas.
     def code_changes(self) -> PythonChanges:
-        classes = self.classes_in(self.folder)
+        classes = self.classes_in(self.folder).python
         if self._class_changes is None or self._class_changes.classes is not classes:
             self._class_changes = PythonChanges(classes)
         return self._class_changes
@@ -583,6 +583,8 @@ class CanvasSession:
         info = info_of(card, self.classes_in(self.folder))
         if info is None:
             raise NotPossible(f"“{card.label}” is {GONE}")
+        if not is_python(card):
+            raise NotPossible("Only classes in Python can be changed from their card. Edit its code leads to the text.")
         return info.id
 
     # Say which member of a class stands at a height of the canvas.
@@ -667,13 +669,16 @@ class CanvasSession:
         return CommandResult(ok=done, reason=None if done else self.message)
 
     # Open the code of a class alone.
-    def open_class(self, card: SceneCard) -> PieceFile | None:
+    def open_class(self, card: SceneCard) -> PieceFile | TextFile | None:
         self.message = ""
         info = info_of(card, self.classes_in(self.folder))
         try:
             if info is None:
                 raise NotText(f"“{card.label}” is {GONE}")
             whole = open_text(self.folder / info.file)
+            if info.about == "file":
+                # The functions of a file have no code but the file itself.
+                return self.open_path(whole.path)
             found = pieces_of(whole.path, whole.text)
             # The place of a class is where its name stands; decorators may be above it.
             piece = next((one for one in found.all() if one.kind == "class" and one.name == info.name.rpartition(".")[2] and one.line <= info.line <= one.line + found.text_of(one).count("\n")), None)
