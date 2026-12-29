@@ -199,6 +199,8 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 
 **The structure of a program:** right-click a file or a folder with Python, C, C++, Java or Rust, *Show classes as UML*. A double-click on a class opens its code.
 
+**Films and sounds:** the look *Preview* has a button, a bar for the place and one for the loudness. Space or a double-click plays and pauses.
+
 **A web page in its card:** right-click an HTML file, *Represent as…*, *As a page*. Scripts and the internet are off there; *Open in browser* has them.
 
 **Other programs:** right-click a file or folder, *Open with …*. The usual program of your system comes first.

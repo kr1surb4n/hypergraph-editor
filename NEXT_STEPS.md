@@ -2,9 +2,9 @@
 
 The road is in `docs/ROADMAP.md`. Steps 19 to 50 were approved on 2026-12-28 and are done. Steps 51 to 63 come from what the user missed on 2026-12-29.
 
-1. **Step 59:** play video and sound, with controls.
-2. Step 60: open an SQLite file and scroll through all its rows and columns.
-3. Step 61: add your own looks to cards: a command that gets the name, path and contents, and whose answer is shown.
+1. **Step 60:** open an SQLite file and scroll through all its rows and columns.
+2. Step 61: add your own looks to cards: a command that gets the name, path and contents, and whose answer is shown.
+3. Step 62: draw as in Excalidraw: shapes, lines, pen, text, styles, lining up, copy and paste.
 
 Left over from step 34: pipes between canvases, and tags in the graph, the list and the table. From step 36: views that choose what cards say on the canvas, and views written in Python. From step 37: a portal that sends changes back, and new things made through a group.
 
