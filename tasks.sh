@@ -81,7 +81,7 @@ run_all_tests() {
     setup_venv
     local status=0
     run_gui_tests & local gui=$!
-    run_in_groups "not gui" 5 || status=1
+    run_in_groups "not gui" 2 || status=1
     wait "$gui" || status=1
     return "$status"
 }

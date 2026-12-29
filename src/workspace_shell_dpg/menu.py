@@ -6,7 +6,7 @@ import shlex
 import uuid
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any, Callable, Sequence
 
 from workspace_core.commands import Command, CommandScope
 from workspace_core.representations import (
@@ -28,6 +28,8 @@ from workspace_shell_dpg.sources import READ_ONLY, READ_WRITE, may_edit_source
 # The size of a new card with pieces of files, and how many such cards are offered in a list.
 PIECES_W, PIECES_H = 380.0, 220.0
 MOST_CARDS = 6
+# No more programs than this are offered for one file.
+MOST_PROGRAMS = 12
 # For so many names of one row there are entries.
 MOST_NAMES = 5
 
@@ -212,6 +214,11 @@ def tidy_graph_command() -> Command:
 # "more" gives cards of pieces that are here already their new pieces, by their ids.
 def add_things_command(cards: list[Any], more: dict[str, list[dict]] | None = None) -> Command:
     return _view_command("add_things", cards=tuple(cards), more=more or {})
+
+
+# Open the file of a card with a program of the system.
+def open_with_command(placement_id: str, program: str) -> Command:
+    return _request("open_with", placement_id=placement_id, program=program)
 
 
 # Give cards a colour, or with None the usual one.
@@ -1045,6 +1052,7 @@ def build_context_menu(
     fixed: bool | None = None,
     piece: tuple[int, str, int, list[tuple[int, str, dict]]] | None = None,
     browsable: bool = False,
+    programs: Sequence[Any] = (),
     member: str | None = None,
 ) -> MenuModel:
     # Work out where the target sits so the menu commands can name it.
@@ -1071,6 +1079,9 @@ def build_context_menu(
         action_items.append(_entry("edit_text", "Edit text", lambda: _request("edit_text", placement_id=placement_id)))
     if placement_id is not None and listable:
         action_items.append(_entry("open_list", "Open as nested list", lambda: _request("open_list", placement_id=placement_id)))
+    if placement_id is not None and programs:
+        listed = [_entry(f"open_with:{one.id}", one.name + " (usual)" * (number == 0), lambda name=one.id: open_with_command(placement_id, name)) for number, one in enumerate(programs[:MOST_PROGRAMS])]
+        action_items.append(MenuItem(id="open_with", label="Open with", items=tuple(listed)))
     if placement_id is not None and browsable:
         action_items.append(_entry("open_browser", "Open in browser", lambda: _request("open_browser", placement_id=placement_id)))
     if placement_id is not None and piece is not None:

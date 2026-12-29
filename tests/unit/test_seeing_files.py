@@ -232,7 +232,7 @@ def test_pictures(session, world):
     session.reload()
     for look, whole in (("preview", True), ("image", False)):
         session.run(set_representation_command("fs:wide.png", look))
-        picture = next(op for op in draw_canvas(session, 2000, 1500) if isinstance(op, Picture))
+        picture = next(op for op in draw_canvas(session, 2000, 1500) if isinstance(op, Picture) and op.key[0] != "icon")
         assert picture.whole == whole
 
 

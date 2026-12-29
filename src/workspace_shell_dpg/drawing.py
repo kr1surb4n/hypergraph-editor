@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Iterable, Iterator
 
 from hypergraph_library import Kind
+from workspace_shell_dpg import desktop
 from workspace_shell_dpg.class_cards import CLASS, GONE, class_lines, info_of, line_height
 from workspace_shell_dpg.class_cards import ROOM as CLASS_ROOM
 from workspace_shell_dpg.class_cards import SIZE as CLASS_TEXT
@@ -109,6 +110,8 @@ METER: Color = (66, 138, 108, 255)
 TRACK: Color = (24, 30, 28, 255)
 # How wide the edge is that shows the type of a file, and how big its word is.
 EDGE, TYPE_SIZE = 4.0, 11.0
+# How big the icon of the system is.
+ICON = 18.0
 # The handle that shows where one is in a card that scrolls.
 BAR_COLOR: Color = (120, 126, 138, 255)
 # What stands in a group that waits for lines.
@@ -597,13 +600,30 @@ def sample_of(kind: Kind, width: float, height: float) -> list:
     return ops
 
 
+# Draw the icon that the system has for a file or folder at the upper right. Give the room that it takes.
+def _draw_icon(ops: list, session: CanvasSession, view: View, placed: Placed, folder: Path) -> float:
+    card = placed.card
+    # Very small icons are only noise, and narrow cards need their room for the name.
+    if card.kind not in ("file", "folder") or card.missing or card.proxy is not None or not card.source_path or ICON * view.zoom < 10.0 or placed.w < 5 * ICON:
+        return 0.0
+    path = desktop.desktop().icon_of(folder / card.source_path)
+    if path is None:
+        return 0.0
+    rect = view.rect(placed.x + placed.w - ICON - 6.0, placed.y + 6.0, ICON, ICON)
+    seen = overlap(rect, view.clip)
+    if seen is not None:
+        ops.append(Picture(("icon", str(path)), str(path), *rect, clip=seen if seen != rect else None, whole=True))
+    return ICON + 6.0
+
+
 # Mark the type of a file: a coloured edge, and its word at the right of the name where there is room. Give the room that the word takes.
-def _draw_type(ops: list, view: View, placed: Placed, kind: FileType, with_word: bool) -> float:
+def _draw_type(ops: list, view: View, placed: Placed, kind: FileType, with_word: bool, taken: float) -> float:
     pen = _Pen(ops, view)
     pen.box(placed.x + 1.0, placed.y + 1.0, EDGE, placed.h - 2.0, kind.color, kind.color)
     wide = text_width(kind.words, TYPE_SIZE) + PAD
     if not with_word or wide > placed.w * 0.4:
-        return 0.0
+        return taken
+    wide += taken
     pen.words(placed.x + placed.w - wide, placed.y + 7.0, kind.words, TYPE_SIZE, kind.color)
     return wide
 
@@ -675,7 +695,8 @@ def _draw_card(
         # The margin does not grow, so that the name starts right above the contents.
         margin = PAD / of_name
         kind = type_of(card.source_path or card.label) if card.kind == "file" else None
-        taken = _draw_type(ops, view, placed, kind, card.representation_id != "path_name") if kind is not None else 0.0
+        icon = _draw_icon(ops, session, view, placed, chain[-1])
+        taken = _draw_type(ops, view, placed, kind, card.representation_id != "path_name", icon) if kind is not None else icon
         title_h = _draw_name(name_pen, name, (placed.w - taken) / of_name - 2 * margin, room, margin, underlined=link) * of_name / of_contents
         if link:
             _draw_way(pen, card, chain[-1], (x, y + title_h, w, h - title_h))

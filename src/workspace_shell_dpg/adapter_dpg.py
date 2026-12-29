@@ -872,6 +872,7 @@ class ShellWindow:
                 fixed=session.is_fixed(request.card),
                 piece=session.about_piece(request.card, request.place[1]),
                 browsable=session.can_browse(request.card),
+                programs=session.programs_for(request.card),
                 member=session.member_at(request.card, request.place[1]),
             )
             self.dialogs.show_menu(menu, lambda action: self.choose(action, request.card, request))
@@ -913,6 +914,7 @@ class ShellWindow:
             "go_to_source": lambda: self.session.go_to_source(card, *self.canvas_size()),
             "follow_link": lambda: self.session.follow_link(card, *self.canvas_size()),
             "ask_unix_link": lambda: self.ask_unix_link((command.payload["x"], command.payload["y"])),
+            "open_with": lambda: self.session.open_with(card, command.payload["program"]),
             "ask_color": lambda: self.ask_color(command.payload["placement_ids"]),
             "ask_new_file": lambda: self.ask_new_file((command.payload["x"], command.payload["y"])),
             "ask_new_folder": lambda: self.ask_new_file((command.payload["x"], command.payload["y"]), folder=True),

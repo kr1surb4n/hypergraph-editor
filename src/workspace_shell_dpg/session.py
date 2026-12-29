@@ -34,6 +34,8 @@ from workspace_shell_dpg.analysing import Asking, whole_from
 from workspace_shell_dpg.across import FAR, End, begin_waiting, end_waiting, read_waiting, tell
 from workspace_shell_dpg.camera import Camera
 from workspace_shell_dpg.canvas_state import ShellCanvasData
+from workspace_shell_dpg import desktop
+from workspace_shell_dpg.desktop import Program
 from workspace_shell_dpg.class_cards import CLASS, GONE, MOST_CLASSES, class_id, code_relations, diagram_in, diagram_of, follow_code, has_classes, info_of, is_python, member_at, source_of
 from workspace_shell_dpg.folder_scene import build_folder_scene
 from workspace_shell_dpg.graph import arrange
@@ -1740,6 +1742,32 @@ class CanvasSession:
         if not self.message.startswith("Not saved"):
             self.message = f"Saved “{name_of(place)}” in “{place.file}”"
         return "saved"
+
+    # ---- programs of the system ----
+
+    # Give the real place of a file or folder that a card stands for, or None.
+    def _real_place(self, card: SceneCard) -> Path | None:
+        path = self.folder / card.source_path if card.kind in ("file", "folder") and card.source_path and card.proxy is None else None
+        return path if path is not None and path.exists() else None
+
+    # List the programs that can open the file or folder of a card, the usual one first.
+    def programs_for(self, card: SceneCard) -> list[Program]:
+        path = self._real_place(card)
+        return desktop.desktop().programs_for(path) if path is not None else []
+
+    # Open the file or folder of a card with one of those programs. Say whether it started.
+    def open_with(self, card: SceneCard, program: str) -> bool:
+        path, chosen = self._real_place(card), next((one for one in self.programs_for(card) if one.id == program), None)
+        if path is None or chosen is None:
+            self.message = f"“{card.label}” cannot be opened with that program any more"
+            return False
+        try:
+            desktop.desktop().start(chosen, path)
+        except OSError as error:
+            self.message = f"{chosen.name} did not start: {error.strerror or error}"
+            return False
+        self.message = f"Opened “{card.label}” in {chosen.name}"
+        return True
 
     # ---- the web browser ----
 

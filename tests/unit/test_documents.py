@@ -332,7 +332,7 @@ def test_a_pdf_on_the_card(session, world):
 
     # Find the picture on the canvas.
     def picture():
-        return next((op for op in draw_canvas(session, 2000, 1500) if isinstance(op, Picture)), None)
+        return next((op for op in draw_canvas(session, 2000, 1500) if isinstance(op, Picture) and op.key[0] != "icon"), None)
 
     until(session, picture)
     shown = picture()
