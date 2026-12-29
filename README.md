@@ -16,6 +16,7 @@ Open any folder as an infinite canvas. Place, resize, preview, group and connect
 | [docs/ROADMAP.md](docs/ROADMAP.md) | the whole road, step by step |
 | [docs/PLAN_PART_ONE.md](docs/PLAN_PART_ONE.md) | part one, cut into small chunks |
 | [docs/USING_IT.md](docs/USING_IT.md) | mouse, keys and menus |
+| [docs/tutorials/build-your-own-application.md](docs/tutorials/build-your-own-application.md) | how to build your own application with the library, in ten minutes; more in [examples](examples) |
 | [PROJECT_STATE.md](PROJECT_STATE.md) / [NEXT_STEPS.md](NEXT_STEPS.md) | where it stands, what comes next |
 
 The first editor is in [archive/first-attempt](archive/first-attempt/README.md). Nothing here depends on it.
