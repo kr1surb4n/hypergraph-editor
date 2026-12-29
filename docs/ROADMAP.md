@@ -125,7 +125,7 @@ Asked for by the user on 2026-12-29, after using the program. The order is by ho
 | 55 ✅ 2026-12-29 | see C, C++, Java, Rust, bash and XML as nested lists, and change them like HTML |
 | 56 ✅ 2026-12-29 | see the structure of C, C++, Java and Rust programs as UML |
 | 57 ✅ 2026-12-29 | open a file with the program your system uses for it, or another one, and see the system's icons |
-| 58 | see an HTML page rendered inside its card |
+| 58 ✅ 2026-12-29 | see an HTML page rendered inside its card |
 | 59 | play video and sound, with controls |
 | 60 | open an SQLite file and scroll through all its rows and columns |
 | 61 | add your own looks to cards: a command that gets the name, path and contents, and whose answer is shown |

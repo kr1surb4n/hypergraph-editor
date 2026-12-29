@@ -28,6 +28,7 @@
 | ✅ | Levels: move a card up or down the pile | – | |
 | ✅ | Titles follow the height of the card; letters of the contents are sized with Ctrl + and Ctrl − | – | changed by the user on 2026-12-28; before, all text grew with its box |
 | ✅ | Colour per kind of card | yes | |
+| ✅ | An HTML file shown as a finished page inside its card | – | *Represent as…* → *As a page* |
 | ✅ | Open a file or folder with a program of the system; system icons on cards | – | right-click, *Open with …* |
 | ✅ | C, C++, Java and Rust programs as UML diagrams that follow the code | – | right-click, *Show classes as UML* |
 | ✅ | C, C++, Java, Rust, bash and XML as nested lists that can be changed | – | right-click, *Open as nested list* |

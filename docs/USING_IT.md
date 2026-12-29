@@ -199,6 +199,8 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 
 **The structure of a program:** right-click a file or a folder with Python, C, C++, Java or Rust, *Show classes as UML*. A double-click on a class opens its code.
 
+**A web page in its card:** right-click an HTML file, *Represent as…*, *As a page*. Scripts and the internet are off there; *Open in browser* has them.
+
 **Other programs:** right-click a file or folder, *Open with …*. The usual program of your system comes first.
 
 **Colours:** the edge of a file card shows its type, and so does the word beside or below its name. Right-click any card, *Colour*, to give it a colour of its own.
