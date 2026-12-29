@@ -4,6 +4,7 @@
 # Usage:
 #   ./tasks.sh venv          # create .venv and install the project
 #   ./tasks.sh run [FOLDER]  # open a folder as a canvas
+#   ./tasks.sh hypergraph …  # the library as a command, for example: hypergraph find
 #   ./tasks.sh test          # run every test (unit + gui)
 #   ./tasks.sh test-unit     # run the fast tests that need no window
 #   ./tasks.sh test-gui      # drive the real window on a private virtual screen
@@ -16,11 +17,14 @@ HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 VENV="$HERE/.venv"
 OLD="$HERE/archive/first-attempt/hypergraph-easy-library"
 
-# Create the venv and install the project when it is not there yet.
+# Create the venv and install the project when it is not there yet, or when one of its commands is missing.
 setup_venv() {
     if [ ! -x "$VENV/bin/pytest" ]; then
         python3 -m venv "$VENV"
         "$VENV/bin/pip" -q install -e "$HERE[dev,analysis]"
+    elif [ ! -x "$VENV/bin/hypergraph" ]; then
+        # An environment from before the command existed does not get it by itself.
+        "$VENV/bin/pip" -q install --no-deps -e "$HERE"
     fi
 }
 
@@ -78,6 +82,7 @@ run_all_tests() {
 case "${1:-}" in
     venv)         setup_venv ;;
     run)          setup_venv; shift; exec "$VENV/bin/python" -m workspace_shell_dpg "$@" ;;
+    hypergraph)   setup_venv; shift; exec "$VENV/bin/hypergraph" "$@" ;;
     test)         run_all_tests ;;
     test-unit)    run_tests -m "not gui" ;;
     test-gui)     run_gui_tests ;;
@@ -86,5 +91,5 @@ case "${1:-}" in
     tour)         setup_venv; exec "$VENV/bin/python" "$HERE/tests/gui/tour.py" "$HERE/docs/pictures" ;;
     # The old code is not installed, so its own pytest settings find it.
     test-archive) setup_venv; cd "$OLD"; "$VENV/bin/pytest" -q tests ;;
-    *) echo "usage: $0 {venv|run [FOLDER]|test|test-unit|test-gui|test-archive|tour|library}" >&2; exit 2 ;;
+    *) echo "usage: $0 {venv|run [FOLDER]|hypergraph …|test|test-unit|test-gui|test-archive|tour|library}" >&2; exit 2 ;;
 esac
