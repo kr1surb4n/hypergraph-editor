@@ -44,11 +44,11 @@ _working: set[subprocess.Popen] = set()
 _lock = threading.Lock()
 
 
-# Run a program and give what it says. It gets a limited time and limited memory.
-def run_tool(command: list[str], limit: float = TOOL_TIME, needs: str = "") -> bytes:
+# Run a program and give what it says. It gets a limited time and limited memory. Browsers reserve far more than they use, so they are free of the second.
+def run_tool(command: list[str], limit: float = TOOL_TIME, needs: str = "", free: bool = False) -> bytes:
     if shutil.which(command[0]) is None:
         raise NotDone(f"To see this, install {needs or command[0]}")
-    guard = ["prlimit", f"--as={TOOL_MEMORY}"] if shutil.which("prlimit") else []
+    guard = ["prlimit", f"--as={TOOL_MEMORY}"] if shutil.which("prlimit") and not free else []
     process = subprocess.Popen(
         [*guard, *command],
         stdin=subprocess.DEVNULL,

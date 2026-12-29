@@ -11,7 +11,7 @@ from pathlib import Path
 
 from workspace_shell_dpg.media import end_tools
 from workspace_shell_dpg.page import Page, say
-from workspace_shell_dpg.views import is_slow, read_page
+from workspace_shell_dpg.views import RENDERED, is_slow, read_page
 
 # What is new in one picture of the canvas may take so long, in seconds.
 PICTURE_TIME = 0.05
@@ -55,7 +55,7 @@ class Shelf:
         with self._change:
             if len(self._pages) <= MOST_PAGES:
                 return
-            pictures = [page.image for page in self._pages.values() if page.image is not None]
+            pictures = [one for page in self._pages.values() for one in (page.image, *page.strips) if one is not None]
             self._pages.clear()
             self._last.clear()
         for picture in pictures:
@@ -66,12 +66,20 @@ class Shelf:
         with self._change:
             self._wanted.clear()
 
+    # Draw finished pages again when they are seen next: a style beside them may be new. The old ones stay in sight until then.
+    def forget_drawn(self) -> None:
+        with self._change:
+            for key in [key for key in self._pages if key[1] is not None and key[4] == RENDERED]:
+                del self._pages[key]
+
     # Give what is shown of a file right now, without reading anything.
     def shown(self, path: Path, look: str) -> Page | None:
         return self._last.get((str(path), look))
 
     # Give the page of a file, or of much more of it for a card that scrolls. While it is being read this is the page before it, or None.
     def page(self, path: Path, look: str, part: int = 1, whole: bool = False) -> Page | None:
+        # A finished page is drawn once for both ways of showing it.
+        whole = whole and look != RENDERED
         try:
             about = path.stat()
             key = (str(path), about.st_mtime_ns, about.st_size, about.st_ino, look, part, whole)

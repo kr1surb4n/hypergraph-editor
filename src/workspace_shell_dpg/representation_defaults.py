@@ -10,7 +10,8 @@ from workspace_shell_dpg.image_preview import is_image_candidate
 from workspace_shell_dpg.piece_cards import PIECES
 from workspace_shell_dpg.runner import PROGRAMS
 from workspace_shell_dpg.scene import RUN_LOOKS
-from workspace_shell_dpg.views import WITH_SOURCE
+from workspace_shell_dpg.views import RENDERED, WITH_SOURCE
+from workspace_shell_dpg.web_pages import PAGES
 
 
 # Accept any object, used when a representation fits everything at all.
@@ -42,6 +43,11 @@ def _applies_to_real_files(obj: Any) -> bool:
 # Check that an object is a file whose preview is something else than its text.
 def _applies_to_files_with_source(obj: Any) -> bool:
     return _applies_to_real_files(obj) and obj.source_path.lower().endswith(WITH_SOURCE)
+
+
+# Check that an object is a page for a browser.
+def _applies_to_pages(obj: Any) -> bool:
+    return _applies_to_real_files(obj) and obj.source_path.lower().endswith(PAGES)
 
 
 # Check that an object is a file-backed image file that can be shown as an image.
@@ -106,6 +112,18 @@ PREVIEW_SPEC = RepresentationSpec(
     label="Preview",
     applicable=_applies_to_file_backed,
     priority=10,
+    view_kind="preview",
+    content_hint="source_path",
+)
+
+
+# The look that shows an HTML file as a browser does.
+RENDERED_SPEC = RepresentationSpec(
+    id=RENDERED,
+    label="As a page",
+    applicable=_applies_to_pages,
+    priority=9,
+    is_fallback=False,
     view_kind="preview",
     content_hint="source_path",
 )
@@ -208,6 +226,7 @@ def default_registry() -> RepresentationRegistry:
     # Register Properties looks so file-backed cards can show their metadata in the menu.
     registry.register(PROPERTIES_SPEC)
     registry.register(PROPERTIES_RAW_SPEC)
+    registry.register(RENDERED_SPEC)
     registry.register(SOURCE_SPEC)
     registry.register(BYTES_SPEC)
     registry.register(OUTPUT_SPEC)

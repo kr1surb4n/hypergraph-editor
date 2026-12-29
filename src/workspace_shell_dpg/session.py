@@ -2512,6 +2512,7 @@ class CanvasSession:
 
     # Read the folder again, keeping the arrangement.
     def reload(self) -> None:
+        self.shelf.forget_drawn()
         self._leave_for(self.folder)
         self._show_group(self.trail[-1].group)
         self._follow_group()

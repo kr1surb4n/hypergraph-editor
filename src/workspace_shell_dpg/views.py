@@ -18,6 +18,7 @@ import zlib
 from pathlib import Path
 from typing import Any, BinaryIO, Iterable
 
+from workspace_shell_dpg import web_pages
 from workspace_shell_dpg.image_preview import FONT_EXTENSIONS, IMAGE_EXTENSIONS
 from workspace_shell_dpg.code_colours import lexer_for, style_of
 from workspace_shell_dpg.databases import MARK, read_database
@@ -35,6 +36,9 @@ MOST_SCROLLED_BYTES, MOST_SCROLLED_LINES, MOST_SCROLLED_ROWS, MOST_COLOURED = 2_
 
 # Reading an archive may take so long, in seconds.
 ARCHIVE_TIME = 0.25
+
+# The look of an HTML file as a browser shows it.
+RENDERED = "rendered"
 
 GOES_ON = "… goes on"
 
@@ -253,7 +257,7 @@ def _is_database(path: Path) -> bool:
 
 # Say whether reading a file takes long, so that it has to be done in the background.
 def is_slow(path: Path, look: str, whole: bool = False) -> bool:
-    if look != "preview" and not whole:
+    if look not in ("preview", RENDERED) and not whole:
         return False
     try:
         # Not even the first bytes of a pipe may be asked for.
@@ -261,7 +265,15 @@ def is_slow(path: Path, look: str, whole: bool = False) -> bool:
             return False
     except (OSError, ValueError):
         return False
-    return whole or path.name.lower().endswith((*OFFICE, *PDF, *MEDIA)) or _is_database(path)
+    return whole or look == RENDERED or path.name.lower().endswith((*OFFICE, *PDF, *MEDIA)) or _is_database(path)
+
+
+# Let a browser draw a page, or say why it cannot.
+def _finished(path: Path, place: Path | None) -> Page:
+    try:
+        return web_pages.read_web_page(path, place) if place is not None else Page((say("…"),))
+    except NotDone as reason:
+        return Page((say("Cannot show this page", "wrong"), say(str(reason))))
 
 
 # Read a file for which the quick ways are not enough, or give None when it is something else after all.
@@ -294,6 +306,8 @@ def read_page(path: Path, look: str, part: int = 1, place: Path | None = None, w
             return Page((say("This is no ordinary file, so it is not opened"),))
         if not about.st_size:
             return Page((say("Empty file"),))
+        if look == RENDERED:
+            return _finished(path, place)
         slow = _read_slowly(path, path.name.lower(), part, place, whole) if look == "preview" and place is not None else None
         return slow or _read_file(path, path.name.lower(), about.st_size, look, whole)
     except _TROUBLE as error:

@@ -50,7 +50,8 @@ from workspace_shell_dpg.scene import (
 )
 from workspace_shell_dpg.meters import Value, end_of_scale, latest
 from workspace_shell_dpg.runner import MOST_PAST, Run
-from workspace_shell_dpg.views import DRAWN
+from workspace_shell_dpg.views import DRAWN, RENDERED
+from workspace_shell_dpg.web_pages import STRIP
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.values import filled
 from workspace_shell_dpg.sending import changes_in
@@ -1058,13 +1059,15 @@ def _draw_curve(pen: _Pen, values: list[Value], area: Rect) -> None:
 def _draw_file(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path, area: Rect) -> None:
     x, y, w, h = area
     # Letters that are too small to be read need no reading.
-    if BODY_SIZE * pen.view.zoom < SMALLEST_TEXT and not (card.source_path or "").lower().endswith(DRAWN):
+    if BODY_SIZE * pen.view.zoom < SMALLEST_TEXT and card.representation_id != RENDERED and not (card.source_path or "").lower().endswith(DRAWN):
         return
     page = session.shelf.page(folder / (card.source_path or ""), card.representation_id, part_wanted(card), scrolls(card))
     if page is None:
         pen.words(x + PAD, y, "…", BODY_SIZE, DIM)
     elif page.picture:
         _draw_picture(pen, folder / (card.source_path or ""), area, whole=True)
+    elif page.strips:
+        _draw_strips(pen, session, card, page, area, scrolls(card) and folder == session.folder)
     elif page.image is not None:
         # The facts get as much room as they need, but at most a third.
         used = _draw_page(pen, page, (x + PAD, y, w - 2 * PAD, h / 3)) + 4.0
@@ -1073,6 +1076,35 @@ def _draw_file(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
         _draw_scrolled(pen, session, card, page, (x + PAD, y, w - 2 * PAD, h - PAD))
     else:
         _draw_page(pen, page, (x + PAD, y, w - 2 * PAD, h - PAD))
+
+
+# Draw a long picture as wide as the card, but only those strips of it that are in sight.
+def _draw_strips(pen: _Pen, session: CanvasSession, card: SceneCard, page: Page, area: Rect, moving: bool) -> None:
+    x, y, w, h = area[0] + 2, area[1], area[2] - 4, area[3] - 2
+    bar = BAR / pen.view.zoom if moving else 0.0
+    if w <= bar + 4 or h <= bar + 4:
+        return
+    scale = (w - bar) / page.size[0]
+    long, note = page.size[1] * scale, line_pitch(BODY_SIZE) * len(page.blocks)
+    if moving:
+        place, inner = _scroll_window(pen, session, card, (x, y, w, h), (w - bar, long + note))
+        top = y - place.y
+    else:
+        clip = overlap(pen.view.rect(x, y, w, h), pen.view.clip)
+        if clip is None:
+            return
+        place, inner, top = None, _Pen(pen.ops, replace(pen.view, clip=clip)), y
+    # All strips are equally high, but the last one ends with the picture.
+    for number, strip in enumerate(page.strips):
+        start = number * STRIP * scale
+        rect = inner.view.rect(x, top + start, w - bar, min(STRIP * scale, long - start))
+        seen = overlap(rect, inner.view.clip)
+        if seen is not None:
+            inner.ops.append(Picture((str(strip),), str(strip), *rect, clip=seen if seen != rect else None))
+    if page.blocks:
+        _draw_page(inner, page, (x + PAD, top + long, w - bar - PAD, note))
+    if place is not None:
+        _draw_scroll_bars(pen, place)
 
 
 # Draw the part of a long page at which one is, with a bar at each side that goes on.

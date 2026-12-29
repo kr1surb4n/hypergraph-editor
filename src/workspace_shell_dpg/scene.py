@@ -29,7 +29,7 @@ NAME_H = 26.0
 METER_LOOKS = ("number", "bars", "curve")
 RUN_LOOKS = ("output", *METER_LOOKS)
 # These show what is in a file: in the way that fits it, as plain text, or as bytes.
-FILE_LOOKS = ("preview", "text", "bytes")
+FILE_LOOKS = ("preview", "rendered", "text", "bytes")
 _WORDY_LOOKS = {"virtual_note", "pieces", "class", *FILE_LOOKS, "properties", "properties_raw", *RUN_LOOKS}
 
 # One step bigger, and how small and how big letters can get.

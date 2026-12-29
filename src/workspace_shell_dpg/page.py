@@ -81,6 +81,9 @@ class Page:
     picture: bool = False
     # A picture that was made of the file and lies below the rows.
     image: Path | None = None
+    # A long picture of the file, cut into strips from top to bottom, and how wide and high it is altogether.
+    strips: tuple[Path, ...] = ()
+    size: tuple[int, int] = (0, 0)
     # Which part of the file this is, how many there are, and what they are called.
     part: int = 1
     parts: int = 1
