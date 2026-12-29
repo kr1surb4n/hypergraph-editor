@@ -1,0 +1,7 @@
+pear
+apple
+plum
+apple
+cherry
+pear
+apple

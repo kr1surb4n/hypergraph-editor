@@ -6,6 +6,7 @@ Open any folder as an infinite canvas. Place, resize, preview, group and connect
 
 ```bash
 ./tasks.sh venv            # once
+./tasks.sh demo            # a project that shows every feature, with real source code
 ./tasks.sh run ~/some/folder
 ./tasks.sh test            # everything, including the real window on a hidden screen
 ```

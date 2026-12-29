@@ -1,0 +1,4 @@
+body { font-family: sans-serif; margin: 40px; background: linear-gradient(#ffffff, #dbeafe); color: #1e293b; }
+h1 { color: #c2410c; }
+.box { display: inline-block; padding: 20px 30px; margin: 10px 10px 0 0; border-radius: 12px; background: #2563eb; color: white; }
+.quiet { background: #64748b; }

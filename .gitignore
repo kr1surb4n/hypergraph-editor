@@ -13,3 +13,6 @@ build/
 # The app saves how cards are arranged in a .canvas folder inside every folder it opens. Keep those out of the repo.
 # Saved canvases that are already tracked stay tracked.
 .canvas/
+# The demo project is built by ./tasks.sh demo, and playing with it changes nothing here.
+/demo/
+/demo-old-*/

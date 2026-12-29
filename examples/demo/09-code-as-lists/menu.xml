@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<menu day="Monday">
+  <dish price="7.50">
+    <name>Soup</name>
+    <with>Bread</with>
+  </dish>
+  <dish price="12.00">
+    <name>Pancakes</name>
+    <with>Apples</with>
+    <with>Cinnamon</with>
+  </dish>
+</menu>
