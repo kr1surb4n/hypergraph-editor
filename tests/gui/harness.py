@@ -234,6 +234,13 @@ class ShellWindow:
             self._xdo("keyup", name)
         time.sleep(0.1)
 
+    # Hold one key down for so many seconds.
+    def hold(self, name: str, seconds: float) -> None:
+        self._xdo("keydown", name)
+        time.sleep(seconds)
+        self._xdo("keyup", name)
+        time.sleep(0.3)
+
     # Type text into whatever has the focus.
     def type(self, text: str) -> None:
         self._xdo("type", "--delay", 25, "--", text)

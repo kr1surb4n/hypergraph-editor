@@ -97,6 +97,19 @@ def test_change_rows(page, world):
     page.wait_for(lambda: path.read_text() == PAGE, "the first text")
 
 
+# Enter that is held a little too long opens a row and leaves it open. The next one finishes it.
+def test_long_enter(page):
+    page.choose(90, 90, "Open as nested list")
+    page.wait_for(lambda: page.sees("5 rows"), "the list")
+    page.click(200, 34 + 19)
+    page.wait_for(lambda: page.sees("row 3 of 5"), "the chosen row")
+    page.hold("Return", 0.8)
+    assert page.sees("Changing a row")
+    page.type("x")
+    page.hold("Return", 0.8)
+    assert page.sees("unsaved") and page.sees("row 3 of 5")
+
+
 # Pull a chosen row above another one, and take a row out with the menu.
 def test_pull_a_row(page, world):
     path = world / "alpha.html"

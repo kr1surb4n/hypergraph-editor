@@ -215,6 +215,8 @@ class ShellWindow:
             dpg.add_drawlist(tag=DRAWLIST, width=1000, height=640)
             dpg.add_text("", tag=STATUS, color=(170, 176, 190))
             self.field = HiddenField()
+        # Whether Enter is still down since it did something in a list.
+        self._enter_is_held = False
         self.painter = Painter(DRAWLIST)
         self.painter.attach()
         with dpg.handler_registry():
@@ -892,8 +894,15 @@ class ShellWindow:
     # Do what belongs to one frame while a text is edited.
     def _text_frame(self) -> None:
         editor = self.editor
+        enter_down = dpg.is_key_down(dpg.mvKey_Return) or dpg.is_key_down(dpg.mvKey_NumPadEnter)
+        self._enter_is_held = self._enter_is_held and enter_down
         if not self.dialogs.open:
             typed = self.field.take()
+            if self.note is None and editor.list is not None:
+                # Enter opens a row and also finishes it, so holding it must not do both.
+                if self._enter_is_held:
+                    typed = typed.lstrip("\n")
+                self._enter_is_held = self._enter_is_held or (enter_down and typed.endswith("\n"))
             if typed:
                 self.session.message = ""
                 self.act(lambda: editor.type(typed))
