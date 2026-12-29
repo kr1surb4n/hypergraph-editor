@@ -241,8 +241,14 @@ class ShellWindow:
         self._xdo("keyup", name)
         time.sleep(0.3)
 
+    # Say whether nothing waits for the keyboard. A text that was just opened gets it a few frames after it is seen.
+    def _is_listening(self) -> bool:
+        shown = self.widgets()
+        return any(item["active"] for item in shown) or not any(item["alias"].startswith("typing_") for item in shown)
+
     # Type text into whatever has the focus.
     def type(self, text: str) -> None:
+        self.wait_for(self._is_listening, "the text to take the keyboard")
         self._xdo("type", "--delay", 25, "--", text)
         time.sleep(0.2)
 
