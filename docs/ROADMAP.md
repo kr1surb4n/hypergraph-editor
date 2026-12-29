@@ -123,7 +123,7 @@ Asked for by the user on 2026-12-29, after using the program. The order is by ho
 | 53 ✅ 2026-12-29 | scroll the text inside a card, down and to the right, without changing its shape; on or off for each card |
 | 54 ✅ 2026-12-29 | see the type of every file, in words and colour, and choose the colour of a note or any card |
 | 55 ✅ 2026-12-29 | see C, C++, Java, Rust, bash and XML as nested lists, and change them like HTML |
-| 56 | see the structure of C, C++, Java and Rust programs as UML |
+| 56 ✅ 2026-12-29 | see the structure of C, C++, Java and Rust programs as UML |
 | 57 | open a file with the program your system uses for it, or another one, and see the system's icons |
 | 58 | see an HTML page rendered inside its card |
 | 59 | play video and sound, with controls |

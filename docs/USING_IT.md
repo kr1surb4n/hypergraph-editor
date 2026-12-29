@@ -197,6 +197,8 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 
 **Code as a nested list:** this works for HTML, XML, CSS, JavaScript, Python, C, C++, Java, Rust, bash, YAML and JSON. Right-click the file, *Open as nested list*.
 
+**The structure of a program:** right-click a file or a folder with Python, C, C++, Java or Rust, *Show classes as UML*. A double-click on a class opens its code.
+
 **Colours:** the edge of a file card shows its type, and so does the word beside or below its name. Right-click any card, *Colour*, to give it a colour of its own.
 
 **Scrolling inside a card:** right-click a card that shows words, *Scroll its contents*. Then the wheel goes down and up, Shift + wheel to the side, and Ctrl + wheel zooms. The bars can be dragged.
