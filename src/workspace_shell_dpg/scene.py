@@ -137,6 +137,16 @@ def part_wanted(card: SceneCard) -> int:
     return part if isinstance(part, int) and part > 0 else 1
 
 
+# Say whether what a card shows scrolls.
+def scrolls(card: SceneCard) -> bool:
+    return card.extra.get("scrolls") is True and may_scroll(card)
+
+
+# Say whether a card shows something that can scroll: words of a file, or a note.
+def may_scroll(card: SceneCard) -> bool:
+    return (card.kind == "file" and card.representation_id in FILE_LOOKS) or (card.kind == "note" and card.representation_id == "virtual_note")
+
+
 # The look of a portal that is only a link to another canvas.
 CANVAS_LINK = "canvas_link"
 

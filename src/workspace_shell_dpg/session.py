@@ -69,6 +69,7 @@ from workspace_shell_dpg.rows import HEADER_H, ROWS, columns_of, row_height
 from workspace_shell_dpg.saved_views import SavedView, view_problem, views_around, views_stamps
 from workspace_shell_dpg.runner import MOST_PAST, Job, Run, Runner, command_line, command_of
 from workspace_shell_dpg.scene import ARRIVED, GROUP_PAD, GROUP_TITLE_H, PLUG, RUN_LOOKS, Scene, SceneCard, WRITTEN, gone_in, part_wanted
+from workspace_shell_dpg.scrolling import Scrolled
 from workspace_shell_dpg.scene_state import UNTOUCHING, SceneState
 from workspace_shell_dpg.sending import is_fixed, lines_out, look, note_changes
 from workspace_shell_dpg.serving import BROWSABLE, PageServer
@@ -196,6 +197,8 @@ class CanvasSession:
     def _open(self, folder: Path) -> None:
         self.folder = folder
         self.generation += 1
+        # Where one is inside the cards that scroll.
+        self.scrolled: dict[str, Scrolled] = {}
         self._looks: dict[Path, Scene] = {}
         self.gathered.forget()
         # The names that the pages, styles and scripts here share. They are read when somebody asks.

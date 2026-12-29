@@ -19,7 +19,8 @@ from workspace_shell_dpg.hittest import RESIZE_SQUARE_PX, fit_corner
 from workspace_shell_dpg.navigation import resolve_portal_target_folder
 from workspace_shell_dpg.note_view import Row, lay_out_note
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect
-from workspace_shell_dpg.page import Page, Patch, lay_out
+from workspace_shell_dpg.page import Page, Patch, lay_out, lay_out_whole
+from workspace_shell_dpg.scrolling import BAR, Scrolled
 from workspace_shell_dpg.properties import properties_lines_for_card
 from workspace_shell_dpg.code_colours import coloured_lines
 from workspace_shell_dpg.piece_cards import PIECES, places_of, share_lines
@@ -35,6 +36,7 @@ from workspace_shell_dpg.scene import (
     gone_in,
     has_arrived,
     part_wanted,
+    scrolls,
     Placed,
     Scene,
     SceneCard,
@@ -104,6 +106,8 @@ PALE_GONE: Color = (240, 170, 120, 110)
 # The filled and the empty part of a meter.
 METER: Color = (66, 138, 108, 255)
 TRACK: Color = (24, 30, 28, 255)
+# The handle that shows where one is in a card that scrolls.
+BAR_COLOR: Color = (120, 126, 138, 255)
 # What stands in a group that waits for lines.
 EMPTY_PLUG = "Nothing has arrived yet. Right-click → Run. Each line of the program becomes a card."
 # Behind what is told about a pipe, and how wide that may get.
@@ -745,6 +749,12 @@ def _draw_note(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
     if run is None:
         if not card.note_text:
             pen.block(x, y, w, h, "Empty note", DIM)
+        elif readable and h > 0 and scrolls(card) and folder == session.folder and w > BAR / pen.view.zoom:
+            rows = list(_with_places(card.note_text, w - BAR / pen.view.zoom))
+            place, inner = _scroll_window(pen, session, card, area, (0.0, max((top + row.h for row, top in rows), default=0.0)))
+            seen = [(row, top - place.y) for row, top in rows if top + row.h > place.y and top < place.y + h]
+            _draw_rich(inner, x, y, w - BAR / pen.view.zoom, h, seen)
+            _draw_scroll_bars(pen, place)
         elif readable and h > 0:
             _draw_rich(pen, x, y, w, h, _with_places(card.note_text, w), faded=gone_in(card))
         return
@@ -1008,7 +1018,7 @@ def _draw_file(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
     # Letters that are too small to be read need no reading.
     if BODY_SIZE * pen.view.zoom < SMALLEST_TEXT and not (card.source_path or "").lower().endswith(DRAWN):
         return
-    page = session.shelf.page(folder / (card.source_path or ""), card.representation_id, part_wanted(card))
+    page = session.shelf.page(folder / (card.source_path or ""), card.representation_id, part_wanted(card), scrolls(card))
     if page is None:
         pen.words(x + PAD, y, "…", BODY_SIZE, DIM)
     elif page.picture:
@@ -1017,8 +1027,53 @@ def _draw_file(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
         # The facts get as much room as they need, but at most a third.
         used = _draw_page(pen, page, (x + PAD, y, w - 2 * PAD, h / 3)) + 4.0
         _draw_picture(pen, page.image, (x, y + used, w, h - used), whole=True)
+    elif scrolls(card) and folder == session.folder:
+        _draw_scrolled(pen, session, card, page, (x + PAD, y, w - 2 * PAD, h - PAD))
     else:
         _draw_page(pen, page, (x + PAD, y, w - 2 * PAD, h - PAD))
+
+
+# Draw the part of a long page at which one is, with a bar at each side that goes on.
+def _draw_scrolled(pen: _Pen, session: CanvasSession, card: SceneCard, page: Page, area: Rect) -> None:
+    x, y, w, h = area
+    bar = BAR / pen.view.zoom
+    if w <= bar or h <= bar:
+        return
+    laid = lay_out_whole(page, w - bar, BODY_SIZE)
+    place, inner = _scroll_window(pen, session, card, area, (laid.wide, laid.high))
+    for shape in laid.between(place.y, place.y + h):
+        left, top, color = x + shape.x - place.x, y + shape.y - place.y, PAGE_COLORS[shape.style]
+        if isinstance(shape, Patch):
+            inner.box(left, top, shape.w, shape.h, color, color)
+        else:
+            inner.words(left, top, shape.text, shape.size, color, shape.font)
+    _draw_scroll_bars(pen, place)
+
+
+# Prepare the window through which a part of something big is seen. Gives the place in it, and a pen that stays inside.
+def _scroll_window(pen: _Pen, session: CanvasSession, card: SceneCard, area: Rect, full: tuple[float, float]) -> tuple[Scrolled, _Pen]:
+    x, y, w, h = area
+    bar = BAR / pen.view.zoom
+    place = session.scrolled.setdefault(card.placement_id, Scrolled())
+    # A bar takes room, and so may make the other one needed.
+    down = full[1] > h
+    across = full[0] > w - bar * down
+    down = down or full[1] > h - bar * across
+    seen = (w - bar * down, h - bar * across)
+    place.settle(full, seen)
+    left, top, right, bottom = pen.view.rect(x, y, w, h)
+    place.tracks = ((left, bottom - BAR, right - BAR * down, bottom) if across else None, (right - BAR, top, right, bottom - BAR * across) if down else None)
+    clip = overlap(pen.view.rect(x, y, *seen), pen.view.clip) or (0.0, 0.0, 0.0, 0.0)
+    return place, _Pen(pen.ops, replace(pen.view, clip=clip))
+
+
+# Draw the bars that say where one is.
+def _draw_scroll_bars(pen: _Pen, place: Scrolled) -> None:
+    for track, bar in zip(place.tracks, place.bars):
+        for rect, color in ((track, TRACK), (bar, BAR_COLOR)):
+            seen = overlap(rect, pen.view.clip) if rect is not None else None
+            if seen is not None:
+                pen.ops.append(Box(*seen, color, color, 1.0))
 
 
 # Draw a page inside an area. Give the height that its words take.

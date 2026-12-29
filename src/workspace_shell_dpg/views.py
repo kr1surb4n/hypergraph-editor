@@ -30,6 +30,8 @@ from workspace_shell_dpg.page import Dump, Grid, Page, Row, Span, say
 MOST_BYTES = 16384
 MOST_LINES = 400
 MOST_NAMES = 300
+# The same for a card that scrolls. Bigger texts than that are not coloured, because it would take too long.
+MOST_SCROLLED_BYTES, MOST_SCROLLED_LINES, MOST_SCROLLED_ROWS, MOST_COLOURED = 2_000_000, 20_000, 5_000, 400_000
 
 # Reading an archive may take so long, in seconds.
 ARCHIVE_TIME = 0.25
@@ -125,10 +127,10 @@ def _between_columns(name: str, lines: list[str]) -> str:
 
 
 # Read a table.
-def _table(name: str, text: str) -> Grid | None:
+def _table(name: str, text: str, most: int = MOST_LINES) -> Grid | None:
     lines = text.splitlines(keepends=True)
     rows = [[" ".join(cell.split()) for cell in row] for row in csv.reader(lines, delimiter=_between_columns(name, lines)) if row]
-    rows = rows[:MOST_LINES]
+    rows = rows[:most]
     if not rows:
         return None
     count = max(len(row) for row in rows)
@@ -136,26 +138,28 @@ def _table(name: str, text: str) -> Grid | None:
 
 
 # Read a text in the way that fits its name.
-def _text_page(name: str, text: str, more: bool, look: str) -> list:
+def _text_page(name: str, text: str, more: bool, look: str, whole: bool = False) -> list:
     text = _clean(text)
     if more and "\n" in text:
         # The last line is cut anywhere, so it could be misunderstood.
         text = text.rpartition("\n")[0]
     text = text.rstrip("\n")
     lines = text.split("\n")
-    if len(lines) > MOST_LINES:
-        text, more = "\n".join(lines[:MOST_LINES]), True
+    is_table = look == "preview" and name.endswith(TABLES)
+    most = (MOST_SCROLLED_ROWS if is_table else MOST_SCROLLED_LINES) if whole else MOST_LINES
+    if len(lines) > most:
+        text, more = "\n".join(lines[:most]), True
     blocks: list = []
     if look == "preview" and name.endswith(MARKDOWN):
         blocks = read_markdown(text, _colour_named)
-    elif look == "preview" and name.endswith(TABLES):
+    elif is_table:
         try:
-            table = _table(name, text)
+            table = _table(name, text, most)
             blocks = [table] if table is not None else []
         except csv.Error:
             blocks = []
     if not blocks:
-        lexer = lexer_for(name, text)
+        lexer = lexer_for(name, text) if len(text) <= MOST_COLOURED else None
         if lexer is not None:
             blocks = [Row(spans) for spans in _colour(text, lexer)]
         else:
@@ -248,8 +252,8 @@ def _is_database(path: Path) -> bool:
 
 
 # Say whether reading a file takes long, so that it has to be done in the background.
-def is_slow(path: Path, look: str) -> bool:
-    if look != "preview":
+def is_slow(path: Path, look: str, whole: bool = False) -> bool:
+    if look != "preview" and not whole:
         return False
     try:
         # Not even the first bytes of a pipe may be asked for.
@@ -257,13 +261,13 @@ def is_slow(path: Path, look: str) -> bool:
             return False
     except (OSError, ValueError):
         return False
-    return path.name.lower().endswith((*OFFICE, *PDF, *MEDIA)) or _is_database(path)
+    return whole or path.name.lower().endswith((*OFFICE, *PDF, *MEDIA)) or _is_database(path)
 
 
 # Read a file for which the quick ways are not enough, or give None when it is something else after all.
-def _read_slowly(path: Path, name: str, part: int, place: Path) -> Page | None:
+def _read_slowly(path: Path, name: str, part: int, place: Path, whole: bool = False) -> Page | None:
     if _is_database(path):
-        return read_database(path, part)
+        return read_database(path, part, MOST_SCROLLED_ROWS) if whole else read_database(path, part)
     if name.endswith(OFFICE):
         try:
             return read_document(path, part)
@@ -279,8 +283,8 @@ def _read_slowly(path: Path, name: str, part: int, place: Path) -> Page | None:
 
 
 # Read a file into a page. The look is "preview", "text" or "bytes", and the part is a page, a sheet or a table.
-# Pictures that have to be made go to the given folder. Without one, slow files are not read.
-def read_page(path: Path, look: str, part: int = 1, place: Path | None = None) -> Page:
+# Pictures that have to be made go to the given folder. Without one, slow files are not read. For a card that scrolls, much more is read.
+def read_page(path: Path, look: str, part: int = 1, place: Path | None = None, whole: bool = False) -> Page:
     try:
         about = path.stat()
         if stat.S_ISDIR(about.st_mode):
@@ -290,15 +294,15 @@ def read_page(path: Path, look: str, part: int = 1, place: Path | None = None) -
             return Page((say("This is no ordinary file, so it is not opened"),))
         if not about.st_size:
             return Page((say("Empty file"),))
-        slow = _read_slowly(path, path.name.lower(), part, place) if look == "preview" and place is not None else None
-        return slow or _read_file(path, path.name.lower(), about.st_size, look)
+        slow = _read_slowly(path, path.name.lower(), part, place, whole) if look == "preview" and place is not None else None
+        return slow or _read_file(path, path.name.lower(), about.st_size, look, whole)
     except _TROUBLE as error:
         return Page((say("Cannot read file", "wrong"), say(str(getattr(error, "strerror", None) or error))))
 
 
 # Read an ordinary file that has something in it.
-def _read_file(path: Path, name: str, size: int, look: str) -> Page:
-    packed = False
+def _read_file(path: Path, name: str, size: int, look: str, whole: bool = False) -> Page:
+    packed, most = False, MOST_SCROLLED_BYTES if whole and look != "bytes" else MOST_BYTES
     if look == "preview":
         if Path(name).suffix in IMAGE_EXTENSIONS | FONT_EXTENSIONS:
             return Page(picture=True)
@@ -306,13 +310,13 @@ def _read_file(path: Path, name: str, size: int, look: str) -> Page:
         if listed is not None:
             return Page(tuple(_archive_page(*listed)))
     with open(path, "rb") as source:
-        data = source.read(MOST_BYTES)
+        data = source.read(most)
     more = size > len(data)
     unpack = _PACKED.get(Path(name).suffix)
     if look == "preview" and unpack is not None and not _TAR.search(name):
         try:
             with unpack(path, "rb") as source:
-                data = source.read(MOST_BYTES)
+                data = source.read(most)
                 more, packed, name = bool(source.read(1)), True, name.rpartition(".")[0]
         except _TROUBLE:
             # What only looks like a packed file is shown as it is.
@@ -322,5 +326,5 @@ def _read_file(path: Path, name: str, size: int, look: str) -> Page:
         return Page(tuple(_bytes_page(name, data, size, packed)))
     words, foreign = text
     warning = [say("not UTF-8, so some letters may be wrong")] if foreign else []
-    return Page((*warning, *_text_page(name, words, more, look)))
+    return Page((*warning, *_text_page(name, words, more, look, whole)))
 

@@ -331,7 +331,9 @@ class ShellWindow:
         if self._on_canvas() and self.editor is not None and (self.note is None or self.note.covers(*self._at())):
             self.act(lambda: self.editor.wheel(up=amount > 0))
         elif self._on_canvas():
-            self.act(lambda: self.pointer.wheel(*self._at(), up=amount > 0))
+            control = dpg.is_key_down(dpg.mvKey_LControl) or dpg.is_key_down(dpg.mvKey_RControl)
+            shift = dpg.is_key_down(dpg.mvKey_LShift) or dpg.is_key_down(dpg.mvKey_RShift)
+            self.act(lambda: self.pointer.wheel(*self._at(), up=amount > 0, aside=shift, zoom=control))
 
     # ---- keys ----
 

@@ -23,6 +23,7 @@ from workspace_shell_dpg.flow import PIPE, is_pipe_word
 from workspace_shell_dpg.scene import (
     ARRIVED,
     WRITTEN,
+    may_scroll,
     LEAST_LETTERS,
     LETTER_STEP,
     MOST_LETTERS,
@@ -663,6 +664,16 @@ class SceneState:
             return False
         every = _number(payload, "every")
         card.every = every if every is not None and every >= 1 else None
+        return True
+
+    # Let what some cards show scroll, or not.
+    def _set_scrolling(self, payload: dict) -> bool | CommandResult:
+        cards = [card for card in self._targets(payload) or () if may_scroll(card)]
+        if not cards:
+            return refuse("Only a card that shows words can scroll")
+        for card in cards:
+            # A new dictionary, because remembered steps still hold the old one.
+            card.extra = {name: value for name, value in card.extra.items() if name != "scrolls"} | ({"scrolls": True} if payload.get("on") else {})
         return True
 
     # Show another page, sheet or table of a file.
@@ -1484,6 +1495,7 @@ class SceneState:
         "set_values": _set_values,
         "set_every": _set_every,
         "set_part": _set_part,
+        "set_scrolling": _set_scrolling,
         "set_pieces": _set_pieces,
         "show_classes": _show_classes,
         "size_letters": _size_letters,

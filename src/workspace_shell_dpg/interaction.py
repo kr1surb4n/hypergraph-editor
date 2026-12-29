@@ -12,8 +12,9 @@ from workspace_shell_dpg.menu import collapse_command, set_portal_projection_com
 from workspace_shell_dpg.piece_cards import PIECES
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect, zoom_portal_camera_around_point
 from workspace_shell_dpg.rows import HEADER_H, row_height, spans
-from workspace_shell_dpg.scene import Scene, SceneCard, is_canvas_link
+from workspace_shell_dpg.scene import Scene, SceneCard, is_canvas_link, scrolls
 from workspace_shell_dpg.scene_state import MIN_CARD_H, MIN_CARD_W
+from workspace_shell_dpg.scrolling import NOTCH, Scrolled
 from workspace_shell_dpg.session import MAX_ZOOM, MIN_ZOOM, CanvasSession
 
 LEFT, RIGHT, MIDDLE = 0, 1, 2
@@ -71,6 +72,8 @@ class CanvasInput:
         self._pan_from: tuple[float, float] | None = None
         self._inner_pan: tuple[str, float, float] | None = None
         self._moved = False
+        # While the bar of a card that scrolls is dragged: the card, which bar, and where the pointer was last.
+        self._bar: tuple[Scrolled, int, float] | None = None
         # While a rectangle is drawn: the cards that were chosen before and stay chosen.
         self._band_keeps: list[str] | None = None
         self._pointer = (0.0, 0.0)
@@ -121,7 +124,7 @@ class CanvasInput:
     # Report whether a mouse button is doing something right now.
     @property
     def busy(self) -> bool:
-        return self._gesture is not None or self._pan_from is not None or self._inner_pan is not None or self._band_keeps is not None
+        return self._gesture is not None or self._pan_from is not None or self._inner_pan is not None or self._band_keeps is not None or self._bar is not None
 
     # Find the card under a point. The titles above rows cover what is scrolled behind them.
     def _hit(self, x: float, y: float) -> str | None:
@@ -188,6 +191,13 @@ class CanvasInput:
             self._gesture = ResizeGesture(session.scene, session.camera, handle, x, y, min_w=MIN_CARD_W, min_h=MIN_CARD_H)
             return None
 
+        # The bars of a card that scrolls lie on the card, so they come before it.
+        place = self._scrolled_at(hit)
+        way = place.bar_at(x, y) if place is not None else None
+        if way is not None:
+            self._bar = (place, way, (x, y)[way])
+            return None
+
         # Inside an open portal the drag moves what is inside.
         look = self.look_at(x, y)
         if look is not None:
@@ -239,6 +249,11 @@ class CanvasInput:
         if not self._moved and max(abs(dx), abs(dy)) < CLICK_SLOP:
             return False
         self._moved = True
+        if self._bar is not None:
+            place, way, last = self._bar
+            place.drag(way, (x, y)[way] - last)
+            self._bar = (place, way, (x, y)[way])
+            return True
         if self._band_keeps is not None:
             self._pointer = (x, y)
             self._choose_in_band()
@@ -332,11 +347,21 @@ class CanvasInput:
             return Request("edit_text", card)
         return None
 
-    # Zoom around the pointer, inside a portal when the pointer is over one.
-    def wheel(self, x: float, y: float, up: bool) -> None:
+    # Give the place inside a card that scrolls and was drawn, or None.
+    def _scrolled_at(self, hit: str | None) -> Scrolled | None:
+        card = self.session.scene.find_card(hit) if hit is not None and self.session.perspective == "canvas" else None
+        return self.session.scrolled.get(hit) if card is not None and scrolls(card) else None
+
+    # Scroll the card under the pointer when it does that. Otherwise zoom around the pointer, inside a portal when there is one.
+    def wheel(self, x: float, y: float, up: bool, aside: bool = False, zoom: bool = False) -> None:
         session, camera = self.session, self.session.camera
         if session.in_rows:
             session.scroll(WHEEL_ROWS * row_height(session.scene) * (1 if up else -1))
+            return
+        place = None if zoom else self._scrolled_at(self._hit(x, y))
+        if place is not None:
+            by = -NOTCH if up else NOTCH
+            place.go(by if aside else 0.0, 0.0 if aside else by)
             return
         factor = WHEEL_STEP if up else 1 / WHEEL_STEP
         look = self.look_at(x, y)

@@ -70,18 +70,18 @@ class Shelf:
     def shown(self, path: Path, look: str) -> Page | None:
         return self._last.get((str(path), look))
 
-    # Give the page of a file. While it is being read this is the page before it, or None.
-    def page(self, path: Path, look: str, part: int = 1) -> Page | None:
+    # Give the page of a file, or of much more of it for a card that scrolls. While it is being read this is the page before it, or None.
+    def page(self, path: Path, look: str, part: int = 1, whole: bool = False) -> Page | None:
         try:
             about = path.stat()
-            key = (str(path), about.st_mtime_ns, about.st_size, about.st_ino, look, part)
+            key = (str(path), about.st_mtime_ns, about.st_size, about.st_ino, look, part, whole)
         except (OSError, ValueError):
-            key = (str(path), None, look, part)
+            key = (str(path), None, look, part, whole)
         # What cannot be read now may be readable later without a change of its time.
         if key in self._pages and key[1] is not None:
             self._last[(str(path), look)] = self._pages[key]
             return self._pages[key]
-        if key[1] is not None and is_slow(path, look):
+        if key[1] is not None and is_slow(path, look, whole):
             self._ask(key, path)
             return self.shown(path, look)
         if self._read_one and time.monotonic() > self._until:
@@ -89,7 +89,7 @@ class Shelf:
             return self.shown(path, look)
         self._read_one = True
         self.tidy()
-        page = self._pages[key] = self._last[(str(path), look)] = read_page(path, look, part, None)
+        page = self._pages[key] = self._last[(str(path), look)] = read_page(path, look, part, None, whole)
         return page
 
     # Ask for a slow file, once.
@@ -117,7 +117,7 @@ class Shelf:
                 key, path = self._wanted.popitem()
                 self._reading.add(key)
             try:
-                page = read_page(path, key[4], key[5], self._place)
+                page = read_page(path, key[4], key[5], self._place, key[6])
             except Exception as error:  # noqa: BLE001 - one strange file must not end this for all others
                 page = Page((say("Cannot read this file", "wrong"), say(f"{type(error).__name__}: {error}")))
             self.tidy()

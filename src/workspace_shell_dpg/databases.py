@@ -38,7 +38,7 @@ def _many(count: int, word: str) -> str:
 
 
 # Read a database: its first page lists the tables, and each of the others shows one.
-def read_database(path: Path, part: int) -> Page:
+def read_database(path: Path, part: int, most: int = MOST_ROWS) -> Page:
     base = sqlite3.connect(f"file:{quote(str(path))}?mode=ro&immutable=1", uri=True)
     try:
         # A strange database must not run functions, fill the memory or go on forever.
@@ -47,7 +47,7 @@ def read_database(path: Path, part: int) -> Page:
         base.text_factory = lambda data: data.decode("utf-8", errors="replace")
         until = time.monotonic() + READ_TIME
         base.set_progress_handler(lambda: time.monotonic() > until, 5000)
-        return _read(base, path, part)
+        return _read(base, path, part, most)
     except sqlite3.Error as error:
         return Page((say("Cannot read this database", "wrong"), say(str(error))))
     finally:
@@ -55,7 +55,7 @@ def read_database(path: Path, part: int) -> Page:
 
 
 # Read the list of tables, or one of them.
-def _read(base: sqlite3.Connection, path: Path, part: int) -> Page:
+def _read(base: sqlite3.Connection, path: Path, part: int, most: int) -> Page:
     found = base.execute(
         "select name, type from sqlite_master where type in ('table', 'view') and name not like 'sqlite@_%' escape '@' order by type, rowid"
     ).fetchall()
@@ -71,12 +71,12 @@ def _read(base: sqlite3.Connection, path: Path, part: int) -> Page:
     name = found[part - 2][0]
     blocks: list[Row | Grid] = [say(f"Table {part - 1} of {parts - 1} · {_cell(name)}"), *notes]
     try:
-        cursor = base.execute(f"select * from {_quoted(name)} limit {MOST_ROWS + 1}")
+        cursor = base.execute(f"select * from {_quoted(name)} limit {most + 1}")
         rows = [tuple(_cell(value) for value in row) for row in cursor]
-        blocks.append(Grid((tuple(_cell(one[0]) for one in cursor.description), *rows[:MOST_ROWS]), above=4.0))
+        blocks.append(Grid((tuple(_cell(one[0]) for one in cursor.description), *rows[:most]), above=4.0))
         if not rows:
             blocks.append(say("This table is empty"))
-        if len(rows) > MOST_ROWS:
+        if len(rows) > most:
             blocks.append(say("… goes on"))
     except sqlite3.OperationalError as error:
         blocks.append(say("Reading it takes too long" if "interrupted" in str(error) else str(error), "wrong"))

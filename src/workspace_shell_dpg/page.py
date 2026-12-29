@@ -3,7 +3,9 @@
 
 from __future__ import annotations
 
+import math
 import re
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Iterator
@@ -12,6 +14,15 @@ from workspace_shell_dpg.text_layout import line_pitch, shorten, text_width
 
 # The widest that a column of a table gets, and the room between two columns.
 WIDEST_COLUMN, COLUMN_GAP = 260.0, 16.0
+
+# So big are the steps in which long texts get wider with their card.
+WRAP_STEP = 24.0
+
+# No letter is wider than so many times the size.
+WIDEST_LETTER = 2.1
+
+# No line is taller than this.
+TALLEST = 80.0
 
 # So many layouts of one page are remembered, one for each size of a card.
 MOST_LAYOUTS = 8
@@ -113,6 +124,40 @@ def lay_out(page: Page, width: float, height: float, size: float) -> tuple[Text 
     return page._layouts[key]
 
 
+@dataclass(frozen=True)
+class Laid:
+    # A whole page: its shapes from top to bottom, where each of them stands, and how big everything is.
+    shapes: tuple[Text | Patch, ...]
+    tops: tuple[float, ...]
+    wide: float
+    high: float
+
+    # Give the shapes between two heights. A shape above the first one may still reach into it.
+    def between(self, top: float, bottom: float) -> tuple[Text | Patch, ...]:
+        return self.shapes[bisect_left(self.tops, top - TALLEST) : bisect_right(self.tops, bottom)]
+
+
+# Place a whole page: long lines of code and wide tables go on at the side, all other words wrap.
+def lay_out_whole(page: Page, width: float, size: float) -> Laid:
+    # While a card is pulled wider the words go on in steps, so that a long text is not wrapped anew for every pixel.
+    width = max(size, width // WRAP_STEP * WRAP_STEP) if width >= WRAP_STEP else width
+    key = (width, math.inf, size)
+    if key not in page._layouts:
+        if len(page._layouts) >= MOST_LAYOUTS:
+            page._layouts.clear()
+        shapes = sorted(_shapes(page, width, math.inf, size), key=lambda one: one.y)
+        # Only what begins far to the right or has many letters can reach the farthest. The rest need not be measured.
+        wide = 0.0
+        for one in shapes:
+            if isinstance(one, Patch):
+                wide = max(wide, one.x + one.w)
+            elif one.x + len(one.text) * one.size * WIDEST_LETTER > wide:
+                wide = max(wide, one.x + text_width(one.text, one.size, one.font))
+        high = max((one.y + (one.h if isinstance(one, Patch) else line_pitch(one.size)) for one in shapes), default=0.0)
+        page._layouts[key] = Laid(tuple(shapes), tuple(one.y for one in shapes), wide, high)
+    return page._layouts[key]
+
+
 # Give the shapes of a page from top to bottom, as long as there is room.
 def _shapes(page: Page, width: float, height: float, size: float) -> Iterator[Text | Patch]:
     y = 0.0
@@ -133,6 +178,9 @@ def _shapes(page: Page, width: float, height: float, size: float) -> Iterator[Te
 def _row(row: Row, y: float, width: float, height: float, size: float) -> Iterator[Text | Patch]:
     size *= row.size
     pitch = line_pitch(size)
+    if height == math.inf and row.spans and all(span.font == "mono" for span in row.spans) and not row.shaded:
+        # Code that scrolls keeps its lines.
+        width = math.inf
     for number, line in enumerate(_wrapped(row, max(size, width - row.indent), size)):
         if y + pitch > height + 2:
             return height
@@ -151,6 +199,10 @@ def _row(row: Row, y: float, width: float, height: float, size: float) -> Iterat
 def _wrapped(row: Row, width: float, size: float) -> Iterator[list[Span]]:
     line: list[Span] = []
     room = width
+    # Most rows fit as they are, and need not be taken apart.
+    if width == math.inf or sum(text_width(span.text, size, span.font) for span in row.spans) <= width:
+        yield _joined(list(row.spans))
+        return
     for span in row.spans:
         # Take words and the spaces between them one by one.
         for piece in re.findall(r"\s+|\S+", span.text):
@@ -194,7 +246,10 @@ def _joined(line: list[Span]) -> list[Span]:
 def _grid(grid: Grid, y: float, width: float, height: float, size: float) -> Iterator[Text | Patch]:
     pitch = line_pitch(size) + 2.0
     # What cannot be seen need not be measured.
-    rows = grid.rows[: int(max(0.0, height - y) // pitch) + 1]
+    whole = height == math.inf
+    rows = grid.rows if whole else grid.rows[: int(max(0.0, height - y) // pitch) + 1]
+    if whole:
+        width = math.inf
     if not rows or not rows[0]:
         return y
     count = len(rows[0])
@@ -202,7 +257,9 @@ def _grid(grid: Grid, y: float, width: float, height: float, size: float) -> Ite
     columns, x = [], 0.0
     for number in range(count):
         cells = [row[number] for row in rows]
-        widest = max(text_width(cell[:80], size, "bold" if grid.header and not place else "plain") for place, cell in enumerate(cells))
+        # In a long table only the longest cells can be the widest, so the others need no measuring.
+        measured = list(enumerate(cells)) if len(cells) <= 200 else [(0, cells[0]), *sorted(enumerate(cells[1:], 1), key=lambda one: -len(one[1]))[:100]]
+        widest = max(text_width(cell[:80], size, "bold" if grid.header and not place else "plain") for place, cell in measured)
         wide = min(WIDEST_COLUMN, max(widest, size))
         # The first column is always shown, and the others only where their beginning is worth it.
         note = f"+{count - number} more"
@@ -212,15 +269,16 @@ def _grid(grid: Grid, y: float, width: float, height: float, size: float) -> Ite
             break
         wide = min(wide, max(1.0, width - x - kept))
         filled = [row[number] for row in body if row[number]]
-        columns.append((number, x, wide, bool(filled) and all(_NUMBER.fullmatch(cell) for cell in filled)))
+        # When the widest cell fits, all others do, and need no measuring.
+        columns.append((number, x, wide, bool(filled) and all(_NUMBER.fullmatch(cell) for cell in filled), 80 if whole and widest <= wide else 0))
         x += wide + COLUMN_GAP
     for place, row in enumerate(rows):
         if y + pitch > height + 2:
             return height
         title = grid.header and not place
-        for number, left, wide, is_number in columns:
+        for number, left, wide, is_number, sure in columns:
             # The end of a long cell is cut; one that is nearly as wide as its column is not.
-            text = row[number] if text_width(row[number][:80], size, "bold" if title else "plain") <= wide + 0.01 and len(row[number]) <= 80 else shorten(row[number][:200], wide, size)
+            text = row[number] if 0 < len(row[number]) <= sure or text_width(row[number][:80], size, "bold" if title else "plain") <= wide + 0.01 and len(row[number]) <= 80 else shorten(row[number][:200], wide, size)
             font = "bold" if title and text == row[number] else "plain"
             shift = wide - text_width(text, size, font) if is_number else 0.0
             if text:
