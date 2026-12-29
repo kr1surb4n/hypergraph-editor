@@ -51,6 +51,8 @@ class ClassInfo:
     methods: tuple[Member, ...]
     # Which attribute has which class of the project as its type.
     holds: tuple[tuple[str, str], ...]
+    # The classes of the project that its functions take or give, where functions stand outside of classes.
+    uses: tuple[str, ...] = ()
 
 
 @dataclass
