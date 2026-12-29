@@ -39,9 +39,10 @@ def run(session, card):
 
 # Every part has a canvas, its links lead somewhere, and the files are the ones of the project.
 def test_everything_is_there(demo):
-    parts = sorted(one.name for one in (ROOT / "examples/demo").iterdir())
-    assert len(parts) == 14
-    assert {demo / name for name in parts} <= set(canvases(demo))
+    # Some parts have no files of their own, and git does not keep empty folders.
+    assert not [one for one in (ROOT / "examples/demo").rglob("*") if one.is_dir() and not any(one.iterdir())]
+    parts = {one.relative_to(demo).parts[0] for one in canvases(demo) if one != demo}
+    assert {name[:2] for name in parts} == {f"{number:02}" for number in range(1, 15)}
     links = 0
     for folder in canvases(demo):
         session = CanvasSession(folder)

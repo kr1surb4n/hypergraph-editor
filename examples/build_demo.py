@@ -341,6 +341,8 @@ def build(target: Path) -> None:
         raise SystemExit(f"{target} is there already")
     shutil.copytree(HERE / "demo", target, ignore=shutil.ignore_patterns("__pycache__", ".canvas"))
     for name, _words, make in PARTS:
+        # A part without files of its own has no folder yet.
+        (target / name).mkdir(exist_ok=True)
         make(target / name)
     front(target)
 
