@@ -74,6 +74,14 @@ class Dump:
 
 
 @dataclass(frozen=True)
+class Table:
+    # A table that is too long to be read at once: its columns, how wide they are, and how many rows it has.
+    columns: tuple[str, ...]
+    widths: tuple[float, ...]
+    count: int
+
+
+@dataclass(frozen=True)
 class Reel:
     # What there is to play in a file: how long it takes in seconds (0 when nobody knows), and whether there are pictures and sound.
     length: float
@@ -98,6 +106,8 @@ class Page:
     part_name: str = "page"
     # What plays in it, for films and sounds.
     reel: Reel | None = None
+    # A long table whose rows are read in portions when they are seen.
+    table: Table | None = None
     _layouts: dict[tuple[float, float, float], tuple] = field(default_factory=dict, repr=False)
 
 

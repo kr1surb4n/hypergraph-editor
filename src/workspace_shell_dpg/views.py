@@ -21,7 +21,7 @@ from typing import Any, BinaryIO, Iterable
 from workspace_shell_dpg import web_pages
 from workspace_shell_dpg.image_preview import FONT_EXTENSIONS, IMAGE_EXTENSIONS
 from workspace_shell_dpg.code_colours import lexer_for, style_of
-from workspace_shell_dpg.databases import MARK, read_database
+from workspace_shell_dpg.databases import MARK, read_database, read_portion
 from workspace_shell_dpg.documents import OFFICE, NotADocument, read_document
 from workspace_shell_dpg.markdown import read_markdown
 from workspace_shell_dpg.media import MEDIA, PDF, NotDone, read_media, read_pdf
@@ -39,6 +39,8 @@ ARCHIVE_TIME = 0.25
 
 # The look of an HTML file as a browser shows it.
 RENDERED = "rendered"
+# A portion of the rows of a long table: this, the number of the table and that of the portion.
+ROWS = "rows "
 
 GOES_ON = "… goes on"
 
@@ -257,6 +259,8 @@ def _is_database(path: Path) -> bool:
 
 # Say whether reading a file takes long, so that it has to be done in the background.
 def is_slow(path: Path, look: str, whole: bool = False) -> bool:
+    if look.startswith(ROWS):
+        return True
     if look not in ("preview", RENDERED) and not whole:
         return False
     try:
@@ -279,7 +283,7 @@ def _finished(path: Path, place: Path | None) -> Page:
 # Read a file for which the quick ways are not enough, or give None when it is something else after all.
 def _read_slowly(path: Path, name: str, part: int, place: Path, whole: bool = False) -> Page | None:
     if _is_database(path):
-        return read_database(path, part, MOST_SCROLLED_ROWS) if whole else read_database(path, part)
+        return read_database(path, part, MOST_SCROLLED_ROWS, whole=True) if whole else read_database(path, part)
     if name.endswith(OFFICE):
         try:
             return read_document(path, part)
@@ -308,6 +312,8 @@ def read_page(path: Path, look: str, part: int = 1, place: Path | None = None, w
             return Page((say("Empty file"),))
         if look == RENDERED:
             return _finished(path, place)
+        if look.startswith(ROWS):
+            return read_portion(path, part, int(look.rpartition(" ")[2]))
         slow = _read_slowly(path, path.name.lower(), part, place, whole) if look == "preview" and place is not None else None
         return slow or _read_file(path, path.name.lower(), about.st_size, look, whole)
     except _TROUBLE as error:

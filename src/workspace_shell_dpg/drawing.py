@@ -21,7 +21,7 @@ from workspace_shell_dpg.navigation import resolve_portal_target_folder
 from workspace_shell_dpg.note_view import Row, lay_out_note
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect
 from workspace_shell_dpg.file_types import FileType, type_of
-from workspace_shell_dpg.page import Page, Patch, Reel, lay_out, lay_out_whole
+from workspace_shell_dpg.page import Grid, Page, Patch, Reel, lay_out, lay_out_whole
 from workspace_shell_dpg.scrolling import BAR, Scrolled
 from workspace_shell_dpg.properties import properties_lines_for_card
 from workspace_shell_dpg.code_colours import coloured_lines
@@ -51,7 +51,8 @@ from workspace_shell_dpg.scene import (
 from workspace_shell_dpg.meters import Value, end_of_scale, latest
 from workspace_shell_dpg.runner import MOST_PAST, Run
 from workspace_shell_dpg.playing import CONTROLS, THICK, Player, lay_controls
-from workspace_shell_dpg.views import DRAWN, RENDERED
+from workspace_shell_dpg.views import DRAWN, RENDERED, ROWS
+from workspace_shell_dpg.databases import PORTION
 from workspace_shell_dpg.web_pages import STRIP
 from workspace_shell_dpg.session import CanvasSession
 from workspace_shell_dpg.values import filled
@@ -109,6 +110,8 @@ PALE_PIPE: Color = (110, 200, 120, 120)
 PALE_GONE: Color = (240, 170, 120, 110)
 # The filled and the empty part of a meter.
 METER: Color = (66, 138, 108, 255)
+# Every other row of a long table.
+STRIPE: Color = (60, 65, 78, 255)
 TRACK: Color = (24, 30, 28, 255)
 # How wide the edge is that shows the type of a file, and how big its word is.
 EDGE, TYPE_SIZE = 4.0, 11.0
@@ -1083,10 +1086,53 @@ def _draw_file(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
             _draw_picture(pen, page.image, room, whole=True)
         if controls:
             _draw_controls(pen, session, card, page.reel, player, controls)
+    elif page.table is not None and scrolls(card) and folder == session.folder:
+        # What the table is called stands above it.
+        used = _draw_page(pen, page, (x + PAD, y, w - 2 * PAD, h / 3)) + 4.0
+        _draw_table(pen, session, card, page, (x + PAD, y + used, w - 2 * PAD, h - used - PAD))
     elif scrolls(card) and folder == session.folder:
         _draw_scrolled(pen, session, card, page, (x + PAD, y, w - 2 * PAD, h - PAD))
     else:
         _draw_page(pen, page, (x + PAD, y, w - 2 * PAD, h - PAD))
+
+
+# Draw the rows of a long table that are in sight. The names of its columns and the numbers of its rows stay where they are.
+def _draw_table(pen: _Pen, session: CanvasSession, card: SceneCard, page: Page, area: Rect) -> None:
+    x, y, w, h = area
+    table, pitch = page.table, line_pitch(BODY_SIZE) + 4.0
+    side = text_width("0", BODY_SIZE) * len(str(table.count)) + 14.0
+    if w <= side + 30.0 or h <= 3 * pitch:
+        return
+    place, inner = _scroll_window(pen, session, card, (x + side, y + pitch, w - side, h - pitch), (sum(table.widths), table.count * pitch))
+    first, last = int(place.y // pitch), min(table.count, int((place.y + place.seen[1]) // pitch) + 1)
+    # Which columns are seen, and where they begin.
+    columns, left = [], 0.0
+    for number, wide in enumerate(table.widths):
+        if left + wide > place.x and left < place.x + place.seen[0]:
+            columns.append((number, left - place.x, wide))
+        left += wide
+    pen.box(x, y, w, pitch, TRACK, TRACK)
+    heads = _Pen(pen.ops, replace(pen.view, clip=overlap(pen.view.rect(x + side, y, place.seen[0], pitch), pen.view.clip) or (0.0, 0.0, 0.0, 0.0)))
+    for number, at, wide in columns:
+        heads.words(x + side + at + 4.0, y + 2.0, shorten(table.columns[number], wide - 8.0, BODY_SIZE), BODY_SIZE, BRIGHT)
+    numbers = _Pen(pen.ops, replace(pen.view, clip=overlap(pen.view.rect(x, y + pitch, side, place.seen[1]), pen.view.clip) or (0.0, 0.0, 0.0, 0.0)))
+    # Each portion is asked for once, and what is not there yet is a sign.
+    portions = {}
+    for number in range(first // PORTION, (last - 1) // PORTION + 1):
+        found = session.shelf.page(session.folder / card.source_path, f"{ROWS}{page.part} {number}", page.part)
+        portions[number] = found.blocks[0].rows if found is not None and found.blocks and isinstance(found.blocks[0], Grid) else ()
+    for row in range(first, last):
+        top = y + pitch + row * pitch - place.y + 2.0
+        if row % 2:
+            inner.box(x + side, top - 2.0, place.seen[0], pitch, STRIPE, STRIPE)
+        numbers.words(x + 2.0, top, str(row + 1), BODY_SIZE, DIM)
+        cells = portions[row // PORTION]
+        if row % PORTION >= len(cells):
+            inner.words(x + side + 4.0, top, "…", BODY_SIZE, DIM)
+            continue
+        for number, at, wide in columns:
+            inner.words(x + side + at + 4.0, top, shorten(cells[row % PORTION][number], wide - 8.0, BODY_SIZE), BODY_SIZE, BRIGHT)
+    _draw_scroll_bars(pen, place)
 
 
 # Leave a place for the picture of the film that plays. The window fills it, many times a second.
