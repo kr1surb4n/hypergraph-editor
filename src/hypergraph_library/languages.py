@@ -13,7 +13,13 @@ LONGEST_NAME = 60
 SUFFIXES = {
     ".html": "html", ".htm": "html", ".css": "css", ".js": "javascript", ".mjs": "javascript", ".cjs": "javascript", ".jsx": "javascript",
     ".py": "python", ".pyw": "python", ".pyi": "python", ".json": "json", ".yaml": "yaml", ".yml": "yaml", ".md": "markdown", ".markdown": "markdown", ".txt": "text",
-}  # fmt: skip
+    ".c": "c", ".h": "c", ".cpp": "cpp", ".cc": "cpp", ".cxx": "cpp", ".hpp": "cpp", ".hh": "cpp", ".hxx": "cpp", ".java": "java", ".rs": "rust", ".sh": "bash", ".bash": "bash",
+    ".xml": "xml", ".xsd": "xml", ".xsl": "xml", ".xslt": "xml", ".svg": "xml", ".rss": "xml", ".atom": "xml", ".ui": "xml",
+}
+# In these languages rows are elements between tags.
+TAGS = ("html", "xml")
+# A file with a name that is read under this one when only its language is known.
+NAMES = {"python": "a.py", "javascript": "a.js", "css": "a.css", "c": "a.c", "cpp": "a.cpp", "java": "a.java", "rust": "a.rs", "bash": "a.sh"}  # fmt: skip
 
 
 @dataclass
@@ -30,6 +36,8 @@ class Found:
     only: Any = None
     # Where the piece ends, when a sign behind the node belongs to it.
     end: int | None = None
+    # Where the piece begins, when a word before the node belongs to it.
+    start: int | None = None
 
 
 # The nodes that hold the rows of a block.

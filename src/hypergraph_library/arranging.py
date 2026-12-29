@@ -11,14 +11,15 @@ import warnings
 from collections.abc import Collection
 from dataclasses import dataclass, replace
 from pathlib import Path
+from xml.parsers import expat
 
 from hypergraph_library.blocks import CODE, NoPlace, check_holds, code_patch, comments_above, language_in, language_of_row, remark_of, typed_code, typed_head
 from hypergraph_library.choosing import VALUES, content, indent_of, marked_words_of, moved_in, rest_of, unmarked, with_marks
-from hypergraph_library.languages import VOID
+from hypergraph_library.languages import NAMES, TAGS, VOID
 from hypergraph_library.pieces import Piece, Pieces, pieces_of
 
 # A tag at the beginning of some words: its name, its attributes, and what follows.
-_TAG = re.compile(r"""<([A-Za-z][\w:.-]*)((?:"[^"]*"|'[^']*'|[^"'>])*)>(.*)$""", re.DOTALL)
+_TAG = re.compile(r"""<([A-Za-z_][\w:.-]*)((?:"[^"]*"|'[^']*'|[^"'>])*)>(.*)$""", re.DOTALL)
 
 
 class CannotArrange(ValueError):
@@ -61,6 +62,11 @@ def _bracket(found: Pieces, outer: Piece | None) -> tuple[str, int]:
     return (sign, place) if sign in ("{", "[") and (outer is not None or found.language == "json") else ("", place)
 
 
+# Say whether an element holds nothing by its name. In XML there are no such names.
+def _is_void(found: Pieces, name: str) -> bool:
+    return found.language == "html" and name.lower() in VOID
+
+
 # Say what a piece can hold: "pair", "item", "any", "code", or "either" when nothing decides it yet. No piece means the file.
 def holds(found: Pieces, outer: Piece | None) -> str:
     if language_in(found, outer) in CODE:
@@ -69,11 +75,11 @@ def holds(found: Pieces, outer: Piece | None) -> str:
         except NoPlace as reason:
             raise CannotArrange(str(reason)) from None
         return "code"
-    if found.language == "html":
+    if found.language in TAGS:
         if outer is None:
             return "any"
         name = _name(found, outer)
-        if outer.kind != "element" or name.lower() in VOID or "inside" not in outer.spans:
+        if outer.kind != "element" or _is_void(found, name) or "inside" not in outer.spans:
             raise CannotArrange(f"“{outer.name}” holds nothing")
         return "any"
     if outer is not None and outer.kind not in VALUES:
@@ -91,7 +97,7 @@ def holds(found: Pieces, outer: Piece | None) -> str:
 
 # Say whether what is inside a piece stands in brackets with commas.
 def _in_brackets(found: Pieces, outer: Piece | None) -> bool:
-    return found.language != "html" and bool(_bracket(found, outer)[0])
+    return found.language not in TAGS and bool(_bracket(found, outer)[0])
 
 
 # ---- words that people type ----
@@ -128,14 +134,14 @@ def _tag(words: str) -> tuple[str, str, str]:
 
 
 # Close a typed element when that is missing.
-def _closed(words: str) -> str:
+def _closed(found: Pieces, words: str) -> str:
     if words.startswith("<!--"):
         return words if words.endswith("-->") else words + " -->"
-    if not words.startswith("<") or words.startswith("<!"):
+    if not words.startswith("<") or words.startswith(("<!", "<?")):
         return words
     name, attributes, behind = _tag(words)
     whole = f"<{name}{attributes}>{behind}"
-    if name.lower() in VOID or attributes.endswith("/") or re.search(rf"</{re.escape(name)}\s*>\s*$", behind, re.IGNORECASE):
+    if _is_void(found, name) or attributes.endswith("/") or re.search(rf"</{re.escape(name)}\s*>\s*$", behind, re.IGNORECASE):
         return whole
     return f"{whole}</{name}>"
 
@@ -149,7 +155,7 @@ def typed(found: Pieces, outer: Piece | None, words: str) -> Unit:
         branch, whole = typed_code(found, outer, words)
         return Unit("branch" if branch else _kind_of(found, outer, whole), whole)
     if kind == "any":
-        return Unit("any", _closed(words))
+        return Unit("any", _closed(found, words))
     if found.language == "json":
         return Unit(kind, _json_pair(words) if kind == "pair" else _json_value(words))
     dashed = re.match(r"-(\s|$)", words) is not None
@@ -162,14 +168,10 @@ def typed(found: Pieces, outer: Piece | None, words: str) -> Unit:
     return Unit("pair", words if re.search(r":(\s|$)", words) else f"{words}:")
 
 
-# The names of files whose words are read as these languages.
-_NAMES = {"python": "a.py", "javascript": "a.js", "css": "a.css"}
-
-
 # Say what kind of row some words of code are. In a class or a rule they may mean something else than alone.
 def _kind_of(found: Pieces, outer: Piece | None, words: str) -> str:
     language = language_in(found, outer)
-    alone = pieces_of(Path(_NAMES[language]), words)
+    alone = pieces_of(Path(NAMES[language]), words)
     if language == "css" and re.match(r"[\w-]+\s*:[^{]*$", words):
         return "declaration"
     if outer is not None and outer.kind == "class" and words.endswith("}"):
@@ -188,10 +190,10 @@ def pasted(found: Pieces, outer: Piece | None, words: str) -> list[Unit]:
     if kind == "any":
         return [Unit("any", words)]
     if kind == "code":
-        read = pieces_of(Path(_NAMES[language_in(found, outer)]), words)
+        read = pieces_of(Path(NAMES[language_in(found, outer)]), words)
         kind = _kind_of(found, outer, words)
         # Rows of a class or a rule may look broken when they stand alone; the whole file is checked later.
-        if read.broken and kind not in ("declaration", "function") and not re.match(r"(return|break|continue|elif|else|except|finally|case|yield)\b", words):
+        if read.broken and kind not in ("declaration", "function", "variable") and not re.match(r"(return|break|continue|elif|else|except|finally|case|yield)\b", words):
             raise CannotArrange("What was copied does not fit here")
         return [Unit(kind, with_marks(read))]
     # Copied rows of JSON have no brackets around them, but a copied value may have.
@@ -296,11 +298,30 @@ def _still_python(old: str, new: str) -> None:
             return
 
 
+# Say why a text is no whole XML, or nothing.
+def _xml_problem(text: str) -> str:
+    try:
+        expat.ParserCreate().Parse(text, True)
+    except expat.ExpatError as reason:
+        return f"{expat.ErrorString(reason.code)}, line {reason.lineno}"
+    return ""
+
+
+# Refuse a change after which XML could not be read any more.
+def _still_xml(old: str, new: str) -> None:
+    problem = _xml_problem(new)
+    if problem and not _xml_problem(old):
+        raise CannotArrange(f"That would break the file: {problem}")
+
+
 # Say by what a row is known before and after a change: its kind and its first line.
 def _known_by(found: Pieces, piece: Piece | None) -> tuple[str, str] | None:
     if piece is None:
         return None
     first, last = piece.spans.get("head", (0, 0))
+    if last == 0 and "name" not in piece.spans and language_of_row(found, piece) in CODE:
+        # Its name is made of all that is in it.
+        return piece.kind, ""
     return piece.kind, found.text[first:last].strip() or piece.name
 
 
@@ -323,6 +344,8 @@ def _checked(old: Pieces, new: Arranged, kind: str = "", outer: Piece | None = N
                 json.loads(new.text)
             except ValueError as reason:
                 raise CannotArrange(f"That would break the file: {reason}") from None
+    if old.language == "xml":
+        _still_xml(old.text, new.text)
     if old.language == "python":
         _still_python(old.text, new.text)
     if kind:
@@ -358,7 +381,7 @@ def own_words(found: Pieces, piece: Piece) -> str:
         words = found.text[first:last].rstrip()
         if "\n" in words:
             raise CannotArrange("This row has several lines. The button Text leads to them.")
-        return words if "head" in piece.spans else words.rstrip("; ")
+        return words if "head" in piece.spans else words.rstrip(";, ")
     if piece.kind == "element":
         end = piece.spans.get("inside", (piece.end, piece.end))[0]
         inside = content(piece)
@@ -380,8 +403,9 @@ def own_words(found: Pieces, piece: Piece) -> str:
 # Give a piece other words. What is in it stays.
 def change(found: Pieces, piece: Piece, words: str) -> Arranged:
     # This also refuses what cannot be typed in one line.
-    own_words(found, piece)
-    words = words.strip()
+    old, words = own_words(found, piece), words.strip()
+    if words == old.strip():
+        return Arranged(found.text, piece.start, piece.end)
     if not words:
         raise CannotArrange("Nothing was typed. The key Delete takes a row out.")
     start, end, kind = piece.start, piece.end, piece.kind
@@ -389,8 +413,8 @@ def change(found: Pieces, piece: Piece, words: str) -> Arranged:
         return _changed_code(found, piece, words)
     if piece.kind == "element":
         words, kind = _new_element(found, piece, words), "any"
-    elif found.language == "html":
-        words, kind = _closed(words), "any"
+    elif found.language in TAGS:
+        words, kind = _closed(found, words), "any"
     elif piece.kind in VALUES and content(piece):
         first, last = piece.spans["name"]
         name = json.dumps(words.strip('"'), ensure_ascii=False) if found.language == "json" else words.rstrip(":").rstrip()
@@ -410,12 +434,18 @@ def _changed_code(found: Pieces, piece: Piece, words: str) -> Arranged:
         end = piece.end + len(words) - (last - first)
         new = Arranged(text[:first] + words + text[last:], piece.start, end)
     else:
-        unit = typed(found, piece.parent, words)
+        if piece.kind == "function" and not words.endswith((";", "}")):
+            # A function that is only announced stays so.
+            words += ";" * text[piece.start : piece.end].endswith(";")
+        # A row behind "if (x)" without braces is typed as if it stood in the block around that.
+        holder = next((one for one in piece.around() if "inside" in one.spans or one.kind == "element"), None)
+        unit = Unit("comment", typed_code(found, holder, words)[1]) if piece.kind == "comment" else typed(found, holder, words)
         words = moved_in(unit.words, "", indent_of(found, piece))
         # The sign at the end stays as it was.
-        ended = text[piece.start : piece.end].endswith(";")
+        last = text[piece.end - 1 : piece.end]
+        ended = last if last in (";", ",") else ""
         if language != "python" and "\n" not in words:
-            words = words.rstrip(";") + ";" * ended
+            words = words.rstrip(";,") + ended
         new = Arranged(text[: piece.start] + words + text[piece.end :], piece.start, piece.start + len(words))
     checked = _checked(found, new, "any", piece.parent)
     now = next(one for one in pieces_of(found.path, checked.text).all() if one.start == checked.start and one.kind != "attribute")
@@ -432,14 +462,14 @@ def _new_element(found: Pieces, piece: Piece, words: str) -> str:
         if behind or inside:
             # Room behind the words stays.
             room = found.text[inside[0].end : last] if inside else ""
-            closed = _closed(f"<{name}{attributes}>{behind}")
+            closed = _closed(found, f"<{name}{attributes}>{behind}")
             ending = f"</{name}>"
             return closed.removesuffix(ending) + room + ending if closed.endswith(ending) else closed
         blank = found.text[first:last]
-        return _closed(words).replace(f"></{name}>", f">{blank}</{name}>") if blank else _closed(words)
+        return _closed(found, words).replace(f"></{name}>", f">{blank}</{name}>") if blank else _closed(found, words)
     if behind.strip():
         raise CannotArrange("Words for an element that holds rows get a row of their own")
-    if name.lower() in VOID:
+    if _is_void(found, name):
         raise CannotArrange(f"“{name}” holds nothing, but there are rows in this one")
     # The closing tag follows, when there is one.
     closing = found.text[last : piece.end]
@@ -462,7 +492,7 @@ def _step(found: Pieces) -> str:
 # Say how far a block of code is moved in here. Without an example the habit of the language counts.
 def _code_step(found: Pieces, outer: Piece | None) -> str:
     known = _step(found)
-    return "    " if language_in(found, outer) == "python" and not any("\n" in found.text[one.parent.start : one.start] for one in found.all() if one.parent is not None) else known
+    return "    " if language_in(found, outer) in ("python", "c", "cpp", "java", "rust") and not any("\n" in found.text[one.parent.start : one.start] for one in found.all() if one.parent is not None) else known
 
 
 # Put other words into a text. The marks of long strings become line breaks again.
@@ -507,9 +537,9 @@ def _insertion(found: Pieces, units: list[Unit], outer: Piece | None, index: int
             target = indent_of(found, next((one for one in beside if one.kind in VALUES), beside[0]))
         else:
             target = indent_of(found, first) if first is not None else (indent_of(found, outer) + _step(found) if outer is not None else "")
-        lines = lines or (index == len(beside) and beside[-1].kind == "comment" and found.language != "html")
+        lines = lines or (index == len(beside) and beside[-1].kind == "comment" and found.language not in TAGS)
     else:
-        lines = units[0].words.startswith("<") if found.language == "html" else "\n" in text.strip() and found.language == "json"
+        lines = units[0].words.startswith("<") if found.language in TAGS else "\n" in text.strip() and found.language == "json"
         target = indent_of(found, outer) + _step(found) if outer is not None else (_step(found) if commas else "")
     in_item = block and outer is not None and outer.kind == "item" and not beside
     if in_item:
@@ -519,7 +549,7 @@ def _insertion(found: Pieces, units: list[Unit], outer: Piece | None, index: int
     # Words beside words need room between them.
     neighbours = [one for one in beside[max(0, index - 1) : index + 1]]
     wordy = any(one.kind == "text" for one in neighbours) or not units[0].words.startswith("<")
-    between = "\n" + target if lines else " " if commas or (wordy and found.language == "html") else ""
+    between = "\n" + target if lines else " " if commas or (wordy and found.language in TAGS) else ""
     more_values = any(one.kind in VALUES for one in beside[index:])
     body = ""
     for number, unit in enumerate(units):
@@ -547,7 +577,7 @@ def _insertion(found: Pieces, units: list[Unit], outer: Piece | None, index: int
         patches.append((0, len(text), body + "\n"))
     else:
         # Room between brackets or tags in which nothing stands.
-        end = outer.spans["inside"][1] if found.language == "html" and outer is not None else text.index("}" if text[begin - 1] == "{" else "]", begin)
+        end = outer.spans["inside"][1] if found.language in TAGS and outer is not None else text.index("}" if text[begin - 1] == "{" else "]", begin)
         place, lead = begin, between if lines else ""
         patches.append((begin, end, lead + body + ("\n" + (indent_of(found, outer) if outer is not None else "") if lines else "")))
     start = place + sum(len(new) for at, _end, new in patches[:-1]) + len(lead)
@@ -560,7 +590,7 @@ def _insertion(found: Pieces, units: list[Unit], outer: Piece | None, index: int
 # Refuse to take the tag around styles and scripts away and leave them in the page.
 def _no_torn(found: Pieces, chosen: Collection[Piece]) -> None:
     known = {id(one) for one in chosen}
-    for one in found.all() if found.language == "html" else ():
+    for one in found.all() if found.language in TAGS else ():
         if one.parent is not None and id(one.parent) in known and id(one) not in known and language_in(found, one.parent) != language_of_row(found, one.parent):
             raise CannotArrange("CSS and JavaScript cannot stay without the row around them")
 
@@ -591,7 +621,7 @@ def moved(found: Pieces, chosen: Collection[Piece], outer: Piece | None, index: 
         named = next((one for one in ("function", "class", "rule", "at-rule") if one in kinds), first_ones[0].kind)
         units = [Unit(named, marked_words_of(found, chosen).rstrip("\n"))]
     else:
-        units = [Unit("any", marked_words_of(found, chosen))] if language == "html" else _units(found, chosen)
+        units = [Unit("any", marked_words_of(found, chosen))] if language in TAGS else _units(found, chosen)
     # The new ones are put in first, while all places are still known. Then the old ones go.
     patches, new = _insertion(found, units, outer, index)
     both = pieces_of(found.path, new.text)

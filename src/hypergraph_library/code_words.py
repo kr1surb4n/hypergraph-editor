@@ -8,6 +8,11 @@ from collections import Counter
 from hypergraph_library.pieces import Pieces
 
 KEYWORDS = {
+    "c": "auto break case char const continue default do double else enum extern float for goto if inline int long register return short signed sizeof static struct switch typedef union unsigned void volatile while NULL".split(),
+    "cpp": "auto bool break case catch char class const constexpr continue default delete do double else enum explicit extern false final float for friend if inline int long namespace new noexcept nullptr operator override private protected public return short signed sizeof static struct switch template this throw true try typedef typename union unsigned using virtual void while".split(),
+    "java": "abstract boolean break byte case catch char class continue default do double else enum extends false final finally float for if implements import instanceof int interface long new null package private protected public record return short static super switch synchronized this throw throws true try var void while".split(),
+    "rust": "as async await break const continue crate dyn else enum extern false fn for if impl in let loop match mod move mut pub ref return self Self static struct super trait true type unsafe use where while".split(),
+    "bash": "break case continue declare do done echo elif else esac exit export fi for function if in local printf read return select set shift source test then trap unset until while".split(),
     "python": "and as assert async await break class continue def del elif else except finally for from global if import in is lambda match case None nonlocal not or pass raise return True False try while with yield self print len range list dict set str int float isinstance enumerate sorted super".split(),
     "javascript": "async await break case catch class const continue default delete do else export extends false finally for function if import in instanceof let new null of return static super switch this throw true try typeof undefined var void while yield console document window Math JSON Object Array Promise addEventListener querySelector getElementById".split(),
 }
@@ -48,7 +53,7 @@ def _begun(words: str, column: int) -> str:
 def _in_words(before: str, language: str) -> bool:
     bare = re.sub(r"\\.", "", before)
     bare = re.sub(r"\"[^\"]*\"|'[^']*'|`[^`]*`", "", bare)
-    return any(sign in bare for sign in ("\"'#" if language == "python" else "\"'`")) or ("//" in bare and language == "javascript")
+    return any(sign in bare for sign in ("\"'#" if language in ("python", "bash") else "\"'`")) or ("//" in bare and language != "python" and language != "bash")
 
 
 # Suggest words for a place in a typed row, the best ones first.

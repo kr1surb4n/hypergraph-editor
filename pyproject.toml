@@ -10,6 +10,7 @@ requires-python = ">=3.13"
 dependencies = ["Pillow>=10", "dearpygui==2.3.1", "Pygments>=2.17", "resvg-py>=0.6",
     "tree-sitter>=0.25", "tree-sitter-html>=0.23", "tree-sitter-css>=0.25", "tree-sitter-javascript>=0.25",
     "tree-sitter-python>=0.25", "tree-sitter-yaml>=0.7", "tree-sitter-json>=0.24",
+    "tree-sitter-c>=0.24", "tree-sitter-cpp>=0.23", "tree-sitter-java>=0.23", "tree-sitter-rust>=0.24", "tree-sitter-bash>=0.25", "tree-sitter-xml>=0.7",
 ]
 
 [project.optional-dependencies]

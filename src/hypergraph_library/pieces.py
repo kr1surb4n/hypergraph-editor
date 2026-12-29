@@ -12,9 +12,18 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Any
 
-from hypergraph_library.languages import RULES, SUFFIXES, Found, block_places, short
+from hypergraph_library.languages import RULES as FIRST_RULES
+from hypergraph_library.languages import SUFFIXES, TAGS, Found, block_places, short
+from hypergraph_library.more_languages import MORE_RULES
 from hypergraph_library.patches import Patch
 from hypergraph_library.texts import decode_all, digest
+
+RULES = {**FIRST_RULES, **MORE_RULES}
+
+# Words in several lines that must keep their spaces, as the grammars call them.
+_KEEPS_ROOM = {"string", "template_string", "raw_string", "heredoc_redirect", "raw_string_literal", "string_literal", "CDSect"}
+# A header with one of these is written in C++.
+_IS_CPP = re.compile(r"^\s*(class\s+\w|namespace\b|template\s*<|using\s|(public|private|protected)\s*:)", re.MULTILINE)
 
 # Files bigger than this many bytes are not taken apart.
 MOST_BYTES = 5_000_000
@@ -105,7 +114,9 @@ def language_of(path: Path) -> str | None:
 def grammar(language: str) -> Any:
     try:
         tree_sitter = importlib.import_module("tree_sitter")
-        return tree_sitter.Language(importlib.import_module(f"tree_sitter_{language}").language())
+        module = importlib.import_module(f"tree_sitter_{language}")
+        # The package for XML has two grammars.
+        return tree_sitter.Language(module.language_xml() if language == "xml" else module.language())
     except ImportError as error:
         raise NoPieces(f"To take {language} apart, install the packages tree-sitter and tree-sitter-{language}") from error
 
@@ -141,6 +152,8 @@ def pieces_of(path: Path, text: str) -> Pieces:
     language = language_of(path)
     if language is None:
         raise NoPieces(f"The pieces of “{path.name}” are not known: nothing is known about “{path.suffix or path.name}” files")
+    if path.suffix.lower() == ".h" and _IS_CPP.search(text):
+        language = "cpp"
     if language not in RULES:
         roots = _sections(text, headings=language == "markdown")
         _count_lines(text, roots)
@@ -150,7 +163,7 @@ def pieces_of(path: Path, text: str) -> Pieces:
     fixed: list[tuple[int, int]] = []
     roots, broken = _parse(language, data, 0, fixed)
     # Words that only describe are moved with their block; all others in several lines keep their spaces.
-    described = {place for one in _flat(roots) if one.kind == "text" and language != "html" for place in one.spans.get("value", ())}
+    described = {place for one in _flat(roots) if one.kind == "text" and language not in TAGS for place in one.spans.get("value", ())}
     fixed = [(first, last) for first, last in fixed if not any(first < place < last for place in described)] if described and fixed else fixed
     if fixed and not data.isascii():
         fixed = [(len(data[:first].decode("utf-8")), len(data[:last].decode("utf-8"))) for first, last in fixed]
@@ -176,7 +189,7 @@ def _parse(language: str, data: bytes, base: int, fixed: list[tuple[int, int]], 
             broken.append(first_line + node.start_point[0])
         found = rule(node, around)
         behind = outer
-        if node.type in ("string", "template_string") and node.start_point[0] != node.end_point[0]:
+        if node.type in _KEEPS_ROOM and node.start_point[0] != node.end_point[0]:
             fixed.append((base + node.start_byte, base + node.end_byte))
         if found is not None:
             if language in ("python", "javascript", "css"):
@@ -208,7 +221,7 @@ def _parse(language: str, data: bytes, base: int, fixed: list[tuple[int, int]], 
 
 # Make a piece from what was found. Empty room at its end does not belong to it.
 def _piece(found: Found, node: Any, data: bytes, base: int) -> Piece:
-    start, end = node.start_byte, found.end or node.end_byte
+    start, end = found.start if found.start is not None else node.start_byte, found.end or node.end_byte
     if found.end is not None:
         # Only a sign is added, so there is no room at the end.
         spans = {name: (base + first, base + last) for name, (first, last) in found.spans.items()}

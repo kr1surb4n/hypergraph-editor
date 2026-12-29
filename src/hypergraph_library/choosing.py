@@ -55,6 +55,10 @@ def unmarked(text: str) -> str:
     return text.replace(KEPT_BREAK, "\n")
 
 
+# The word that does nothing, in languages whose blocks may not be empty.
+NOTHING = {"python": "pass", "bash": ":"}
+
+
 class _Copy:
     # Prepare to copy from one file.
     def __init__(self, found: Pieces, chosen: Collection[Piece], stand_ins: Collection[Piece] = ()):
@@ -66,7 +70,7 @@ class _Copy:
         # The finished words of the chosen pieces, and what is chosen inside of the others.
         self.words: dict[int, str] = {}
         self.inner: dict[int, list[Piece]] = {}
-        # In Python a block needs at least one row, so this one becomes "pass".
+        # In Python and bash a block needs at least one row, so this one becomes a word that does nothing.
         self.stand_ins = {id(one) for one in stand_ins}
         self.chosen |= self.stand_ins
 
@@ -85,7 +89,7 @@ class _Copy:
         for piece in reversed(pieces):
             inside = content(piece)
             if id(piece) in self.stand_ins:
-                self.words[id(piece)], whole[id(piece)] = "pass", False
+                self.words[id(piece)], whole[id(piece)] = NOTHING[self.found.language], False
                 continue
             whole[id(piece)] = id(piece) in self.chosen and all(whole[id(one)] for one in inside)
             if whole[id(piece)]:
@@ -210,7 +214,7 @@ def marked_words_of(found: Pieces, chosen: Collection[Piece]) -> str:
     return _Copy(found, chosen).all()
 
 
-# Find the rows that become "pass" when their blocks lose everything else.
+# Find the rows that become "pass" or ":" when their blocks lose everything else.
 def _needed(found: Pieces, gone: set[int]) -> list[Piece]:
     rows, needed = [one for one in found.all() if one.kind != "attribute"], []
     # Count the rows that stay, from the innermost ones outwards.
@@ -227,5 +231,5 @@ def _needed(found: Pieces, gone: set[int]) -> list[Piece]:
 # Give the file without the chosen pieces. Everything else stays as it stands.
 def rest_of(found: Pieces, chosen: Collection[Piece]) -> str:
     gone = {id(one) for one in chosen}
-    needed = _needed(found, gone) if found.language == "python" else []
+    needed = _needed(found, gone) if found.language in NOTHING else []
     return unmarked(_Copy(found, [one for one in found.all() if id(one) not in gone], needed).file())
