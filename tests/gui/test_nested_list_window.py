@@ -128,3 +128,25 @@ def test_blocks_window(screen, world):
     changed = "class Shop:\n    size = 1\n\n    # Say it.\n    def say(self):\n        print(1)\n"
     window.wait_for(lambda: path.read_text() == changed, "the saved file")
     window.close()
+
+
+# A file in C opens the same way, and a typed condition gets its braces.
+def test_c_file(screen, world):
+    path = world / "alpha.c"
+    (world / "alpha.txt").rename(path)
+    path.write_text("int go(int x) {\n    return x;\n}\n")
+    window = ShellWindow(screen, world)
+    try:
+        window.choose(90, 90, "Open as nested list")
+        window.wait_for(lambda: window.sees("alpha.c · 2 rows"), "the list")
+        window.click(200, 34)
+        window.wait_for(lambda: window.sees("row 2 of 2"), "the second row")
+        window.key("ctrl+Return")
+        window.wait_for(lambda: window.sees("A new row"), "the new row")
+        window.type("if (x)")
+        window.key("Return")
+        window.wait_for(lambda: window.sees("unsaved"), "the taken row")
+        window.key("ctrl+s")
+        window.wait_for(lambda: "    if (x) {\n    }\n" in path.read_text(), "the new row")
+    finally:
+        window.close()

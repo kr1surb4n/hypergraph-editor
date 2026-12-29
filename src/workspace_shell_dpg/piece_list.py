@@ -10,6 +10,7 @@ from pathlib import Path
 
 from hypergraph_library.arranging import Arranged, CannotArrange, change, holds, inserted, moved, own_words, pasted, together, typed, without
 from hypergraph_library.blocks import CODE, language_in, language_of_row
+from hypergraph_library.languages import NAMES
 from hypergraph_library.choosing import VALUES, content, words_of
 from hypergraph_library.code_words import suggest_code, taken_code
 from hypergraph_library.html_words import suggest, taken
@@ -65,13 +66,13 @@ def _band(row: Row) -> Color | None:
     if "head" not in row.piece.spans:
         return None
     word = row.words.split(" ")[0].strip("({:")
-    return _BANDS.get(row.piece.kind) or _BANDS["loop" if word in ("for", "while", "do", "async") else "if" if word in ("if", "elif", "else", "match", "switch", "case", "default") else "other"]
+    return _BANDS.get(row.piece.kind) or _BANDS["loop" if word in ("for", "while", "until", "do", "loop", "async") else "if" if word in ("if", "elif", "else", "match", "switch", "case", "default", "#if", "#ifdef", "#ifndef", "#else") else "other"]
 
 
 # Colour a row of code. The words of a language are the same everywhere, so this is remembered.
 @lru_cache(maxsize=4096)
 def _coloured(words: str, language: str) -> tuple[tuple[str, str], ...]:
-    return coloured_lines(words, {"python": "a.py", "javascript": "a.js", "css": "a.css"}[language])[0]
+    return coloured_lines(words, NAMES[language])[0]
 
 
 # Bring words into one line. What is far behind is out of sight anyway.
