@@ -128,7 +128,7 @@ Asked for by the user on 2026-12-29, after using the program. The order is by ho
 | 58 ✅ 2026-12-29 | see an HTML page rendered inside its card |
 | 59 ✅ 2026-12-29 | play video and sound, with controls |
 | 60 ✅ 2026-12-29 | open an SQLite file and scroll through all its rows and columns |
-| 61 | add your own looks to cards: a command that gets the name, path and contents, and whose answer is shown |
+| 61 ✅ 2026-12-29 | add your own looks to cards: a command that gets the name, path and contents, and whose answer is shown |
 | 62 | draw as in Excalidraw: shapes, lines, pen, text, styles, lining up, copy and paste |
 | 63 | open a demo project that shows every feature, each in its own folder, with real source code to take apart (Django, bash, and small C++, Java and Rust programs) and the `hypergraph` command |
 

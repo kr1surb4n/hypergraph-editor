@@ -199,6 +199,8 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 
 **The structure of a program:** right-click a file or a folder with Python, C, C++, Java or Rust, *Show classes as UML*. A double-click on a class opens its code.
 
+**Looks of your own:** right-click a file or folder, *New look…*. A command gets the contents, `$FILE` and `$NAME`, and the card shows its answer: words, a picture, HTML or a table.
+
 **A whole database:** *Scroll its contents* reaches every row and column; *PgDn* goes to the next table.
 
 **Films and sounds:** the look *Preview* has a button, a bar for the place and one for the loudness. Space or a double-click plays and pauses.

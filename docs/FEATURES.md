@@ -28,6 +28,7 @@
 | ✅ | Levels: move a card up or down the pile | – | |
 | ✅ | Titles follow the height of the card; letters of the contents are sized with Ctrl + and Ctrl − | – | changed by the user on 2026-12-28; before, all text grew with its box |
 | ✅ | Colour per kind of card | yes | |
+| ✅ | Looks of your own: a command makes what a card shows | – | *Represent as…* → *New look…* |
 | ✅ | Every row and column of an SQLite table, however long | PgDn | *Scroll its contents* |
 | ✅ | Films and sounds play in their cards, with place and loudness | Space | double-click, or the button on the card |
 | ✅ | An HTML file shown as a finished page inside its card | – | *Represent as…* → *As a page* |

@@ -16,6 +16,7 @@
 | Editing text files | `test_editing_text.py`, `test_editing_window.py` |
 | Coloured code, line numbers, indenting | `test_code_editing.py`, `test_editing_window.py` |
 | Rich notes, written on the card | `test_rich_notes.py`, `test_writing_notes_window.py` |
+| Looks of the user, made by commands | `test_own_looks.py`, `test_own_looks_window.py` |
 | All rows and columns of a database | `test_big_tables.py` |
 | Films and sounds play in their cards | `test_playing.py`, `test_playing_window.py` |
 | HTML shown as a page in its card | `test_web_pages.py` |
