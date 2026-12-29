@@ -16,6 +16,7 @@
 | Editing text files | `test_editing_text.py`, `test_editing_window.py` |
 | Coloured code, line numbers, indenting | `test_code_editing.py`, `test_editing_window.py` |
 | Rich notes, written on the card | `test_rich_notes.py`, `test_writing_notes_window.py` |
+| Types of files, colours of cards | `test_types_and_colours.py` |
 | Scrolling inside cards | `test_scrolling.py`, `test_scrolling_window.py` |
 | Connections of code: Python, C, C++, PHP, JavaScript | `test_code_links.py`, `test_code_arrows.py`, `test_code_arrows_window.py` |
 | New text files and folders, a note becomes a file | `test_new_files.py`, `test_new_files_window.py` |

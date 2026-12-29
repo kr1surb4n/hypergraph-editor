@@ -195,6 +195,8 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 - The arrows "tests", "sets up" and "describes" follow the words in the files.
 - Choose it again to add what is new. For a file, the message names what no test uses.
 
+**Colours:** the edge of a file card shows its type, and so does the word beside or below its name. Right-click any card, *Colour*, to give it a colour of its own.
+
 **Scrolling inside a card:** right-click a card that shows words, *Scroll its contents*. Then the wheel goes down and up, Shift + wheel to the side, and Ctrl + wheel zooms. The bars can be dragged.
 
 **A project's code:** works for Python, C, C++, PHP and JavaScript.
