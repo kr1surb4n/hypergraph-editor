@@ -22,5 +22,6 @@ def test_the_keys(shell):
 
 # The menu does the same.
 def test_the_menu(shell):
-    shell.choose(100, 90, "Bigger   Ctrl +")
+    shell.choose(100, 90, "Letters …")
+    shell.press("Bigger   Ctrl +")
     shell.wait_for(lambda: (shell.saved_card("alpha.txt") or {}).get("letters") == pytest.approx(1.25), "bigger letters")

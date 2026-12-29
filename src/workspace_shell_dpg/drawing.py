@@ -13,12 +13,13 @@ from workspace_shell_dpg.class_cards import ROOM as CLASS_ROOM
 from workspace_shell_dpg.class_cards import SIZE as CLASS_TEXT
 from workspace_shell_dpg.class_cards import TITLE as CLASS_TITLE
 from workspace_shell_dpg.flow import is_pipe
-from workspace_shell_dpg.kinds import color_of
+from workspace_shell_dpg.kinds import color_of, is_color
 from workspace_shell_dpg.image_preview import image_fallback_lines
 from workspace_shell_dpg.hittest import RESIZE_SQUARE_PX, fit_corner
 from workspace_shell_dpg.navigation import resolve_portal_target_folder
 from workspace_shell_dpg.note_view import Row, lay_out_note
 from workspace_shell_dpg.portal_projection import get_portal_projection, portal_inner_rect
+from workspace_shell_dpg.file_types import FileType, type_of
 from workspace_shell_dpg.page import Page, Patch, lay_out, lay_out_whole
 from workspace_shell_dpg.scrolling import BAR, Scrolled
 from workspace_shell_dpg.properties import properties_lines_for_card
@@ -106,6 +107,8 @@ PALE_GONE: Color = (240, 170, 120, 110)
 # The filled and the empty part of a meter.
 METER: Color = (66, 138, 108, 255)
 TRACK: Color = (24, 30, 28, 255)
+# How wide the edge is that shows the type of a file, and how big its word is.
+EDGE, TYPE_SIZE = 4.0, 11.0
 # The handle that shows where one is in a card that scrolls.
 BAR_COLOR: Color = (120, 126, 138, 255)
 # What stands in a group that waits for lines.
@@ -338,10 +341,11 @@ def draw_canvas(session: CanvasSession, width: float, height: float) -> list:
     return ops
 
 
-# Give the ground and the frame of a card in the colour that the view has for its kind, or None for the usual ones.
+# Give the ground and the frame of a card in the colour of the card or that the view has for its kind, or None for the usual ones.
 def own_style(scene: Scene, card: SceneCard) -> tuple[Color, Color] | None:
-    code = dict(scene.view.colors).get(kind_of(card)) if scene.view is not None else None
-    if code is None:
+    # The colour that somebody gave to this very card goes first.
+    code = card.extra.get("color") or (dict(scene.view.colors).get(kind_of(card)) if scene.view is not None else None)
+    if not is_color(code):
         return None
     red, green, blue = bytes.fromhex(code[1:])
     if card.members is not None and not card.collapsed:
@@ -593,6 +597,17 @@ def sample_of(kind: Kind, width: float, height: float) -> list:
     return ops
 
 
+# Mark the type of a file: a coloured edge, and its word at the right of the name where there is room. Give the room that the word takes.
+def _draw_type(ops: list, view: View, placed: Placed, kind: FileType, with_word: bool) -> float:
+    pen = _Pen(ops, view)
+    pen.box(placed.x + 1.0, placed.y + 1.0, EDGE, placed.h - 2.0, kind.color, kind.color)
+    wide = text_width(kind.words, TYPE_SIZE) + PAD
+    if not with_word or wide > placed.w * 0.4:
+        return 0.0
+    pen.words(placed.x + placed.w - wide, placed.y + 7.0, kind.words, TYPE_SIZE, kind.color)
+    return wide
+
+
 # Say what a card is called on its title line.
 def _title(card: SceneCard) -> str:
     name = card.label or card.source_path or card.placement_id
@@ -659,7 +674,9 @@ def _draw_card(
         name = f"unlocked · {_title(card)}" if unlocked else _title(card)
         # The margin does not grow, so that the name starts right above the contents.
         margin = PAD / of_name
-        title_h = _draw_name(name_pen, name, placed.w / of_name - 2 * margin, room, margin, underlined=link) * of_name / of_contents
+        kind = type_of(card.source_path or card.label) if card.kind == "file" else None
+        taken = _draw_type(ops, view, placed, kind, card.representation_id != "path_name") if kind is not None else 0.0
+        title_h = _draw_name(name_pen, name, (placed.w - taken) / of_name - 2 * margin, room, margin, underlined=link) * of_name / of_contents
         if link:
             _draw_way(pen, card, chain[-1], (x, y + title_h, w, h - title_h))
         elif card.kind == "portal":
@@ -818,6 +835,10 @@ def _draw_body(pen: _Pen, session: CanvasSession, card: SceneCard, folder: Path,
         mode = "raw" if look == "properties_raw" else "friendly"
         text = "\n".join(properties_lines_for_card(folder, card.source_path, card.kind, mode=mode))
     elif look == "path_name":
+        if card.kind == "file" and card.leads_to is None:
+            kind = type_of(card.source_path or card.label)
+            pen.block(x + PAD, y, w - 2 * PAD, h - PAD, kind.words, kind.color)
+            return
         text = card.kind if card.leads_to is None else f"→ {card.leads_to}"
     elif look == "output":
         _draw_output(pen, session, card, folder, area)

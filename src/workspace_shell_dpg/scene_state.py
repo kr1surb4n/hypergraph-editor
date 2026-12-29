@@ -17,7 +17,7 @@ from workspace_shell_dpg.hif import without_directions
 from workspace_shell_dpg.materialize import FolderStep, NotPossible, plan, real_files
 from workspace_shell_dpg.portal_projection import get_portal_projection, is_portal_projection_open, normalized_portal_projection
 from workspace_shell_dpg.across import EdgeStep, changed_relation, new_relation
-from workspace_shell_dpg.kinds import KindStep, kind_problem
+from workspace_shell_dpg.kinds import KindStep, is_color, kind_problem
 from workspace_shell_dpg.relations import relation_size, shown_words
 from workspace_shell_dpg.flow import PIPE, is_pipe_word
 from workspace_shell_dpg.scene import (
@@ -664,6 +664,17 @@ class SceneState:
             return False
         every = _number(payload, "every")
         card.every = every if every is not None and every >= 1 else None
+        return True
+
+    # Give cards a colour of their own, or the usual one again.
+    def _set_color(self, payload: dict) -> bool | CommandResult:
+        cards, color = [card for card in self._targets(payload) or () if card.ends is None], payload.get("color")
+        if not cards:
+            return refuse("The colour of an arrow belongs to its kind: right-click it, Kind of arrow…")
+        if color is not None and not is_color(color):
+            return refuse("A colour is # and six signs from 0 to f, such as #68a0f0")
+        for card in cards:
+            card.extra = {name: value for name, value in card.extra.items() if name != "color"} | ({"color": color} if color else {})
         return True
 
     # Let what some cards show scroll, or not.
@@ -1496,6 +1507,7 @@ class SceneState:
         "set_every": _set_every,
         "set_part": _set_part,
         "set_scrolling": _set_scrolling,
+        "set_color": _set_color,
         "set_pieces": _set_pieces,
         "show_classes": _show_classes,
         "size_letters": _size_letters,

@@ -32,6 +32,7 @@ from workspace_shell_dpg.files import bad_name
 from workspace_shell_dpg.hittest import select_only
 from workspace_shell_dpg.interaction import CanvasInput, Request
 from workspace_shell_dpg.menu import (
+    color_command,
     new_file_command,
     note_to_file_command,
     add_canvas_link_command,
@@ -72,7 +73,7 @@ from workspace_shell_dpg.note_editor import NoteEditor
 from workspace_shell_dpg.painter_dpg import Painter
 from workspace_shell_dpg.persistence import load_shell_canvas
 from workspace_shell_dpg.flow import is_pipe_word
-from workspace_shell_dpg.kinds import describe
+from workspace_shell_dpg.kinds import describe, is_color
 from workspace_shell_dpg.kind_dialog_dpg import ask_kind
 from workspace_shell_dpg.rename_dialog_dpg import ask_new_name
 from workspace_shell_dpg.relations import short_name
@@ -912,6 +913,7 @@ class ShellWindow:
             "go_to_source": lambda: self.session.go_to_source(card, *self.canvas_size()),
             "follow_link": lambda: self.session.follow_link(card, *self.canvas_size()),
             "ask_unix_link": lambda: self.ask_unix_link((command.payload["x"], command.payload["y"])),
+            "ask_color": lambda: self.ask_color(command.payload["placement_ids"]),
             "ask_new_file": lambda: self.ask_new_file((command.payload["x"], command.payload["y"])),
             "ask_new_folder": lambda: self.ask_new_file((command.payload["x"], command.payload["y"]), folder=True),
             "ask_note_to_file": lambda: self.ask_note_to_file(card),
@@ -1223,6 +1225,13 @@ class ShellWindow:
             yes="Make link",
             problem_with=problem,
         )
+
+    # Ask for a colour that is not in the menu.
+    def ask_color(self, names: list[str]) -> None:
+        card = self.session.scene.find_card(names[0])
+        problem = lambda text: None if is_color(text.strip()) else "Write # and six signs from 0 to f, such as #68a0f0"
+        accept = lambda text: self.act(lambda: self.session.run(color_command(names, text.strip())))
+        self.dialogs.ask_text("Which colour? # and two signs each for red, green and blue", card.extra.get("color") or "#68a0f0", accept, yes="Take it", problem_with=problem)
 
     # Say why a new file cannot have a name, or None when it can.
     def _taken_name(self, text: str) -> str | None:

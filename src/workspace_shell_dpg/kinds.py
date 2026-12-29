@@ -29,6 +29,11 @@ COLORS = {
 }
 
 
+# Say whether something is a colour written as #rrggbb.
+def is_color(code: object) -> bool:
+    return isinstance(code, str) and re.fullmatch(r"#[0-9a-fA-F]{6}", code) is not None
+
+
 # Read a colour written as #rrggbb, or give None for the usual one and for what is no colour.
 def color_of(kind: Kind | None) -> tuple[int, int, int, int] | None:
     if kind is None or not re.fullmatch(r"#[0-9a-fA-F]{6}", kind.color):

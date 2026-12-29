@@ -21,6 +21,9 @@ BOX = "popup_box"
 # Widths of a menu and of the step its sub-entries are moved in.
 MENU_W = 230
 MENU_INDENT = 12
+# How high one entry of a menu is, and the lists that are closed at first.
+MENU_ROW = 27
+CLOSED = {"color", "letters", "level"}
 
 
 class Dialogs:
@@ -88,16 +91,34 @@ class Dialogs:
             mark = "• " if item.checked else ""
             dpg.add_button(label=mark + item.label, enabled=item.enabled, callback=chosen, width=MENU_W - indent, indent=indent)
 
-        rows = sum(1 + sum(1 + len(item.items) for item in section.items) for section in menu.sections)
+        # Lists that are not wanted often stay closed until somebody opens them, so that the menu stays short.
+        def add_closed(item) -> None:
+            # Open or close the list below its entry, and keep the menu inside the window.
+            def turn() -> None:
+                opened = not dpg.is_item_shown(below)
+                dpg.configure_item(below, show=opened)
+                left, top = dpg.get_item_pos(MENU)
+                high = dpg.get_item_rect_size(MENU)[1] + len(item.items) * MENU_ROW
+                dpg.set_item_pos(MENU, [left, max(0, min(top, dpg.get_viewport_client_height() - high))] if opened else [left, top])
+
+            dpg.add_button(label=f"{item.label} …", callback=turn, width=MENU_W)
+            with dpg.group(show=False) as below:
+                for sub in item.items:
+                    add(sub, indent=MENU_INDENT)
+
+        rows = sum(1 + sum(1 + len(item.items) * (item.id not in CLOSED) for item in section.items) for section in menu.sections)
         # A menu that is higher than the window scrolls.
         most = max(100, dpg.get_viewport_client_height())
-        place = self._place(MENU_W + 20, rows * 27 + 16)
+        place = self._place(MENU_W + 20, rows * MENU_ROW + 16)
         with dpg.window(
             tag=MENU, no_title_bar=True, no_resize=True, no_move=True, autosize=True, pos=place, max_size=(MENU_W + 40, most)
         ):
             for section in menu.sections:
                 dpg.add_text(section.label, color=(150, 156, 170))
                 for item in section.items:
+                    if item.id in CLOSED:
+                        add_closed(item)
+                        continue
                     # An entry with sub-entries is a heading followed by its choices.
                     if item.items:
                         dpg.add_text(item.label)

@@ -9,6 +9,7 @@ from dataclasses import replace
 from typing import TYPE_CHECKING, Any
 
 from workspace_shell_dpg.class_cards import CLASS, class_id
+from workspace_shell_dpg.file_types import type_of
 from workspace_shell_dpg.note_lines import plain_words
 from workspace_shell_dpg.properties import format_human_size
 from workspace_shell_dpg.piece_cards import PIECES, name_of, places_of
@@ -94,7 +95,7 @@ class Cells:
             return card.label if card.ends is not None else short_name(card)
         if column == "kind":
             marks = [", linked"] * (card.proxy is not None) + [", Unix link"] * (card.leads_to is not None) + [", missing"] * card.missing + [", gone"] * gone_in(card)
-            return (card.kind or "card") + "".join(marks)
+            return (type_of(card.source_path or card.label).words if card.kind == "file" else card.kind or "card") + "".join(marks)
         if column == "words":
             return self._words(card) or None
         if column == "group":

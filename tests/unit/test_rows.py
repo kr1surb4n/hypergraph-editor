@@ -107,7 +107,7 @@ def test_the_cells(filled, world):
     filled.run(add_link_command(inner, "sub", "fs:inner.txt", 0, 900))
     filled.set_perspective("table")
     texts = written(filled)
-    for words in ("Name", "In group", "Garden", "Item 10 more words", "5 B", "11 B", "file, linked"):
+    for words in ("Name", "In group", "Garden", "Item 10 more words", "5 B", "11 B", "Text, linked"):
         assert words in texts, words
     # A short note is not repeated beside its own name, and a date is never cut.
     assert texts.count("item 9") == 1 and not any(text.startswith("20") and "…" in text for text in texts)

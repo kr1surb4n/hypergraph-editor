@@ -21,6 +21,7 @@ from workspace_shell_dpg.joined_cards import subject_of
 from workspace_shell_dpg.piece_cards import PIECES
 from workspace_shell_dpg.portal_projection import is_portal_projection_open
 from workspace_shell_dpg.sending import changes_in
+from workspace_shell_dpg.kinds import COLORS
 from workspace_shell_dpg.scene import ARRIVED, CANVAS_LINK, METER_LOOKS, PLUG, has_arrived, is_canvas_link, may_scroll, scrolls, SceneCard
 from workspace_shell_dpg.sources import READ_ONLY, READ_WRITE, may_edit_source
 
@@ -211,6 +212,11 @@ def tidy_graph_command() -> Command:
 # "more" gives cards of pieces that are here already their new pieces, by their ids.
 def add_things_command(cards: list[Any], more: dict[str, list[dict]] | None = None) -> Command:
     return _view_command("add_things", cards=tuple(cards), more=more or {})
+
+
+# Give cards a colour, or with None the usual one.
+def color_command(placement_ids: list[str], color: str | None) -> Command:
+    return _view_command("set_color", placement_ids=list(placement_ids), color=color)
 
 
 # Let what cards show scroll, or not.
@@ -755,6 +761,17 @@ def _letters_item(placement_ids: list[str]) -> MenuItem:
     )
 
 
+# Build the entries that give a colour.
+def _color_item(placement_ids: list[str]) -> MenuItem:
+    # Build one colour with its name.
+    def one(name: str, code: str) -> MenuItem:
+        return _entry(f"color:{name}", name.capitalize(), lambda: color_command(placement_ids, code))
+
+    named = [one(name, code) for name, code in COLORS.items() if code]
+    other = _entry("ask_color", "Another one…", lambda: _request("ask_color", placement_ids=placement_ids))
+    return MenuItem(id="color", label="Colour", items=(*named, other, _entry("color:usual", "The usual one", lambda: color_command(placement_ids, None))))
+
+
 # Build the entry that takes the target off the canvas: files are hidden, the rest is removed.
 def _take_away_items(card: Any, placement_id: str) -> list[MenuItem]:
     kind = getattr(card, "kind", None)
@@ -1110,6 +1127,7 @@ def build_context_menu(
         if perspective == "canvas" and isinstance(card, SceneCard) and may_scroll(card):
             on = scrolls(card)
             action_items.append(_entry("scroll", "Do not scroll its contents" if on else "Scroll its contents", lambda: scroll_command(meant, not on)))
+        action_items.append(_color_item(meant))
         action_items.append(_letters_item(meant))
         action_items.append(_level_item(meant))
         action_items.extend(_take_away_items(_target_object(target), placement_id))
