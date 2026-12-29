@@ -42,7 +42,7 @@
 | ✅ | Notice new, vanished, renamed and edited files without F5 | – | within about a second |
 | ✅ | Move, copy, rename and delete real files | – | locked until unlocked on that card; delete means the trash; one at a time, folders are not copied yet |
 | ⬜ | Drag a file card to move, copy or link the file | – | step 9 |
-| ⬜ | Make a new real file or folder | – | step 9 |
+| ✅ | Make a new real file or folder; turn a note into a text file | – | right-click the canvas or the note |
 
 ## 3. Ways to show a card
 

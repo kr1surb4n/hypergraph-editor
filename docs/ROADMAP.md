@@ -118,18 +118,19 @@ Asked for by the user on 2026-12-29, after using the program. The order is by ho
 
 | Step | What you can do after it |
 |---|---|
-| 51 | make a new text file or folder on the canvas, and turn a note into a text file |
-| 52 | scroll the text inside a card, down and to the right, without changing its shape; on or off for each card |
-| 53 | see the type of every file, in words and colour, and choose the colour of a note or any card |
-| 54 | see C, C++, Java, Rust, bash and XML as nested lists, and change them like HTML |
-| 55 | see the structure of C, C++, Java and Rust programs as UML |
-| 56 | open a file with the program your system uses for it, or another one, and see the system's icons |
-| 57 | see an HTML page rendered inside its card |
-| 58 | play video and sound, with controls |
-| 59 | open an SQLite file and scroll through all its rows and columns |
-| 60 | add your own looks to cards: a command that gets the name, path and contents, and whose answer is shown |
-| 61 | draw as in Excalidraw: shapes, lines, pen, text, styles, lining up, copy and paste |
-| 62 | open a demo project that shows every feature, each in its own folder, with real source code to take apart (Django, bash, and small C++, Java and Rust programs) and the `hypergraph` command |
+| 51 ✅ 2026-12-29 | make a new text file or folder on the canvas, and turn a note into a text file |
+| 52 | see and analyse how the files of a project are connected, in Python, C, C++, PHP and JavaScript |
+| 53 | scroll the text inside a card, down and to the right, without changing its shape; on or off for each card |
+| 54 | see the type of every file, in words and colour, and choose the colour of a note or any card |
+| 55 | see C, C++, Java, Rust, bash and XML as nested lists, and change them like HTML |
+| 56 | see the structure of C, C++, Java and Rust programs as UML |
+| 57 | open a file with the program your system uses for it, or another one, and see the system's icons |
+| 58 | see an HTML page rendered inside its card |
+| 59 | play video and sound, with controls |
+| 60 | open an SQLite file and scroll through all its rows and columns |
+| 61 | add your own looks to cards: a command that gets the name, path and contents, and whose answer is shown |
+| 62 | draw as in Excalidraw: shapes, lines, pen, text, styles, lining up, copy and paste |
+| 63 | open a demo project that shows every feature, each in its own folder, with real source code to take apart (Django, bash, and small C++, Java and Rust programs) and the `hypergraph` command |
 
 ## How every step is done
 

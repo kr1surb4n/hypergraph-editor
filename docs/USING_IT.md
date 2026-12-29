@@ -195,6 +195,10 @@ The list also changes the file. Nothing is written before Ctrl+S, and Ctrl+Z tak
 - The arrows "tests", "sets up" and "describes" follow the words in the files.
 - Choose it again to add what is new. For a file, the message names what no test uses.
 
+**New files:** right-click the canvas, *New text file…* or *New folder…*. Right-click a note, *Turn into a text file…*. Ctrl+Z puts the new file into the trash.
+
+**The command `hypergraph`:** `./tasks.sh hypergraph find FOLDER` in the folder of this project; `./tasks.sh hypergraph --help` lists what else it can do. On cards it is there by itself.
+
 **Your own applications:** what a program writes into a folder shows up here by itself. Things that have no card yet are counted at the bottom.
 
 - Right-click the canvas, *Show what programs wrote here*: each thing becomes a note, arranged along its relations.
