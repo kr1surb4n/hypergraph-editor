@@ -4,6 +4,8 @@
 
 ![Four canvases of the demo: film and sound, drawing, relations, commands](docs/pictures/readme/overview.png)
 
+[![ko-fi](https://ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/U7G22AIY7J)
+
 The project has two parts ([both explained](docs/PROJECT.md#the-two-parts-of-the-project)):
 
 - **The editor:** a desktop program, made with Python and Dear PyGui.
