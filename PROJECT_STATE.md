@@ -17,6 +17,7 @@
 | Coloured code, line numbers, indenting | `test_code_editing.py`, `test_editing_window.py` |
 | Rich notes, written on the card | `test_rich_notes.py`, `test_writing_notes_window.py` |
 | The demo project, `./tasks.sh demo` | `test_demo.py` |
+| The README and the pictures from the making | `test_readme.py` |
 | Drawing, lining up, copy and paste | `test_sketches.py`, `test_drawing_window.py` |
 | Looks of the user, made by commands | `test_own_looks.py`, `test_own_looks_window.py` |
 | All rows and columns of a database | `test_big_tables.py` |
