@@ -55,7 +55,7 @@ build_library() {
     local work
     work="$(mktemp -d)"
     # It is put together outside of the project, so that nothing is left over here.
-    cp "$HERE/library/pyproject.toml" "$HERE/src/hypergraph_library/README.md" "$work/"
+    cp "$HERE/library/pyproject.toml" "$HERE/LICENSE" "$HERE/src/hypergraph_library/README.md" "$work/"
     cp -r "$HERE/src/hypergraph_library" "$work/"
     find "$work" \( -name __pycache__ -o -name .canvas \) -prune -exec rm -r {} +
     "$VENV/bin/pip" -q wheel --no-deps --wheel-dir "$HERE/dist" "$work"

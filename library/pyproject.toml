@@ -1,6 +1,6 @@
 # Makes a package of the library alone, without the editor: ./tasks.sh library
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,6 +8,8 @@ name = "hypergraph-library"
 version = "0.1.0"
 description = "Join things with words, in a folder: relations between any number of things, in readable files"
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.11"
 
 [project.optional-dependencies]

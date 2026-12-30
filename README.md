@@ -86,4 +86,8 @@ The editor shows what your program writes. The [tutorial](docs/tutorials/build-y
 
 The first attempt is in [archive/first-attempt](archive/first-attempt/README.md). Nothing here depends on it.
 
+## Licence
+
+[MIT](LICENSE): use it, change it and share it, as long as the licence text stays with it.
+
 The code of Django and bash is not part of this project. The demo downloads a few of their files when you press *Run* on their card, together with their licences.
