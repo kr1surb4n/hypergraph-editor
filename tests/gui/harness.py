@@ -115,7 +115,11 @@ class ShellWindow:
 
     # Ask the running shell for all its visible widgets.
     def widgets(self) -> list[dict]:
-        self.process.stdin.write("widgets\n")
+        return self._ask("widgets")
+
+    # Ask the running shell one question.
+    def _ask(self, question: str):
+        self.process.stdin.write(question + "\n")
         self.process.stdin.flush()
         answer = self.process.stdout.readline()
         # No answer means that the program ended. A negative number names the signal that ended it.
@@ -223,6 +227,7 @@ class ShellWindow:
 
     # Press a key or a key combination such as ctrl+z.
     def key(self, combo: str) -> None:
+        self._let_it_listen()
         *held, last = combo.split("+")
         # Hold Ctrl or Shift for a few frames like a finger does; released within one frame, the window may miss it.
         for name in held:
@@ -236,6 +241,7 @@ class ShellWindow:
 
     # Hold one key down for so many seconds.
     def hold(self, name: str, seconds: float) -> None:
+        self._let_it_listen()
         self._xdo("keydown", name)
         time.sleep(seconds)
         self._xdo("keyup", name)
@@ -246,9 +252,21 @@ class ShellWindow:
         shown = self.widgets()
         return any(item["active"] for item in shown) or not any(item["alias"].startswith("typing_") for item in shown)
 
+    # Wait until a shown text had the keyboard for a few frames: a click takes it away, and Enter is ignored in the first
+    # frame after it is back. Under an open menu the text does not get it, so the waiting ends after some more frames.
+    def _let_it_listen(self) -> None:
+        if not any(item["alias"].startswith("typing_") for item in self.widgets()):
+            return
+        begin = since = self._ask("frame")
+        while (now := self._ask("frame")) < begin + 15 and now < since + 4:
+            if not self._is_listening():
+                since = now
+            time.sleep(0.005)
+
     # Type text into whatever has the focus.
     def type(self, text: str) -> None:
         self.wait_for(self._is_listening, "the text to take the keyboard")
+        self._let_it_listen()
         self._xdo("type", "--delay", 25, "--", text)
         time.sleep(0.2)
 

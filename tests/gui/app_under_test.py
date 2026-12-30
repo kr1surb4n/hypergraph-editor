@@ -53,11 +53,11 @@ def _show_and_tell(*args, **settings) -> None:
     _ready.set()
 
 
-# Answer one JSON line for every line the test sends.
+# Answer one JSON line for every line the test sends: how many frames were drawn, or the widgets.
 def _serve() -> None:
-    for _line in sys.stdin:
+    for line in sys.stdin:
         _ready.wait()
-        print(json.dumps(_visible_widgets()), flush=True)
+        print(json.dumps(dpg.get_frame_count() if line.strip() == "frame" else _visible_widgets()), flush=True)
 
 
 if __name__ == "__main__":
